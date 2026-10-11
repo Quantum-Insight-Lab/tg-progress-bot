@@ -606,7 +606,7 @@ describe('бот ставит галочку по callback', () => {
     const edited = calls.filter((call) => call.method === 'editMessageText');
     expect(edited).toHaveLength(1);
     expect(JSON.stringify(edited[0]?.payload)).toContain('✅');
-    expect(JSON.stringify(edited[0]?.payload)).toContain('на подтверждении');
+    expect(JSON.stringify(edited[0]?.payload)).not.toContain('на подтверждении');
     expect(JSON.stringify(edited[0]?.payload)).toContain('task:mark:1');
     expect(calls.some((call) => call.method === 'answerCallbackQuery')).toBe(true);
 

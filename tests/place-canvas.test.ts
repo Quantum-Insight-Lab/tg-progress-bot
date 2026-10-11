@@ -651,7 +651,8 @@ describe('канвас выставляется в топик', () => {
     }).blocks.map((block) => visibleCanvas(block.text)).join('\n');
     expect(text).toContain('◻️ Классификация сигнала');
     expect(text).toContain('⛔ ◻️ Ждёт ответ');
-    expect(text).toContain('✅ Черновик карточки — на подтверждении');
+    expect(text).toContain('✅ Черновик карточки');
+    expect(text).not.toContain('на подтверждении');
     expect(text).not.toMatch(/◻️ \d+ —/);
     expect(text).not.toMatch(/✅ \d+ —/);
     expect(text).not.toContain('На потом');
