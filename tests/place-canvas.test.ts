@@ -748,7 +748,7 @@ describe('канвас выставляется в топик', () => {
         plan: planBlockParagraphs(gate.sent[0]?.plan ?? []),
       },
     }).blocks.map((block) => visibleCanvas(block.text)).join('\n');
-    expect(text).toContain('⏳');
+    expect(text).toContain('🗓️');
     expect(text).not.toContain('\nПлан');
     expect(text).toContain('высокий ранний');
     expect(text).toContain('высокий поздний');
@@ -1015,7 +1015,7 @@ describe('канвас выставляется в топик', () => {
     });
     expect(message.blocks.map((block) => visibleCanvas(block.text))).toEqual([
       'ПРОЕКТ: Альфа · 28.09',
-      '1️⃣ ◻️ Классификация сигнала · в план',
+      '1д. ◻️ Классификация сигнала · в план',
     ]);
   });
 

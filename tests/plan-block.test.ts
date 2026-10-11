@@ -93,14 +93,14 @@ describe('блок «План»', () => {
       },
     });
     const composed = linesOf(withTasks);
-    expect(composed.join('\n').indexOf('⏳')).toBeGreaterThan(composed.indexOf('Задачи'));
+    expect(composed.join('\n').indexOf('🗓️')).toBeGreaterThan(composed.indexOf('Задачи'));
   });
 
   it('R-495 его PLANNED', () => {
     expect(block).toHaveLength(2);
     expect(firstRow(lines[1])).toBe(`${planFirstLine(highLine)} · в работу`);
-    expect(firstRow(lines[2])).toBe('1️⃣ ⏳ На потом · в работу');
-    expect(lines.join('\n')).toContain('3️⃣ ⏳ Классификация сигнала');
+    expect(firstRow(lines[2])).toBe('1д. 🗓️ На потом · в работу');
+    expect(lines.join('\n')).toContain('3д. 🗓️ Классификация сигнала');
     expect(lines.join('\n')).toContain('На потом');
   });
 
@@ -175,8 +175,10 @@ describe('блок «План»', () => {
 
   it('R-639 без кнопки галочки', () => {
     const pieces = block[0]?.pieces ?? [];
-    expect(pieces[0]).toEqual({ kind: 'text', text: '3️⃣ ⏳ Классификация сигнала · ' });
-    expect(firstRow(lines[1])).toBe('3️⃣ ⏳ Классификация сигнала · в работу');
+    expect(pieces[0]).toEqual({ kind: 'bold', text: '3д.' });
+    expect(pieces[1]).toEqual({ kind: 'text', text: ' ' });
+    expect(pieces[2]).toEqual({ kind: 'text', text: '🗓️ Классификация сигнала · ' });
+    expect(firstRow(lines[1])).toBe('3д. 🗓️ Классификация сигнала · в работу');
     expect(firstRow(lines[1]).includes(TASK_OPEN_MARK)).toBe(false);
     expect(firstRow(lines[1]).includes(TASK_REVIEW_MARK)).toBe(false);
     expect(firstRow(lines[1]).includes('◻️')).toBe(false);
@@ -203,10 +205,10 @@ describe('блок «План»', () => {
       }),
     );
     expect(rendered.slice(1).map(firstRow)).toEqual([
-      '3️⃣ ⏳ высокий ранний · в работу',
-      '3️⃣ ⏳ высокий поздний · в работу',
-      '1️⃣ ⏳ обычный · в работу',
-      '1️⃣ ⏳ низкий · в работу',
+      '3д. 🗓️ высокий ранний · в работу',
+      '3д. 🗓️ высокий поздний · в работу',
+      '1д. 🗓️ обычный · в работу',
+      '1д. 🗓️ низкий · в работу',
     ]);
   });
 });
