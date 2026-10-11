@@ -1,0 +1,96 @@
+import { randomUUID } from 'node:crypto';
+import { sql, type Kysely } from 'kysely';
+import type { Database } from './database.ts';
+
+/** Ожидание формулировки в одном топике. */
+export interface TaskAddPrompt {
+  projectId: string;
+  promptMessageId: number;
+}
+
+/**
+ * Канвас кнопки: проект и telegram исполнителя.
+ * Чужой чат и чужое сообщение сюда не попадают.
+ */
+export async function canvasAddTarget(
+  db: Kysely<Database>,
+  telegramChatId: string,
+  topicId: number,
+  messageId: number,
+): Promise<{ projectId: string; assigneeTelegramUserId: string } | null> {
+  const found = await sql<{ project_id: string; telegram_user_id: string }>`
+    SELECT canvases.project_id::text AS project_id,
+           users.telegram_user_id::text AS telegram_user_id
+    FROM canvases
+    JOIN users ON users.id = canvases.assignee_id
+    JOIN projects ON projects.id = canvases.project_id
+    JOIN chats ON chats.id = projects.chat_id
+    WHERE chats.telegram_chat_id = ${telegramChatId}::bigint
+      AND canvases.topic_id = ${topicId}
+      AND canvases.message_id = ${messageId}
+  `.execute(db);
+  const row = found.rows[0];
+  if (row === undefined) return null;
+  return { projectId: row.project_id, assigneeTelegramUserId: row.telegram_user_id };
+}
+
+/** Запомнить запрос. Прежний запрос этого человека в топике заменяется. */
+export async function rememberTaskAddPrompt(
+  db: Kysely<Database>,
+  input: {
+    telegramChatId: string;
+    topicId: number;
+    telegramUserId: string;
+    projectId: string;
+    promptMessageId: number;
+  },
+): Promise<number | null> {
+  const previous = await findTaskAddPrompt(db, input.telegramChatId, input.topicId, input.telegramUserId);
+  await sql`
+    INSERT INTO task_add_prompts (id, telegram_chat_id, topic_id, telegram_user_id, project_id, prompt_message_id)
+    VALUES (
+      ${randomUUID()}::uuid,
+      ${input.telegramChatId},
+      ${input.topicId},
+      ${input.telegramUserId},
+      ${input.projectId}::uuid,
+      ${input.promptMessageId}
+    )
+    ON CONFLICT (telegram_chat_id, topic_id, telegram_user_id)
+    DO UPDATE SET project_id = EXCLUDED.project_id, prompt_message_id = EXCLUDED.prompt_message_id
+  `.execute(db);
+  return previous?.promptMessageId ?? null;
+}
+
+export async function findTaskAddPrompt(
+  db: Kysely<Database>,
+  telegramChatId: string,
+  topicId: number,
+  telegramUserId: string,
+): Promise<TaskAddPrompt | null> {
+  const found = await sql<{ project_id: string; prompt_message_id: string }>`
+    SELECT project_id::text AS project_id, prompt_message_id::text AS prompt_message_id
+    FROM task_add_prompts
+    WHERE telegram_chat_id = ${telegramChatId}
+      AND topic_id = ${topicId}
+      AND telegram_user_id = ${telegramUserId}
+  `.execute(db);
+  const row = found.rows[0];
+  if (row === undefined) return null;
+  return { projectId: row.project_id, promptMessageId: Number(row.prompt_message_id) };
+}
+
+/** Запрос исполнен: строка уходит, чтобы следующее сообщение задачей не стало. */
+export async function forgetTaskAddPrompt(
+  db: Kysely<Database>,
+  telegramChatId: string,
+  topicId: number,
+  telegramUserId: string,
+): Promise<void> {
+  await sql`
+    DELETE FROM task_add_prompts
+    WHERE telegram_chat_id = ${telegramChatId}
+      AND topic_id = ${topicId}
+      AND telegram_user_id = ${telegramUserId}
+  `.execute(db);
+}

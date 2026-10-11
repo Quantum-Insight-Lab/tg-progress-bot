@@ -212,6 +212,16 @@ export interface ProgressSnapshotsTable {
   created_at: Date;
 }
 
+/** Ожидание формулировки после «Добавить задачу». Одно на человека в топике. */
+export interface TaskAddPromptsTable {
+  id: string;
+  telegram_chat_id: string;
+  topic_id: string;
+  telegram_user_id: string;
+  project_id: string;
+  prompt_message_id: string;
+}
+
 export interface Database {
   events: EventsTable;
   users: UsersTable;
@@ -219,6 +229,7 @@ export interface Database {
   chats: ChatsTable;
   project_members: ProjectMembersTable;
   tasks: TasksTable;
+  task_add_prompts: TaskAddPromptsTable;
   canvases: CanvasesTable;
   canvas_items: CanvasItemsTable;
   blockers: BlockersTable;

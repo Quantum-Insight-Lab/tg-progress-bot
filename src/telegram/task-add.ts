@@ -1,0 +1,103 @@
+import type { Bot } from 'grammy';
+import type { Kysely } from 'kysely';
+import type { Database } from '../infrastructure/database.ts';
+import {
+  canvasAddTarget,
+  findTaskAddPrompt,
+  forgetTaskAddPrompt,
+  rememberTaskAddPrompt,
+} from '../infrastructure/task-add-prompt.ts';
+import { ADD_TASK_DATA, ADD_TASK_PROMPT } from '../projections/tasks-block.ts';
+import { callbackMessageId, CANVAS_FULL_REPLY, replyToTaskProject, TASK_NEEDS_TITLE, TASK_OWN_TOPIC, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
+import type { TaskCreation } from '../domain/tasks/create-task.ts';
+import { traceHandler } from './update-log.ts';
+
+/** Сообщения, которые стираются после задачи. Канваса среди них нет. */
+export function taskAddDeleteIds(promptMessageId: number, wordingMessageId: number, canvasMessageId: number): number[] {
+  return [promptMessageId, wordingMessageId].filter((id) => id !== canvasMessageId);
+}
+
+function placeOf(chat: { type?: string; id?: number } | undefined, topicId: number | undefined): TaskCommandPlace {
+  return {
+    type: chat?.type,
+    id: chat?.id === undefined ? undefined : String(chat.id),
+    topicId,
+  };
+}
+
+/**
+ * Кнопка «Добавить задачу» и следующее сообщение в топике.
+ * Проект берётся с нажатого канваса. Второй выбор не спрашивается.
+ */
+export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreation, canvas?: CanvasRedraw): void {
+  bot.callbackQuery(ADD_TASK_DATA, async (ctx) => {
+    traceHandler('task-add');
+    const from = ctx.from;
+    const message = ctx.callbackQuery.message;
+    const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
+    const messageId = callbackMessageId(message);
+    const chatId = ctx.chat?.id;
+    let notice: { text: string } | undefined;
+    try {
+      if (from.is_bot || chatId === undefined || topicId === undefined || messageId === undefined) return;
+      const target = await canvasAddTarget(db, String(chatId), topicId, messageId);
+      if (target === null || target.assigneeTelegramUserId !== String(from.id)) {
+        notice = { text: TASK_OWN_TOPIC };
+        return;
+      }
+      const sent = await ctx.api.sendMessage(chatId, ADD_TASK_PROMPT, { message_thread_id: topicId });
+      const previous = await rememberTaskAddPrompt(db, {
+        telegramChatId: String(chatId),
+        topicId,
+        telegramUserId: String(from.id),
+        projectId: target.projectId,
+        promptMessageId: sent.message_id,
+      });
+      if (previous !== null && previous !== sent.message_id) {
+        await ctx.api.deleteMessage(chatId, previous).catch(() => undefined);
+      }
+    } finally {
+      await ctx.answerCallbackQuery(notice);
+    }
+  });
+
+  bot.use(async (ctx, next) => {
+    const message = ctx.message;
+    const text = message?.text?.trim();
+    const topicId = message?.message_thread_id;
+    const chat = ctx.chat;
+    if (text === undefined || text.startsWith('/') || topicId === undefined || chat?.type !== 'supergroup' || ctx.from === undefined || ctx.from.is_bot) {
+      await next();
+      return;
+    }
+    const prompt = await findTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
+    if (prompt === null) {
+      await next();
+      return;
+    }
+    traceHandler('task-add-title');
+    const reply = await replyToTaskProject(
+      placeOf(chat, topicId),
+      ctx.from,
+      String(ctx.update.update_id),
+      text,
+      prompt.projectId,
+      actions,
+      canvas,
+    );
+    if (reply === null || reply === TASK_OWN_TOPIC) {
+      await next();
+      return;
+    }
+    if (reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE) {
+      await ctx.reply(reply);
+      return;
+    }
+    await forgetTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
+    if (message === undefined) return;
+    for (const id of taskAddDeleteIds(prompt.promptMessageId, message.message_id, 0)) {
+      await ctx.api.deleteMessage(chat.id, id).catch(() => undefined);
+    }
+    await ctx.reply(reply);
+  });
+}

@@ -1272,3 +1272,11 @@ atoms:
   R-1034: { kind: view, scope: R-029 }
   R-1035: { kind: view, scope: R-029 }
   R-1036: { kind: view, scope: R-029 }
+
+  # Кнопка «Добавить задачу»
+  R-1037: { kind: view, scope: R-018 }
+  R-1038: { kind: view, scope: R-018 }
+  R-1039: { kind: rule, scope: R-018 }
+  R-1040: { kind: rule, scope: R-018 }
+  R-1041: { kind: view, scope: R-018 }
+  R-1042: { kind: view, scope: R-018 }

@@ -36,6 +36,15 @@ export const TASK_RETURN_LABEL = 'вернуть';
 /** «отменить» — последняя кнопка второй строки. */
 export const TASK_CANCEL_LABEL = 'отменить';
 
+/** Кнопка под задачами. Проект — тот, чей канвас нажали. */
+export const ADD_TASK_LABEL = 'Добавить задачу';
+
+/** Бот просит формулировку следующим сообщением. */
+export const ADD_TASK_PROMPT = 'Напишите формулировку.';
+
+/** Callback кнопки. Номера задачи нет: канвас уже называет проект. */
+export const ADD_TASK_DATA = 'task:add';
+
 /** Промежуток между кнопками второй строки, как в макете. */
 export const TASK_LINE_GAP = ' · ';
 
@@ -129,6 +138,11 @@ export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
     { kind: 'text', text: `${rest}\n` },
     ...taskSecondLinePieces(task),
   ];
+}
+
+/** Строка «Добавить задачу». Печатается и когда задач нет. */
+export function addTaskParagraphs(): CanvasParagraph[] {
+  return [{ pieces: [{ kind: 'action', label: ADD_TASK_LABEL, callbackData: ADD_TASK_DATA }] }];
 }
 
 /**

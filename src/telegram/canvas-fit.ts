@@ -26,6 +26,7 @@ const SECTION_KIND: Record<CanvasSectionId, CanvasFitKind> = {
   inProgress: CANVAS_FIT_SLICE,
   next: CANVAS_FIT_SLICE,
   tasks: CANVAS_FIT_TASKS,
+  addTask: CANVAS_FIT_KEEP,
   plan: CANVAS_FIT_KEEP,
   blockers: CANVAS_FIT_BLOCKERS,
   github: CANVAS_FIT_KEEP,
