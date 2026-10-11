@@ -5,6 +5,7 @@ import {
   CANVAS_DESTINATION_TOPIC,
   CANVAS_FULL_SCHEDULE,
   decideCanvasMove,
+  pressedCanvasMove,
   quietTopicKeepsCanvas,
   recordEditedCanvas,
   recordFullCanvas,
@@ -89,6 +90,8 @@ export interface ShowCanvasInput {
   edit(home: CanvasHome, messageId: number): Promise<CanvasEditResult>;
   /** Удалить прежнее сообщение канваса. Ошибка не отменяет уже выставленный канвас. */
   drop?(telegramChatId: string, messageId: number): Promise<void>;
+  /** Кнопка: править это сообщение, следующие сутки не выставлять. */
+  messageId?: number;
 }
 
 interface SlotRow {
@@ -245,6 +248,27 @@ async function readCanvas(
   return canvasOf(row, projectId, assigneeId);
 }
 
+async function readPressedCanvas(
+  db: Kysely<Database>,
+  projectId: string,
+  assigneeId: string,
+  messageId: number,
+): Promise<Canvas | null> {
+  const found = await sql<CanvasRow>`
+    SELECT id::text AS id,
+           topic_id::text AS topic_id,
+           message_id::text AS message_id,
+           canvas_date::text AS canvas_date
+    FROM canvases
+    WHERE project_id = ${projectId}::uuid
+      AND assignee_id = ${assigneeId}::uuid
+      AND message_id = ${messageId}
+  `.execute(db);
+  const row = found.rows[0];
+  if (row === undefined) return null;
+  return canvasOf(row, projectId, assigneeId);
+}
+
 /** Слот на уже посчитанную дату: канвас этой даты или пусто. */
 async function slotFor(
   db: Kysely<Database>,
@@ -365,9 +389,14 @@ export async function showCanvas(db: Kysely<Database>, logger: Logger, input: Sh
   const project = preview.rows[0];
   if (project === undefined) throw new DomainError(DOMAIN_ERROR.CANVAS_PROJECT_MISSING, 'проекта или исполнителя нет');
   const canvasDate = projectCalendarDate(input.now, project.timezone);
-  const slot = await slotFor(db, input.projectId, input.assigneeId, canvasDate);
-  const move = decideCanvasMove(input.destination, slot, input.now);
-  const facts = await canvasFacts(db, input.projectId, input.assigneeId, canvasDate, project.timezone, input.now);
+  const pressed = input.messageId === undefined ? null : await readPressedCanvas(db, input.projectId, input.assigneeId, input.messageId);
+  if (input.messageId !== undefined && pressed === null) {
+    throw new DomainError(DOMAIN_ERROR.CANVAS_PLACE, 'кнопка правит сообщение, на котором нажата');
+  }
+  const slot = await slotFor(db, input.projectId, input.assigneeId, pressed?.canvasDate ?? canvasDate);
+  const move = pressed === null ? decideCanvasMove(input.destination, slot, input.now) : pressedCanvasMove(pressed);
+  const factsDate = move.kind === 'edit' ? move.canvas.canvasDate : move.canvasDate;
+  const facts = await canvasFacts(db, input.projectId, input.assigneeId, factsDate, project.timezone, input.now);
   if (move.kind === 'edit') {
     const causationId = requireEditCausation(input.causationId);
     const telegramChatId = slot.telegramChatId ?? '';

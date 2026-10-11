@@ -498,9 +498,9 @@ describe('блок «Задачи»: какие задачи в нём стоя�
 
   it('R-489 BLOCKED', () => {
     expect(standing.map((task) => task.status)).toContain(TASK_STATUS_BLOCKED);
-    expect(firstRow(membershipLines[2])).toBe('3️⃣ ⛔ Ждёт ответ · в план');
+    expect(firstRow(membershipLines[2])).toBe('3️⃣ ⛔ ◻️ Ждёт ответ · в план');
     expect(secondRow(membershipLines[2])).toBe('');
-    expect(paragraphButtons(2).map((button) => button.button.text)).toEqual(['⛔', 'в план']);
+    expect(paragraphButtons(2).map((button) => button.button.text)).toEqual(['◻️', 'в план']);
   });
 
   it('R-490 и REVIEW', () => {
@@ -534,7 +534,7 @@ describe('блок «Задачи»: какие задачи в нём стоя�
     expect(membershipLines.map(firstRow)).toEqual([
       'ПРОЕКТ: Общественный сенсор · 17.09',
       '3️⃣ ◻️ Классификация сигнала · в план',
-      '3️⃣ ⛔ Ждёт ответ · в план',
+      '3️⃣ ⛔ ◻️ Ждёт ответ · в план',
       '✅ Черновик карточки — на подтверждении',
     ]);
     expect(text).not.toContain('#7');

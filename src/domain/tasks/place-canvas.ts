@@ -93,6 +93,11 @@ export function quietTopicKeepsCanvas(hasEarlierCanvas: boolean, heardSinceCanva
   return hasEarlierCanvas && !heardSinceCanvasDay;
 }
 
+/** Кнопка не выставляет следующие сутки. Правится сообщение, на котором нажата. */
+export function pressedCanvasMove(pressed: Canvas): CanvasMove {
+  return { kind: 'edit', canvas: pressed };
+}
+
 /**
  * A-31. Одно сообщение на проект, исполнителя и дату (INV-23).
  * Дата — сутки проекта (INV-24). Личка канвас не дублирует и меню задач не показывает.

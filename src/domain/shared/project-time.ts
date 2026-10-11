@@ -1,4 +1,4 @@
-import { STALE_DAYS } from '../../config/constants.ts';
+import { HOURS_PER_DAY, STALE_DAYS } from '../../config/constants.ts';
 import { DOMAIN_ERROR, DomainError } from './errors.ts';
 import { zoneForClock } from './utc-offset.ts';
 
@@ -89,6 +89,49 @@ function utcMidnight(isoDate: string): number {
   const month = Number(captured[1]);
   const day = Number(captured[1 + 1]);
   return Date.UTC(year, month - 1, day);
+}
+
+function wallClockUtc(epochMs: number, timeZone: string): number {
+  let bag: Intl.DateTimeFormatPart[];
+  try {
+    bag = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(epochMs);
+  } catch (error) {
+    if (error instanceof RangeError) throw new DomainError(DOMAIN_ERROR.SETTINGS_TIMEZONE, 'таймзона не распознана');
+    throw error;
+  }
+  const value = (type: Intl.DateTimeFormatPartTypes): number => {
+    const part = bag.find((item) => item.type === type)?.value;
+    if (part === undefined) throw new DomainError(DOMAIN_ERROR.SETTINGS_TIMEZONE, 'таймзона не распознана');
+    return Number(part);
+  };
+  let hour = value('hour');
+  if (hour === HOURS_PER_DAY) hour = 0;
+  return Date.UTC(value('year'), value('month') - 1, value('day'), hour, value('minute'), value('second'));
+}
+
+/**
+ * Полночь календарной даты в таймзоне проекта, миллисекунды Unix.
+ * Сдвиг в минутах (`+420`) — та же зона, что у даты канваса, не имя для базы.
+ */
+export function projectDayStart(canvasDate: string, timezone: string): number {
+  const zone = timezone.trim();
+  if (zone.length === 0) throw new DomainError(DOMAIN_ERROR.PROJECT_TIMEZONE_BLANK, 'У проекта есть таймзона');
+  const clockZone = zoneForClock(zone);
+  const wall = utcMidnight(canvasDate);
+  const offset = wallClockUtc(wall, clockZone) - wall;
+  const start = wall - offset;
+  const offsetAtStart = wallClockUtc(start, clockZone) - start;
+  if (offsetAtStart === offset) return start;
+  return wall - offsetAtStart;
 }
 
 /** Сколько календарных суток между двумя датами `YYYY-MM-DD`. Отрицательное — вторая раньше. */
