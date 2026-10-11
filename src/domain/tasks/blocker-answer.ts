@@ -3,7 +3,6 @@ import type { Clock } from '../shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { BLOCKER_SUBJECT } from './detect-blocker.ts';
 import { isOpenBlocker, withBlockerReason, type Blocker } from './blocker.ts';
-import { PRIVATE_CHAT } from '../projects/create-project.ts';
 import { TASK_ACTOR_ROLE, TASK_SOURCE, TASK_TOPIC_CHAT } from './create-task.ts';
 import { defineUnlinked } from './github-link.ts';
 import type { TaskStatus } from './status.ts';
@@ -238,7 +237,7 @@ export async function declareBlockerReason(
   clock: Clock,
   input: BlockerReasonReply,
 ): Promise<BlockerReasonResult> {
-  if (input.chat === PRIVATE_CHAT) return declareFromPrivate(store, journal, clock, input);
+  if (input.chat === 'private') return declareFromPrivate(store, journal, clock, input);
   const place = placeOf(input);
   questionReplyForTask({
     replyToMessageId: input.replyToMessageId,
