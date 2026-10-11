@@ -1297,3 +1297,7 @@ atoms:
   R-1053: { kind: view, scope: R-018 }
   R-1054: { kind: view, scope: R-019 }
   R-1055: { kind: view, scope: R-019 }
+
+  # «в план» и «в работу» в строке названия
+  R-1056: { kind: view, scope: R-018 }
+  R-1057: { kind: view, scope: R-019 }

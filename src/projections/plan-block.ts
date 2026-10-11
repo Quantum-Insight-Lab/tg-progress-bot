@@ -1,5 +1,5 @@
 import { canvasHeading, type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
-import { TASK_RESUME_ACTION, taskCanvasActionData, canvasDayMark, type TaskFirstLine } from './tasks-block.ts';
+import { TASK_LINE_GAP, TASK_RESUME_ACTION, taskCanvasActionData, canvasDayMark, type TaskFirstLine } from './tasks-block.ts';
 
 /** Заголовок блока. Пустой список абзац не занимает. */
 export const PLAN_BLOCK_HEADING = 'План';
@@ -19,7 +19,7 @@ export function planFirstLine(task: TaskFirstLine): string {
 }
 
 /**
- * Вторая строка: «в работу».
+ * «в работу» в той же строке, что название.
  * Слова приоритета и «отменить» нет. «В план», «подтвердить» и «вернуть» сюда не входят.
  */
 export function planSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
@@ -32,9 +32,9 @@ export function planSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
   ];
 }
 
-/** Абзац задачи в плане: первая строка текстом, вторая — кнопками. Отметки нет. */
+/** Абзац задачи в плане: название и «в работу» в одной строке. Отметки нет. */
 export function planParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
-  return [{ kind: 'text', text: `${planFirstLine(task)}\n` }, ...planSecondLinePieces(task)];
+  return [{ kind: 'text', text: `${planFirstLine(task)}${TASK_LINE_GAP}` }, ...planSecondLinePieces(task)];
 }
 
 /**
