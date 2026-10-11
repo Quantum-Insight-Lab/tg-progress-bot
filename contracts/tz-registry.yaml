@@ -1305,3 +1305,8 @@ atoms:
   # На канвасе нет номера задачи
   R-1058: { kind: view, scope: R-018 }
   R-1059: { kind: view, scope: R-019 }
+
+  # Вчерашний канвас проекта удаляется
+  R-1060: { kind: rule, scope: R-001 }
+  R-1061: { kind: rule, scope: R-001 }
+  R-1062: { kind: rule, scope: R-001 }

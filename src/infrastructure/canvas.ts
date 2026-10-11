@@ -85,6 +85,8 @@ export interface ShowCanvasInput {
   cause?: string | null;
   send(home: CanvasHome): Promise<CanvasSendResult>;
   edit(home: CanvasHome, messageId: number): Promise<CanvasEditResult>;
+  /** Удалить прежнее сообщение канваса. Ошибка не отменяет уже выставленный канвас. */
+  drop?(telegramChatId: string, messageId: number): Promise<void>;
 }
 
 interface SlotRow {
@@ -452,7 +454,30 @@ export async function showCanvas(db: Kysely<Database>, logger: Logger, input: Sh
       },
     ),
   );
+  await dropEarlierCanvases(db, input.drop, move.telegramChatId, input.projectId, input.assigneeId, move.canvasDate);
   return finish(db, logger, input.projectId, input.assigneeId, input.now, { action: 'post', canvas });
+}
+
+/** Прежние сообщения канваса этого проекта и исполнителя. Сегодняшнее не входит. */
+async function dropEarlierCanvases(
+  db: Kysely<Database>,
+  drop: ShowCanvasInput['drop'],
+  telegramChatId: string,
+  projectId: string,
+  assigneeId: string,
+  canvasDate: string,
+): Promise<void> {
+  if (drop === undefined) return;
+  const found = await sql<{ message_id: string }>`
+    SELECT message_id::text AS message_id
+    FROM canvases
+    WHERE project_id = ${projectId}::uuid
+      AND assignee_id = ${assigneeId}::uuid
+      AND canvas_date < ${canvasDate}::date
+  `.execute(db);
+  for (const row of found.rows) {
+    await drop(telegramChatId, whole(row.message_id, 'message_id')).catch(() => undefined);
+  }
 }
 
 /** Топик только что указан: канвас этого исполнителя на сегодня. */
@@ -467,6 +492,7 @@ export async function showCanvasForTopic(
     cause?: string | null;
     send: ShowCanvasInput['send'];
     edit: ShowCanvasInput['edit'];
+    drop?: ShowCanvasInput['drop'];
   },
 ): Promise<ShownCanvas> {
   const found = await sql<{ project_id: string; user_id: string }>`
@@ -494,6 +520,7 @@ export async function showCanvasForTopic(
     cause: input.cause ?? null,
     send: input.send,
     edit: input.edit,
+    drop: input.drop,
   });
 }
 
@@ -506,6 +533,7 @@ export async function ensureTodayCanvases(
   logger: Logger,
   now: Date,
   send: (home: CanvasHome) => Promise<CanvasSendResult>,
+  drop?: ShowCanvasInput['drop'],
 ): Promise<void> {
   const members = await sql<MemberRow>`
     SELECT project_members.project_id::text AS project_id,
@@ -578,6 +606,7 @@ export async function ensureTodayCanvases(
           },
         ),
       );
+      await dropEarlierCanvases(db, drop, member.telegram_chat_id, member.project_id, member.user_id, canvasDate);
       await carryAssigneeDay(db, logger, member.project_id, member.user_id, now);
     } catch (error) {
       failures.push(error);
@@ -596,17 +625,20 @@ export interface CanvasPlacement {
   ensureToday(now: Date, send: (home: CanvasHome) => Promise<CanvasSendResult>): Promise<void>;
 }
 
+/** Удаление прежнего сообщения канваса. Реализация — у адаптера Telegram. */
+export type CanvasDrop = NonNullable<ShowCanvasInput['drop']>;
+
 /** Часы — только момент «сегодня». Дата канваса считается по таймзоне проекта. */
-export function createCanvasPlacement(db: Kysely<Database>, logger: Logger, clock: Clock): CanvasPlacement {
+export function createCanvasPlacement(db: Kysely<Database>, logger: Logger, clock: Clock, drop?: CanvasDrop): CanvasPlacement {
   return {
     show(input) {
-      return showCanvas(db, logger, { ...input, now: input.now ?? clock.now() });
+      return showCanvas(db, logger, { ...input, now: input.now ?? clock.now(), drop });
     },
     showForTopic(input) {
-      return showCanvasForTopic(db, logger, { ...input, now: clock.now() });
+      return showCanvasForTopic(db, logger, { ...input, now: clock.now(), drop });
     },
     ensureToday(now, send) {
-      return ensureTodayCanvases(db, logger, now, send);
+      return ensureTodayCanvases(db, logger, now, send, drop);
     },
   };
 }
