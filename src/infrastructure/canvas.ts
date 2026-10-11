@@ -520,7 +520,7 @@ export async function showCanvasForTopic(
     cause: input.cause ?? null,
     send: input.send,
     edit: input.edit,
-    drop: input.drop,
+    ...(input.drop === undefined ? {} : { drop: input.drop }),
   });
 }
 
@@ -632,10 +632,14 @@ export type CanvasDrop = NonNullable<ShowCanvasInput['drop']>;
 export function createCanvasPlacement(db: Kysely<Database>, logger: Logger, clock: Clock, drop?: CanvasDrop): CanvasPlacement {
   return {
     show(input) {
-      return showCanvas(db, logger, { ...input, now: input.now ?? clock.now(), drop });
+      const now = input.now ?? clock.now();
+      if (drop === undefined) return showCanvas(db, logger, { ...input, now });
+      return showCanvas(db, logger, { ...input, now, drop });
     },
     showForTopic(input) {
-      return showCanvasForTopic(db, logger, { ...input, now: clock.now(), drop });
+      const now = clock.now();
+      if (drop === undefined) return showCanvasForTopic(db, logger, { ...input, now });
+      return showCanvasForTopic(db, logger, { ...input, now, drop });
     },
     ensureToday(now, send) {
       return ensureTodayCanvases(db, logger, now, send, drop);
