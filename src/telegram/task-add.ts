@@ -12,10 +12,10 @@ import { callbackMessageId, CANVAS_FULL_REPLY, replyToTaskProject, TASK_NEEDS_TI
 import type { TaskCreation } from '../domain/tasks/create-task.ts';
 import { traceHandler } from './update-log.ts';
 
-/** «👍» перед удалением. Без звука: общий фильтр группы его не включает. */
-export const ADD_TASK_ACK = '👍';
+/** «ОК» перед удалением. Без звука: общий фильтр группы его не включает. */
+export const ADD_TASK_ACK = 'ОК';
 
-/** Сколько «👍» видно, прежде чем стереть запрос, формулировку и само «👍». */
+/** Сколько «ОК» видно, прежде чем стереть запрос, формулировку и само «ОК». */
 export const ADD_TASK_ACK_MS = 500;
 
 /** Сообщения, которые стираются после задачи. Канваса среди них нет. */
