@@ -8,7 +8,7 @@ import {
   backlogShare,
   type BacklogIssue,
 } from '../src/domain/progress/backlog-share.ts';
-import { personBacklogPlace, type PersonBacklogIssue } from '../src/domain/progress/person-place.ts';
+import { executorCanvasShare, personBacklogPlace, type PersonBacklogIssue } from '../src/domain/progress/person-place.ts';
 import { tasksBlock } from '../src/domain/tasks/github-link.ts';
 import {
   TASK_PRIORITY_HIGH,
@@ -96,6 +96,7 @@ const standing = tasksStandingInBlock(
 );
 
 const share = backlogShare(shareIssues);
+const canvasShare = executorCanvasShare('andrey', personIssues);
 const person = { name: 'Андрей', place: personBacklogPlace('andrey', REPOSITORY_ID, personIssues) };
 
 function visible(text: CanvasRichText): string {
@@ -148,7 +149,7 @@ async function topicLines(): Promise<string[]> {
     projectName: PROJECT,
     canvasDate: CANVAS_DATE,
     sections: {
-      backlog: backlogShareParagraphs(share),
+      backlog: backlogShareParagraphs(canvasShare),
       person: personLineParagraphs(personLineFromPlace(person)),
       tasks: tasksBlockParagraphs(standing),
       blockers: blockersBlockParagraphs({
@@ -176,7 +177,7 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(calls.map((call) => call.method)).toEqual(['sendRichMessage']);
     expect(fieldsOf(calls[0]?.payload).message_thread_id).toBe(TOPIC_ID);
     expect(lines[0]).toBe(`ПРОЕКТ: ${PROJECT} · 17.09`);
-    expect(lines.join('\n')).toContain('42% · осталось');
+    expect(lines.join('\n')).toContain('67% · осталось 1 из 3');
     expect(lines.join('\n')).toContain('Андрей по issues:');
     expect(lines).toContain(TASKS_BLOCK_HEADING);
     expect(lines.join('\n')).toContain(TODAY_TITLE);
@@ -188,7 +189,7 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-952 одно сообщение топика отвечает на пять вопросов сразу', async () => {
     const lines = await topicLines();
     const text = lines.join('\n');
-    const shareAt = text.indexOf('42% · осталось');
+    const shareAt = text.indexOf('67% · осталось 1 из 3');
     const personAt = text.indexOf('Андрей по issues:');
     const tasksAt = text.indexOf(TASKS_BLOCK_HEADING);
     const blockersAt = text.indexOf(BLOCKERS_BLOCK_HEADING);
@@ -205,15 +206,17 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(share.ratio).not.toBeNull();
     const total = share.completed + share.remaining;
     expect(total).toBe(SHARE_TOTAL);
-    const percent = Math.round((share.completed * 100) / total);
     const lines = await topicLines();
-    expect(lines.join('\n')).toContain(`${String(percent)}% · осталось ${String(share.remaining)} из ${String(total)}`);
+    expect(share.ratio).toBe(13 / SHARE_TOTAL);
+    expect(lines.join('\n')).toContain('67% · осталось 1 из 3');
+    expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(total)}`);
   });
 
   it('R-954 сколько issues осталось', async () => {
     const lines = await topicLines();
     expect(share.remaining).toBe(18);
-    expect(lines.join('\n')).toContain(`осталось ${String(share.remaining)} из ${String(SHARE_TOTAL)}`);
+    expect(lines.join('\n')).toContain('осталось 1 из 3');
+    expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(SHARE_TOTAL)}`);
     expect(lines.join('\n')).not.toContain(`из ${String(SHARE_TOTAL + 1)}`);
   });
 
@@ -222,10 +225,10 @@ describe('M-1 M-2 критерий успеха', () => {
     if (person.place.kind !== 'slice') return;
     expect(person.place.done).toEqual([1, 2]);
     expect(person.place.now).toEqual([3]);
-    expect(person.place.next).toEqual([4, 5, 6]);
+    expect(person.place.next).toEqual([6]);
     const lines = await topicLines();
     expect(lines).toContain(
-      `Андрей по issues: сделал ${String(person.place.done.length)} · сейчас на нём ${String(person.place.now.length)} · дальше в репозитории ${String(person.place.next.length)}`,
+      `Андрей по issues: сделал ${String(person.place.done.length)} · сейчас на нём ${String(person.place.now.length)} · без исполнителя ${String(person.place.next.length)}`,
     );
   });
 

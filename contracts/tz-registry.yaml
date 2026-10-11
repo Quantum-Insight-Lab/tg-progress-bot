@@ -1255,3 +1255,15 @@ atoms:
   R-1021: { kind: view, scope: R-030 }
   R-1022: { kind: rule, scope: R-030 }
   R-1023: { kind: view, scope: R-030 }
+
+  # Канвас: issues исполнителя
+  R-1024: { kind: rule, scope: R-016 }
+  R-1025: { kind: rule, scope: R-016 }
+  R-1026: { kind: view, scope: R-016 }
+  R-1027: { kind: view, scope: R-016 }
+  R-1028: { kind: view, scope: R-015 }
+  R-1029: { kind: rule, scope: R-015 }
+  R-1030: { kind: view, scope: R-017 }
+  R-1031: { kind: view, scope: R-017 }
+  R-1032: { kind: view, scope: R-017 }
+  R-1033: { kind: view, scope: R-001 }

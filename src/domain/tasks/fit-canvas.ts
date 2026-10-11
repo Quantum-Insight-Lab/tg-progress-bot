@@ -1,6 +1,6 @@
 import { RICH_MESSAGE_MAX_BLOCKS, RICH_MESSAGE_MAX_CHARS } from '../../config/constants.ts';
 
-/** Срез issues: «Сделано», «В работе», «Далее». Ужимается первым. */
+/** Срез issues: «Сделано», «В работе», «Без исполнителя». Ужимается первым. */
 export const CANVAS_FIT_SLICE = 'slice';
 
 /** Блок «Блокеры». Ужимается после срезов. */

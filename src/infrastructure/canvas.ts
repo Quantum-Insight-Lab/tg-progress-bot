@@ -31,7 +31,6 @@ import { loadCanvasDynamics } from './canvas-dynamics.ts';
 import { loadCanvasIssueSlice } from './canvas-issue-slice.ts';
 import { loadGithubCanvasLine } from './github-canvas.ts';
 import { loadCanvasPerson, type CanvasPerson } from './person-canvas.ts';
-import { loadProjectBacklogShare } from './repository-share.ts';
 
 /** Задача на канвасе этого исполнителя: первая строка абзаца и приоритет для второй. */
 export interface CanvasTaskLine {
@@ -53,7 +52,7 @@ export interface CanvasHome {
   backlogShare: BacklogShare | null;
   /** Строка этого человека: место в бэклоге или отсутствие логина. */
   person: CanvasPerson;
-  /** Срез issues репозитория: «Сделано», «В работе», «Далее». */
+  /** Срез issues исполнителя: «Сделано», «В работе», «Без исполнителя». */
   issueSlice: CanvasIssueSlice;
   /** Строка GitHub. Пусто — репозиторий не подключён, на канвасе эта фраза. */
   github: GithubCanvasLine | null;
@@ -319,12 +318,13 @@ async function canvasFacts(
   now: Date,
 ): Promise<Pick<CanvasHome, 'tasks' | 'plan' | 'backlogShare' | 'person' | 'issueSlice' | 'github' | 'blockers' | 'divergence' | 'dynamics'>> {
   const lines = await assigneeCanvasLines(db, projectId, assigneeId, canvasDate, timezone);
+  const person = await loadCanvasPerson(db, projectId, assigneeId);
   return {
     tasks: lines.tasks,
     plan: lines.plan,
-    backlogShare: await loadProjectBacklogShare(db, projectId),
-    person: await loadCanvasPerson(db, projectId, assigneeId),
-    issueSlice: await loadCanvasIssueSlice(db, projectId),
+    backlogShare: person.share,
+    person,
+    issueSlice: await loadCanvasIssueSlice(db, projectId, person.githubLogin),
     github: await loadGithubCanvasLine(db, projectId, canvasDate, timezone),
     blockers: await loadCanvasBlockers(db, projectId, assigneeId, now),
     divergence: await loadCanvasDivergence(db, projectId, canvasDate, timezone),

@@ -4,6 +4,7 @@ import {
   PERSON_PLACE_ABSENT,
   PERSON_PLACE_SLICE,
   PERSON_PLACE_UNMATCHED,
+  executorCanvasShare,
   personBacklogPlace,
   placeChangesTaskStatus,
   type PersonBacklogIssue,
@@ -34,7 +35,7 @@ const backlog: PersonBacklogIssue[] = [
 ];
 
 describe('место человека в бэклоге', () => {
-  it('INV-14 место читается по issues: сделал — completed на нём, сейчас — открытые на нём, дальше — остальные открытые', () => {
+  it('INV-14 место читается по issues: сделал — completed на нём, сейчас — открытые на нём, без исполнителя — открытые без assignee', () => {
     const place = personBacklogPlace('ann', repositoryId, [
       issue(1, 'closed', 'completed', ['Ann']),
       issue(2, 'closed', 'completed', ['boris']),
@@ -48,7 +49,7 @@ describe('место человека в бэклоге', () => {
       kind: PERSON_PLACE_SLICE,
       done: [1, 7],
       now: [4],
-      next: [5, 6],
+      next: [6],
     });
     if (place.kind !== PERSON_PLACE_SLICE) return;
     expect([...place.done, ...place.now]).toEqual([1, 7, 4]);
@@ -70,8 +71,8 @@ describe('место человека в бэклоге', () => {
     const issues = [issue(8, 'open', null, ['ann-old']), issue(9, 'open', null, ['Ann'])];
     const current = personBacklogPlace('ann', repositoryId, issues);
     const previous = personBacklogPlace('ann-old', repositoryId, issues);
-    expect(current).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [9], next: [8] });
-    expect(previous).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [8], next: [9] });
+    expect(current).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [9], next: [] });
+    expect(previous).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [8], next: [] });
   });
 
   it('INV-14 без логина среза нет, задачи при этом переходят как обычно', () => {
@@ -89,9 +90,9 @@ describe('место человека в бэклоге', () => {
     const ann = personBacklogPlace('ann', repositoryId, shared);
     const boris = personBacklogPlace('boris', repositoryId, shared);
     const vera = personBacklogPlace('vera', repositoryId, shared);
-    expect(ann).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [4], next: [5] });
-    expect(boris).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [4], next: [5] });
-    expect(vera).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [5], next: [4] });
+    expect(ann).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [4], next: [] });
+    expect(boris).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [4], next: [] });
+    expect(vera).toEqual({ kind: PERSON_PLACE_SLICE, done: [], now: [5], next: [] });
   });
 
   it('INV-05 статус задачи не меняется, когда место человека читается по issues', () => {
@@ -108,5 +109,20 @@ describe('место человека в бэклоге', () => {
       );
     }
     expect(TASK_STATUSES).toEqual(before);
+  });
+
+  it('R-1024 R-1029 чужой assignee не входит в полоску и в «без исполнителя»', () => {
+    const issues = [
+      issue(1, 'closed', 'completed', ['ann']),
+      issue(2, 'open', null, ['ann']),
+      issue(3, 'open', null, ['boris']),
+      issue(4, 'closed', 'completed', ['boris']),
+      issue(5, 'open', null, []),
+      issue(6, 'closed', 'not_planned', ['ann']),
+    ];
+    const share = executorCanvasShare('ann', issues);
+    expect(share).toEqual({ completed: 1, remaining: 1, ratio: 0.5 });
+    const place = personBacklogPlace('ann', repositoryId, issues);
+    expect(place).toEqual({ kind: PERSON_PLACE_SLICE, done: [1], now: [2], next: [5] });
   });
 });

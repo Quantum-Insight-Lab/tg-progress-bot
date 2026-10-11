@@ -61,7 +61,7 @@ describe('срез issues на канвасе', () => {
     expect(lines).toContain(SLICE_DONE_HEADING);
     expect(lines).toContain('Сделано');
     expect(lines.indexOf('Сделано')).toBeGreaterThan(0);
-    expect(lines.indexOf('Сделано')).toBeGreaterThan(lines.indexOf('В работе'));
+    expect(lines.indexOf('Сделано')).toBeLessThan(lines.indexOf('В работе'));
     expect(doneSliceParagraphs([])).toEqual([]);
     const empty = renderCanvas({
       projectName: 'Общественный сенсор',
@@ -75,20 +75,20 @@ describe('срез issues на канвасе', () => {
     expect(lines).toContain('#4 архитектура проекта;');
   });
 
-  it('R-992 внутри блока порядок срезов: «В работе», «Далее», «Сделано»', () => {
-    const working = lines.indexOf('В работе');
-    const ahead = lines.indexOf('Далее');
+  it('R-1033 в раскрытом блоке порядок: «Сделано», «В работе», «Без исполнителя»', () => {
     const doneAt = lines.indexOf('Сделано');
-    expect(working).toBeGreaterThan(-1);
+    const working = lines.indexOf('В работе');
+    const ahead = lines.indexOf('Без исполнителя');
+    expect(doneAt).toBeGreaterThan(-1);
+    expect(working).toBeGreaterThan(doneAt);
     expect(ahead).toBeGreaterThan(working);
-    expect(doneAt).toBeGreaterThan(ahead);
   });
 
   it('R-117 «В работе»', () => {
     expect(lines).toContain(SLICE_IN_PROGRESS_HEADING);
     expect(lines).toContain('В работе');
-    expect(lines.indexOf('В работе')).toBeLessThan(lines.indexOf('Сделано'));
-    expect(lines.indexOf('В работе')).toBeLessThan(lines.indexOf('Далее'));
+    expect(lines.indexOf('В работе')).toBeGreaterThan(lines.indexOf('Сделано'));
+    expect(lines.indexOf('В работе')).toBeLessThan(lines.indexOf('Без исполнителя'));
     expect(inProgressSliceParagraphs([])).toEqual([]);
   });
 
@@ -104,10 +104,12 @@ describe('срез issues на канвасе', () => {
     expect(lines).toContain('#44 AI-интервьюер — Мария.');
   });
 
-  it('R-120 «Далее»', () => {
+  it('R-1032 заголовок третьего списка — «Без исполнителя»', () => {
     expect(lines).toContain(SLICE_NEXT_HEADING);
-    expect(lines).toContain('Далее');
-    expect(lines.indexOf('Далее')).toBeGreaterThan(lines.indexOf('В работе'));
+    expect(lines).toContain('Без исполнителя');
+    expect(lines).not.toContain('Далее');
+    expect(SLICE_NEXT_HEADING).toBe('Без исполнителя');
+    expect(lines.indexOf('Без исполнителя')).toBeGreaterThan(lines.indexOf('В работе'));
     expect(nextSliceParagraphs([])).toEqual([]);
   });
 
@@ -140,6 +142,6 @@ describe('срез issues на канвасе', () => {
     expect(shown.filter((line) => line.startsWith('#') && line.includes('— Андрей')).length).toBe(CANVAS_SLICE_SIZE);
     expect(shown).toContain('Сделано');
     expect(shown).toContain('В работе');
-    expect(shown).toContain('Далее');
+    expect(shown).toContain('Без исполнителя');
   });
 });

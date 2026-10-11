@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { backlogShare } from '../src/domain/progress/backlog-share.ts';
+import { executorCanvasShare, type PersonBacklogIssue } from '../src/domain/progress/person-place.ts';
 import {
   overallBacklogShare,
   projectRepositoryReadings,
@@ -188,6 +189,25 @@ describe('строка доли и общий процент', () => {
     expect(share.ratio).toBe(2 / 6);
     expect(share.ratio).not.toBe(meanOfCards);
     expect(share.ratio).not.toBe((1 / 2 + 1 / 4) / 2);
+  });
+
+  it('R-1026 R-1027 полоска канваса — его issues, без логина «Нет данных»', () => {
+    const issues: PersonBacklogIssue[] = [
+      { repositoryId: repoA, issueNumber: 1, state: 'closed', stateReason: 'completed', assignees: ['ann'] },
+      { repositoryId: repoA, issueNumber: 2, state: 'open', stateReason: null, assignees: ['ann'] },
+      { repositoryId: repoA, issueNumber: 3, state: 'open', stateReason: null, assignees: ['boris'] },
+      { repositoryId: repoA, issueNumber: 4, state: 'closed', stateReason: 'completed', assignees: ['boris'] },
+    ];
+    const share = executorCanvasShare('ann', issues);
+    expect(share).toEqual(backlogShare([completed(repoA, 1), open(repoA, 2)]));
+    const lines = painted(share);
+    expect(lines[1]).toBe('█████░░░░░ 50% · осталось 1 из 2');
+    expect(executorCanvasShare(null, issues)).toBeNull();
+    expect(executorCanvasShare('ann', [])).toEqual({ completed: 0, remaining: 0, ratio: null });
+    expect(backlogShareParagraphs(executorCanvasShare(null, issues)).map((paragraph) => paragraph.pieces[0])).toEqual([
+      { kind: 'text', text: `░░░░░░░░░░ ${NO_DATA_SHARE}` },
+    ]);
+    expect(lines.join('\n')).not.toContain('осталось 2 из 4');
   });
 
   it('INV-01 известный ноль печатает процент и остаток', () => {

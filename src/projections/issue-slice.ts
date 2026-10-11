@@ -2,7 +2,7 @@ import { CANVAS_SLICE_SIZE } from '../config/constants.ts';
 import { canvasHeading, type CanvasParagraph } from './canvas-message.ts';
 
 /**
- * P-5. Срез issues на канвасе: «Сделано», «В работе», «Далее».
+ * P-5. Срез issues на канвасе: «Сделано», «В работе», «Без исполнителя».
  * Пункт — `#номер название`. В «В работе» после названия — «— имя».
  * Каждая часть короче полного списка: не длиннее `CANVAS_SLICE_SIZE`.
  * Какие issues в какую часть и чьё имя — решает домен.
@@ -16,7 +16,7 @@ export const SLICE_DONE_HEADING = 'Сделано';
 export const SLICE_IN_PROGRESS_HEADING = 'В работе';
 
 /** Заголовок блока. Пустой список абзац не занимает. */
-export const SLICE_NEXT_HEADING = 'Далее';
+export const SLICE_NEXT_HEADING = 'Без исполнителя';
 
 /** Пункт среза: номер и название issue. Связи пустые — пометки нет. */
 export interface SliceIssueLine {
@@ -116,7 +116,7 @@ export function inProgressSliceParagraphs(issues: readonly SliceInProgressLine[]
   );
 }
 
-/** «Далее»: заголовок и короткий список. Пустой список не печатается. */
+/** «Без исполнителя»: заголовок и короткий список. Пустой список не печатается. */
 export function nextSliceParagraphs(issues: readonly SliceIssueLine[]): CanvasParagraph[] {
   return section(
     SLICE_NEXT_HEADING,
