@@ -332,7 +332,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     attachProjectRepository(bot, projectRepository, installation);
     attachInstallationRepositories(bot, installation);
     const redrawTaskCanvas = {
-      redraw(input: { projectId: string; assigneeId: string; causationId: string; cause?: string }) {
+      redraw(input: { projectId: string; assigneeId: string; causationId: string; cause?: string; messageId?: number }) {
         return canvas
           .show({
             projectId: input.projectId,
@@ -342,6 +342,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
             cause: input.cause ?? null,
             send: deliverCanvas.send,
             edit: deliverCanvas.edit,
+            ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
           })
           .then(() => undefined);
       },

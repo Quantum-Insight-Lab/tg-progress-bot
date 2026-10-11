@@ -100,6 +100,7 @@ export function attachTaskCancel(bot: Bot, actions: TaskCancelling, canvas?: Can
             assigneeId: cancelled.task.assigneeId,
             causationId: cancelled.eventId,
             cause: String(ctx.update.update_id),
+            ...(messageId === undefined ? {} : { messageId }),
           });
         } catch (error) {
           const failure = canvasRedrawFailure(error);

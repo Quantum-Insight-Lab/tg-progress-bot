@@ -109,6 +109,7 @@ export function attachTaskPlan(bot: Bot, actions: TaskPlanning, canvas?: CanvasR
               assigneeId: steered.task.assigneeId,
               causationId: steered.eventId,
               cause: String(ctx.update.update_id),
+              ...(messageId === undefined ? {} : { messageId }),
             });
           } catch (error) {
             const failure = canvasRedrawFailure(error);

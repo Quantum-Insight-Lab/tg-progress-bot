@@ -105,6 +105,7 @@ export function attachTaskReview(bot: Bot, actions: TaskReviewing, canvas?: Canv
             assigneeId: reviewed.task.assigneeId,
             causationId: reviewed.eventId,
             cause: String(ctx.update.update_id),
+            ...(messageId === undefined ? {} : { messageId }),
           });
         } catch (error) {
           const failure = canvasRedrawFailure(error);

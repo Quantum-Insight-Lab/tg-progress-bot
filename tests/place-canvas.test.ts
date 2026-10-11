@@ -10,6 +10,7 @@ import {
   CANVAS_DESTINATION_TOPIC,
   CANVAS_SUBJECT,
   decideCanvasMove,
+  pressedCanvasMove,
   type CanvasSlotState,
 } from '../src/domain/tasks/place-canvas.ts';
 import {
@@ -24,6 +25,7 @@ import {
   TASK_STATUS_REVIEW,
 } from '../src/domain/tasks/status.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
+import { projectDayStart } from '../src/domain/shared/project-time.ts';
 import { DOMAIN_ERROR, DomainError } from '../src/domain/shared/errors.ts';
 import { EVENT_TYPES } from '../src/events/index.ts';
 import { ensureTodayCanvases, showCanvas, showCanvasForTopic, type CanvasHome, type CanvasTaskLine } from '../src/infrastructure/canvas.ts';
@@ -318,6 +320,16 @@ describe('INV-24 сегодня канваса — сутки проекта', (
     expect(next).toMatchObject({ kind: 'post', canvasDate: '2026-09-29' });
     expect(yesterday.messageId).toBe(11);
     expect(yesterday.canvasDate).toBe('2026-09-28');
+  });
+
+  it('R-1079 кнопка правит нажатое сообщение и следующие сутки не выставляет', () => {
+    const pressed = canvasOf('2026-09-28', 11);
+    expect(pressedCanvasMove(pressed)).toEqual({ kind: 'edit', canvas: pressed });
+  });
+
+  it('R-1080 полночь даты канваса считается по таймзоне проекта, сдвиг в минутах тоже', () => {
+    expect(new Date(projectDayStart('2026-10-12', '+420')).toISOString()).toBe('2026-10-11T17:00:00.000Z');
+    expect(new Date(projectDayStart('2026-09-28', 'Europe/Moscow')).toISOString()).toBe('2026-09-27T21:00:00.000Z');
   });
 });
 
@@ -875,6 +887,57 @@ describe('канвас выставляется в топик', () => {
     });
     expect(kept.action).toBe('post');
     expect(kept.canvas.canvasDate).toBe('2026-09-30');
+  }, 20000);
+
+  it('R-1079 кнопка на вчерашнем канвасе правит его и новое сообщение суток не пишет', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const gate = io();
+    const first = await showCanvas(fixture.db, silentLogger, {
+      projectId: fixture.alphaId,
+      assigneeId: fixture.borisId,
+      destination: CANVAS_DESTINATION_TOPIC,
+      now: noon,
+      causationId: null,
+      send: gate.send,
+      edit: gate.edit,
+    });
+    const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    const edited = await showCanvas(fixture.db, silentLogger, {
+      projectId: fixture.alphaId,
+      assigneeId: fixture.borisId,
+      destination: CANVAS_DESTINATION_TOPIC,
+      now: nextDay,
+      causationId: '00000000-0000-4000-8000-0000000000aa',
+      messageId: first.canvas.messageId,
+      send: gate.send,
+      edit: gate.edit,
+    });
+    expect(edited.action).toBe('edit');
+    expect(edited.canvas.canvasDate).toBe('2026-09-28');
+    expect(edited.canvas.messageId).toBe(first.canvas.messageId);
+    expect(gate.sent).toHaveLength(1);
+    expect(gate.edited.map((item) => item.messageId)).toEqual([first.canvas.messageId]);
+    expect(gate.edited[0]?.home.canvasDate).toBe('2026-09-28');
+    expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28']);
+  }, 20000);
+
+  it('R-1080 слот выставки на сдвиге +420 не падает и считает полночь этой таймзоны', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTimezone(fixture.db, fixture.alphaId, '+420');
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const gate = io();
+    await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
+    expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28']);
+    const nextDay = new Date('2026-09-28T17:00:00.000Z');
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
+    expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28']);
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
+    expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28', '2026-09-29']);
   }, 20000);
 
   it('R-1063 R-1064 R-1065 тихий топик не получает канвас следующих суток и не правит прежний', async () => {
