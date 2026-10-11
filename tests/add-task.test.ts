@@ -7,7 +7,6 @@ function visible(text: CanvasRichText): string {
   if (typeof text === 'string') return text;
   if (Array.isArray(text)) return text.map(visible).join('');
   if (text.type === 'bold') return text.text;
-  if (text.type === 'text_link') return text.text;
   return text.button.text;
 }
 

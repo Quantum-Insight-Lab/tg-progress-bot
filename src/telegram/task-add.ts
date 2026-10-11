@@ -31,7 +31,7 @@ function placeOf(chat: { type?: string; id?: number } | undefined, topicId: numb
  */
 export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreation, canvas?: CanvasRedraw): void {
   bot.callbackQuery(ADD_TASK_DATA, async (ctx) => {
-    traceHandler('task-add');
+    traceHandler('task');
     const from = ctx.from;
     const message = ctx.callbackQuery.message;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
@@ -75,7 +75,7 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       await next();
       return;
     }
-    traceHandler('task-add-title');
+    traceHandler('task');
     const reply = await replyToTaskProject(
       placeOf(chat, topicId),
       ctx.from,
