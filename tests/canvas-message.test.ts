@@ -269,6 +269,7 @@ describe('P-1 P-2 состав канваса и шапка', () => {
       'header',
       'backlog',
       'tasks',
+      'addTask',
       'plan',
       'blockers',
       'person',

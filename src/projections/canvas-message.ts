@@ -135,6 +135,7 @@ export const CANVAS_SECTION_ORDER = [
   'header',
   'backlog',
   'tasks',
+  'addTask',
   'plan',
   'blockers',
   'person',
