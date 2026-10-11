@@ -34,6 +34,20 @@ export async function canvasAddTarget(
   return { projectId: row.project_id, assigneeTelegramUserId: row.telegram_user_id };
 }
 
+/** Руководитель этого проекта в той же группе. */
+export async function isProjectLead(db: Kysely<Database>, projectId: string, telegramUserId: string): Promise<boolean> {
+  const found = await sql<{ id: string }>`
+    SELECT project_members.id::text AS id
+    FROM project_members
+    JOIN users ON users.id = project_members.user_id
+    WHERE project_members.project_id = ${projectId}::uuid
+      AND users.telegram_user_id = ${telegramUserId}::bigint
+      AND project_members.role = 'lead'
+    LIMIT 1
+  `.execute(db);
+  return found.rows.length > 0;
+}
+
 /** Запомнить запрос. Прежний запрос этого человека в топике заменяется. */
 export async function rememberTaskAddPrompt(
   db: Kysely<Database>,

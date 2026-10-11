@@ -46,6 +46,8 @@ export type OpenedTask = { kind: 'created'; task: Task; eventId: string } | { ki
  */
 export interface TaskStore {
   ownersOfTopic(telegramChatId: string, topicId: number): Promise<TopicOwner[]>;
+  /** Проекты этой группы, где пользователь — руководитель. */
+  leadProjects(telegramChatId: string, userId: string): Promise<TaskProjectChoice[]>;
   nextNumber(projectId: string): Promise<number>;
   insert(task: Task): Promise<void>;
 }
@@ -135,10 +137,14 @@ export async function openTask(
   }
   const owners = await store.ownersOfTopic(input.telegramChatId, topicId);
   const own = owners.filter((owner) => owner.userId === sender.id);
-  if (own.length === 0) {
+  const leads = own.length === 0 ? await store.leadProjects(input.telegramChatId, sender.id) : [];
+  const forEmployee = owners.filter(
+    (owner) => isAssigneeRole(owner.role) && leads.some((lead) => lead.projectId === owner.projectId),
+  );
+  if (own.length === 0 && forEmployee.length === 0) {
     throw new DomainError(DOMAIN_ERROR.TASK_PLACE, 'задачу заводят командой /task в своём топике');
   }
-  const eligible = own.filter((owner) => isAssigneeRole(owner.role));
+  const eligible = own.length > 0 ? own.filter((owner) => isAssigneeRole(owner.role)) : forEmployee;
   if (eligible.length === 0) {
     throw new DomainError(DOMAIN_ERROR.TASK_ASSIGNEE_ROLE, 'исполнителем может быть только member или lead этого проекта');
   }

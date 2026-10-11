@@ -1283,3 +1283,6 @@ atoms:
   R-1043: { kind: view, scope: R-018 }
   R-1044: { kind: view, scope: R-018 }
   R-1045: { kind: view, scope: R-018 }
+  R-1046: { kind: rule, scope: R-018 }
+  R-1047: { kind: rule, scope: R-018 }
+  R-1048: { kind: view, scope: R-018 }
