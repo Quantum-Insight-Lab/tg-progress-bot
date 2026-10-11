@@ -19,12 +19,18 @@ function speaksDenial(ctx: Context): boolean {
   return commandOf(ctx) !== null || ctx.callbackQuery !== undefined;
 }
 
+/** Кнопка в группе не пишет «Нет доступа» в чат: иначе каждое нажатие — новое сообщение. */
+function silentGroupButton(ctx: Context): boolean {
+  const type = ctx.chat?.type;
+  return ctx.callbackQuery !== undefined && (type === 'group' || type === 'supergroup');
+}
+
 /**
  * Единственный вход во все обработчики из `GUARDED_HANDLERS`.
  * `/start` проходит дальше: так человек становится известен боту.
  * Остальные обновления постороннего сюда не пускают.
- * «Нет доступа.» — на команду и на кнопку. Обычный текст в группе молчит:
- * бот-админ видит каждое сообщение.
+ * «Нет доступа.» — на команду. Кнопка постороннего в группе в чат не пишется.
+ * Обычный текст в группе молчит: бот-админ видит каждое сообщение.
  */
 export function attachAccessGuard(bot: Bot, gate: AccessGate): void {
   bot.use(async (ctx, next) => {
@@ -51,6 +57,7 @@ export function attachAccessGuard(bot: Bot, gate: AccessGate): void {
     }
     if (!speaksDenial(ctx)) return;
     if (ctx.callbackQuery !== undefined) await ctx.answerCallbackQuery();
+    if (silentGroupButton(ctx)) return;
     if (ctx.chat !== undefined) await ctx.reply(ACCESS_DENIED_REPLY);
   });
 }
