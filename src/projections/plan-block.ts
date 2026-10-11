@@ -1,13 +1,5 @@
 import { canvasHeading, type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
-import {
-  TASK_CANCEL_LABEL,
-  TASK_LINE_GAP,
-  TASK_PRIORITY_ACTION,
-  TASK_RESUME_ACTION,
-  taskCanvasActionData,
-  canvasDayMark,
-  type TaskFirstLine,
-} from './tasks-block.ts';
+import { TASK_RESUME_ACTION, taskCanvasActionData, canvasDayMark, type TaskFirstLine } from './tasks-block.ts';
 
 /** Заголовок блока. Пустой список абзац не занимает. */
 export const PLAN_BLOCK_HEADING = 'План';
@@ -27,27 +19,15 @@ export function planFirstLine(task: TaskFirstLine): string {
 }
 
 /**
- * Вторая строка: слово текущего приоритета, «в работу» и «отменить».
- * Кнопки — внутри абзаца. «В план», «подтвердить» и «вернуть» сюда не входят.
+ * Вторая строка: «в работу».
+ * Слова приоритета и «отменить» нет. «В план», «подтвердить» и «вернуть» сюда не входят.
  */
 export function planSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
   return [
     {
       kind: 'action',
-      label: task.priority,
-      callbackData: taskCanvasActionData(TASK_PRIORITY_ACTION, task.number),
-    },
-    { kind: 'text', text: TASK_LINE_GAP },
-    {
-      kind: 'action',
       label: TASK_RESUME_LABEL,
       callbackData: taskCanvasActionData(TASK_RESUME_ACTION, task.number),
-    },
-    { kind: 'text', text: TASK_LINE_GAP },
-    {
-      kind: 'action',
-      label: TASK_CANCEL_LABEL,
-      callbackData: taskCanvasActionData('cancel', task.number),
     },
   ];
 }

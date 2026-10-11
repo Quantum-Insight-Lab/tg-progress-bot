@@ -19,11 +19,9 @@ import {
   planFirstLine,
 } from '../src/projections/plan-block.ts';
 import {
-  TASK_CANCEL_LABEL,
   TASK_MARK_ACTION,
   TASK_OPEN_MARK,
   TASK_PLAN_LABEL,
-  TASK_PRIORITY_ACTION,
   TASK_RESUME_ACTION,
   TASK_REVIEW_MARK,
   taskCanvasActionData,
@@ -117,16 +115,11 @@ describe('блок «План»', () => {
     expect(linesOf(empty).join('\n')).not.toContain('План');
   });
 
-  it('R-240 то же слово приоритета есть у задачи в «Плане»', () => {
+  it('R-240 в «Плане» слова приоритета нет', () => {
     const text = canvas.blocks[2]?.text ?? '';
-    expect(secondRow(visible(text)).startsWith(`${TASK_PRIORITY_HIGH} · `)).toBe(true);
-    expect(secondRow(visible(text)).startsWith('high')).toBe(true);
-    const word = buttonsOf(text).find((button) => button.button.text === TASK_PRIORITY_HIGH);
-    expect(word?.button.text).toBe('high');
-    expect(word?.button.style).toBe(CANVAS_LINK_STYLE);
-    expect(word?.button.style).toBe('link');
-    expect(word?.button.callback_data).toBe(taskCanvasActionData(TASK_PRIORITY_ACTION, highLine.number));
-    expect(word?.button.callback_data).toBe('task:priority:7');
+    expect(secondRow(visible(text))).not.toMatch(/high|normal|low/);
+    expect(buttonsOf(text).some((button) => button.button.text === TASK_PRIORITY_HIGH)).toBe(false);
+    expect(JSON.stringify(text)).not.toContain('task:priority:');
     const low = renderCanvas({
       projectName: 'Общественный сенсор',
       canvasDate: '2026-09-17',
@@ -134,29 +127,35 @@ describe('блок «План»', () => {
         plan: planBlockParagraphs([{ ...highLine, number: 2, priority: TASK_PRIORITY_LOW }]),
       },
     });
-    expect(secondRow(linesOf(low)[2]).startsWith('low · ')).toBe(true);
+    expect(secondRow(linesOf(low)[2])).toBe('в работу');
     expect(TASK_PRIORITY_LOW).toBe('low');
-    expect(secondRow(lines[3]).startsWith('normal · ')).toBe(true);
+    expect(secondRow(lines[3])).not.toMatch(/high|normal|low/);
   });
 
-  it('R-580 вторая строка задачи в плане — слово приоритета, «в работу» и «отменить»', () => {
+  it('R-580 вторая строка задачи в плане — «в работу»', () => {
     const text = canvas.blocks[2]?.text ?? '';
-    expect(secondRow(visible(text))).toBe('high · в работу · отменить');
+    expect(secondRow(visible(text))).toBe('в работу');
     const labels = buttonsOf(text).map((button) => button.button.text);
-    expect(labels).toEqual([TASK_PRIORITY_HIGH, TASK_RESUME_LABEL, TASK_CANCEL_LABEL]);
-    expect(labels).toEqual(['high', 'в работу', 'отменить']);
+    expect(labels).toEqual([TASK_RESUME_LABEL]);
+    expect(labels).toEqual(['в работу']);
     const resume = buttonsOf(text).find((button) => button.button.text === 'в работу');
+    expect(resume?.button.style).toBe(CANVAS_LINK_STYLE);
     expect(resume?.button.style).toBe('link');
     expect(resume?.button.callback_data).toBe(taskCanvasActionData(TASK_RESUME_ACTION, 7));
     expect(resume?.button.callback_data).toBe('task:resume:7');
-    const cancel = buttonsOf(text).find((button) => button.button.text === 'отменить');
-    expect(cancel?.button.text).toBe('отменить');
-    expect(cancel?.button.style).toBe('link');
-    expect(cancel?.button.callback_data).toBe('task:cancel:7');
+    expect(labels).not.toContain('отменить');
     expect(labels).not.toContain(TASK_PLAN_LABEL);
     expect(secondRow(visible(text))).not.toContain('в план');
     expect(secondRow(visible(text))).not.toContain('подтвердить');
     expect(secondRow(visible(text))).not.toContain('вернуть');
+    expect(JSON.stringify(text)).not.toContain('task:cancel:');
+  });
+
+  it('R-1054 R-1055 на второй строке плана нет приоритета и «отменить»', () => {
+    const text = canvas.blocks[2]?.text ?? '';
+    expect(secondRow(visible(text))).toBe('в работу');
+    expect(JSON.stringify(text)).not.toContain('task:priority:');
+    expect(JSON.stringify(text)).not.toContain('task:cancel:');
   });
 
   it('R-639 без кнопки галочки', () => {

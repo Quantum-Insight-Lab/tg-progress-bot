@@ -1291,3 +1291,9 @@ atoms:
   R-1049: { kind: rule, scope: R-007 }
   R-1050: { kind: rule, scope: R-007 }
   R-1051: { kind: rule, scope: R-007 }
+
+  # С канваса уходят приоритет и «отменить»
+  R-1052: { kind: view, scope: R-010 }
+  R-1053: { kind: view, scope: R-018 }
+  R-1054: { kind: view, scope: R-019 }
+  R-1055: { kind: view, scope: R-019 }

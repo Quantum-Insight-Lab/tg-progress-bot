@@ -737,7 +737,9 @@ describe('канвас выставляется в топик', () => {
     expect(text.indexOf('высокий ранний')).toBeLessThan(text.indexOf('высокий поздний'));
     expect(text.indexOf('высокий поздний')).toBeLessThan(text.indexOf('обычный'));
     expect(text.indexOf('обычный')).toBeLessThan(text.indexOf('\n4 — низкий'));
-    expect(text).toContain('high · в работу · отменить');
+    expect(text).toContain('в работу');
+    expect(text).not.toContain('отменить');
+    expect(text).not.toContain('task:priority:');
     expect(text).not.toContain('Чужой план');
     expect(text).not.toContain('Уже подтверждена');
     expect(text).not.toContain('◻️ 3 —');
@@ -848,7 +850,7 @@ describe('канвас выставляется в топик', () => {
     expect(message.blocks.map((block) => visibleCanvas(block.text))).toEqual([
       'ПРОЕКТ: Альфа · 28.09',
       'Задачи',
-      '◻️ 1 — Классификация сигнала\nnormal · в план · отменить',
+      '◻️ 1 — Классификация сигнала\nв план',
     ]);
   });
 

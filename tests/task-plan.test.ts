@@ -654,8 +654,9 @@ describe('бот принимает план и приоритет по callback
     expect(postedCode).toBe(200);
     const posted = calls.find((call) => call.method === 'sendRichMessage');
     expect(JSON.stringify(posted?.payload)).toContain('task:plan:1');
-    expect(JSON.stringify(posted?.payload)).toContain('task:priority:1');
-    expect(JSON.stringify(posted?.payload)).toContain('normal');
+    expect(JSON.stringify(posted?.payload)).toContain('в план');
+    expect(JSON.stringify(posted?.payload)).not.toContain('task:priority:1');
+    expect(JSON.stringify(posted?.payload)).not.toContain('task:cancel:1');
 
     const word = await httpStatus(
       running.port,
@@ -669,7 +670,8 @@ describe('бот принимает план и приоритет по callback
     expect((await tasksOf(fixture.db))[0]?.status).toBe(TASK_STATUS_IN_PROGRESS);
     const afterWord = calls.filter((call) => call.method === 'editMessageText');
     expect(afterWord).toHaveLength(1);
-    expect(JSON.stringify(afterWord[0]?.payload)).toContain('high');
+    expect(JSON.stringify(afterWord[0]?.payload)).not.toContain('high');
+    expect(JSON.stringify(afterWord[0]?.payload)).not.toContain('task:priority:1');
     expect(JSON.stringify(afterWord[0]?.payload)).toContain('Классификация сигнала');
 
     const planned = await httpStatus(
@@ -688,8 +690,9 @@ describe('бот принимает план и приоритет по callback
     expect(plannedPayload).toContain('Классификация сигнала');
     expect(plannedPayload).toContain('task:resume:1');
     expect(plannedPayload).toContain('в работу');
-    expect(plannedPayload).toContain('task:priority:1');
-    expect(plannedPayload).toContain('high');
+    expect(plannedPayload).not.toContain('task:priority:1');
+    expect(plannedPayload).not.toContain('отменить');
+    expect(plannedPayload).not.toContain('high');
     expect(plannedPayload).not.toContain('task:mark:1');
     expect(plannedPayload).not.toContain('task:plan:1');
     expect(plannedPayload).not.toContain('◻️');
