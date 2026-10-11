@@ -86,6 +86,14 @@ function topicReady(topicId: number | null): topicId is number {
 }
 
 /**
+ * Тихий топик не получает канвас следующих суток и не правит прежний.
+ * Первого канваса это не касается: его ещё не было.
+ */
+export function quietTopicKeepsCanvas(hasEarlierCanvas: boolean, heardSinceCanvasDay: boolean): boolean {
+  return hasEarlierCanvas && !heardSinceCanvasDay;
+}
+
+/**
  * A-31. Одно сообщение на проект, исполнителя и дату (INV-23).
  * Дата — сутки проекта (INV-24). Личка канвас не дублирует и меню задач не показывает.
  * Пока группа не привязана, сообщения нет. Нет строки на сегодня — новое. Есть — правка того же `message_id`.

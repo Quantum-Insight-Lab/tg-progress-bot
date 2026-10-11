@@ -66,6 +66,11 @@ export function readTaskNumberMigration(root = process.cwd()): string {
   return readFileSync(join(root, 'migrations', '013_task_number.sql'), 'utf8');
 }
 
+/** Последнее сообщение человека в топике. Сообщения бота не пишутся. */
+export function readTopicSpeechMigration(root = process.cwd()): string {
+  return readFileSync(join(root, 'migrations', '027_topic_speech.sql'), 'utf8');
+}
+
 /** Таблица канвасов: одно сообщение на проект, исполнителя и дату. */
 export function readCanvasesMigration(root = process.cwd()): string {
   return readFileSync(join(root, 'migrations', '014_canvases.sql'), 'utf8');

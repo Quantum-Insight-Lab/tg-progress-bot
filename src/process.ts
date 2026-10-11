@@ -90,6 +90,7 @@ import { attachTaskCancel } from './telegram/task-cancel.ts';
 import { sendBlockerQuestion } from './telegram/blocker-question.ts';
 import { attachBlockerAnswer } from './telegram/blocker-answer.ts';
 import { sendReviewReminder } from './telegram/review-reminder.ts';
+import { attachTopicSpeech } from './telegram/topic-speech.ts';
 import { attachUpdateLog } from './telegram/update-log.ts';
 import { HEALTH_PATH, startTelegramWebhook, TELEGRAM_WEBHOOK_PATH, type WebhookRoute, type WebhookServer } from './telegram/webhook.ts';
 
@@ -259,6 +260,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   let stability: ReturnType<typeof stabilityActions> | undefined;
   if (config.db !== undefined) {
     const database = config.db;
+    attachTopicSpeech(bot, database, config.clock);
     const canvas = createCanvasPlacement(config.db, logger, config.clock, (chatId, messageId) =>
       callTelegram('deleteMessage', chatId, messageId, () => bot.api.deleteMessage(chatId, messageId).then(() => undefined)),
     );

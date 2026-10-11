@@ -27,6 +27,7 @@ import type { Clock } from '../src/domain/shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../src/domain/shared/errors.ts';
 import { EVENT_TYPES } from '../src/events/index.ts';
 import { ensureTodayCanvases, showCanvas, showCanvasForTopic, type CanvasHome, type CanvasTaskLine } from '../src/infrastructure/canvas.ts';
+import { rememberTopicSpeech } from '../src/infrastructure/topic-speech.ts';
 import { createChatBinding } from '../src/infrastructure/chats.ts';
 import type { Database } from '../src/infrastructure/database.ts';
 import { assumeJournalRole } from '../src/infrastructure/db.ts';
@@ -35,6 +36,7 @@ import { createMembership } from '../src/infrastructure/membership.ts';
 import {
   readCanvasItemsMigration,
   readCanvasesMigration,
+  readTopicSpeechMigration,
   readChatsMigration,
   readEventsMigration,
   readMemberTopicMigration,
@@ -170,6 +172,7 @@ async function openDb(): Promise<{ db: Kysely<Database>; close: () => Promise<vo
   await pglite.exec(readMemberTopicMigration());
   await pglite.exec(readTasksMigration());
   await pglite.exec(readCanvasesMigration());
+  await pglite.exec(readTopicSpeechMigration());
   await pglite.exec(readCanvasItemsMigration());
   const db = new Kysely<Database>({
     dialect: new PGliteDialect({ pglite, onCreateConnection: assumeJournalRole }),
@@ -873,6 +876,25 @@ describe('канвас выставляется в топик', () => {
     expect(kept.canvas.canvasDate).toBe('2026-09-30');
   }, 20000);
 
+  it('R-1063 R-1064 R-1065 тихий топик не получает канвас следующих суток и не правит прежний', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const gate = io();
+    await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
+    expect(gate.sent).toEqual([shown('2026-09-28')]);
+    const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
+    expect(gate.sent).toEqual([shown('2026-09-28')]);
+    expect(gate.edited).toEqual([]);
+    expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28']);
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
+    expect(gate.sent).toEqual([shown('2026-09-28'), shown('2026-09-29')]);
+    expect(gate.edited).toEqual([]);
+  }, 20000);
+
   it('INV-24 планировщик ставит канвас на сегодня и не переписывает уже выставленный', async () => {
     const fixture = await seed(true);
     opened.push(fixture);
@@ -886,6 +908,7 @@ describe('канвас выставляется в топик', () => {
     expect(await canvasesOf(fixture.db)).toEqual(once);
     expect(await eventTypes(fixture.db, EVENT_TYPES.CANVAS_EDITED)).toEqual([]);
     const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
     await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
     expect(gate.sent).toEqual([shown('2026-09-28'), shown('2026-09-29')]);
     expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28', '2026-09-29']);
