@@ -1,4 +1,5 @@
 import type { Transformer } from 'grammy';
+import type { Update } from 'grammy/types';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { attachAccessGuard, ACCESS_DENIED_REPLY } from '../src/telegram/access-guard.ts';
 import { createTelegramBot } from '../src/telegram/bot.ts';
@@ -23,7 +24,7 @@ attachAccessGuard(bot, {
   },
 });
 
-function callback(updateId: number): unknown {
+function callback(updateId: number): Update {
   return {
     update_id: updateId,
     callback_query: {
@@ -39,10 +40,10 @@ function callback(updateId: number): unknown {
         text: 'канвас',
       },
     },
-  };
+  } as unknown as Update;
 }
 
-function command(updateId: number): unknown {
+function command(updateId: number): Update {
   return {
     update_id: updateId,
     message: {
@@ -54,7 +55,7 @@ function command(updateId: number): unknown {
       text: '/task секрет',
       entities: [{ type: 'bot_command', offset: 0, length: 5 }],
     },
-  };
+  } as unknown as Update;
 }
 
 describe('кнопка постороннего в группе', () => {
