@@ -99,9 +99,9 @@ describe('блок «План»', () => {
   it('R-495 его PLANNED', () => {
     expect(block).toHaveLength(3);
     expect(firstRow(lines[2])).toBe(`${planFirstLine(highLine)} · в работу`);
-    expect(firstRow(lines[3])).toBe('4 — На потом · в работу');
-    expect(lines.join('\n')).toContain('7 — Классификация сигнала — 3-й день');
-    expect(lines.join('\n')).toContain('4 — На потом');
+    expect(firstRow(lines[3])).toBe('На потом · в работу');
+    expect(lines.join('\n')).toContain('Классификация сигнала — 3-й день');
+    expect(lines.join('\n')).toContain('На потом');
   });
 
   it('R-498 пустой план не печатается', () => {
@@ -161,6 +161,11 @@ describe('блок «План»', () => {
     expect(JSON.stringify(text)).not.toContain('task:cancel:');
   });
 
+  it('R-1059 в «Плане» номера задачи нет', () => {
+    expect(lines.join('\n')).not.toMatch(/\d+ — /);
+    expect(firstRow(lines[2])).toContain('Классификация сигнала');
+  });
+
   it('R-1057 «в работу» переносится клиентом, бот строку не рвёт', () => {
     const line = visible(canvas.blocks[2]?.text ?? '');
     expect(line).not.toContain('\n');
@@ -170,8 +175,8 @@ describe('блок «План»', () => {
 
   it('R-639 без кнопки галочки', () => {
     const pieces = block[1]?.pieces ?? [];
-    expect(pieces[0]).toEqual({ kind: 'text', text: '7 — Классификация сигнала — 3-й день · ' });
-    expect(firstRow(lines[2])).toBe('7 — Классификация сигнала — 3-й день · в работу');
+    expect(pieces[0]).toEqual({ kind: 'text', text: 'Классификация сигнала — 3-й день · ' });
+    expect(firstRow(lines[2])).toBe('Классификация сигнала — 3-й день · в работу');
     expect(firstRow(lines[2]).includes(TASK_OPEN_MARK)).toBe(false);
     expect(firstRow(lines[2]).includes(TASK_REVIEW_MARK)).toBe(false);
     expect(firstRow(lines[2]).includes('◻️')).toBe(false);
@@ -198,10 +203,10 @@ describe('блок «План»', () => {
       }),
     );
     expect(rendered.slice(2).map(firstRow)).toEqual([
-      '1 — высокий ранний — 3-й день · в работу',
-      '2 — высокий поздний — 3-й день · в работу',
-      '3 — обычный · в работу',
-      '4 — низкий · в работу',
+      'высокий ранний — 3-й день · в работу',
+      'высокий поздний — 3-й день · в работу',
+      'обычный · в работу',
+      'низкий · в работу',
     ]);
   });
 });

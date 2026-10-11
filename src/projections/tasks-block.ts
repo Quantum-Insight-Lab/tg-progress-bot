@@ -88,7 +88,7 @@ export function taskFirstLine(task: TaskFirstLine): string {
   const review = task.status === REVIEW;
   const mark = review ? TASK_REVIEW_MARK : TASK_OPEN_MARK;
   const tail = review ? TASK_REVIEW_PLACE : canvasDayMark(task.day);
-  const head = `${mark} ${String(task.number)} — ${task.title}`;
+  const head = `${mark} ${task.title}`;
   if (tail === null) return head;
   return `${head} — ${tail}`;
 }

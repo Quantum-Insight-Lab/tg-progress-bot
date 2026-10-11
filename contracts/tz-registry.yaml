@@ -1301,3 +1301,7 @@ atoms:
   # «в план» и «в работу» в строке названия
   R-1056: { kind: view, scope: R-018 }
   R-1057: { kind: view, scope: R-019 }
+
+  # На канвасе нет номера задачи
+  R-1058: { kind: view, scope: R-018 }
+  R-1059: { kind: view, scope: R-019 }

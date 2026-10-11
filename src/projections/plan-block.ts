@@ -8,12 +8,12 @@ export const PLAN_BLOCK_HEADING = 'План';
 export const TASK_RESUME_LABEL = 'в работу';
 
 /**
- * Первая строка абзаца плана: номер, название и день.
+ * Первая строка абзаца плана: название и день. Номера задачи нет.
  * ◻️ и ✅ нет — у `PLANNED` кнопка отметки не рисуется.
  */
 export function planFirstLine(task: TaskFirstLine): string {
   const day = canvasDayMark(task.day);
-  const head = `${String(task.number)} — ${task.title}`;
+  const head = task.title;
   if (day === null) return head;
   return `${head} — ${day}`;
 }
