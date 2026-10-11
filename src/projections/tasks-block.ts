@@ -91,10 +91,9 @@ export function canvasDayMark(day: number): string | null {
   return DAY_KEYCAPS[day] ?? null;
 }
 
-/** Отметка статуса. У плана её рисует блок «План», не как кнопку. */
+/** Кнопка галочки. У `BLOCKED` это по-прежнему ◻️, кирпич — отдельный бейдж. */
 export function taskStatusMark(status: string): string {
   if (status === REVIEW) return TASK_REVIEW_MARK;
-  if (status === BLOCKED) return TASK_BLOCKED_MARK;
   return TASK_OPEN_MARK;
 }
 
@@ -106,7 +105,8 @@ export function taskFirstLine(task: TaskFirstLine): string {
   const mark = taskStatusMark(task.status);
   if (task.status === REVIEW) return `${mark} ${task.title} — ${TASK_REVIEW_PLACE}`;
   const day = canvasDayMark(task.day);
-  const head = day === null ? mark : `${day} ${mark}`;
+  const badge = task.status === BLOCKED ? `${TASK_BLOCKED_MARK} ` : '';
+  const head = day === null ? `${badge}${mark}` : `${day} ${badge}${mark}`;
   return `${head} ${task.title}`;
 }
 
@@ -141,6 +141,7 @@ export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const tail = review ? ` ${task.title} — ${TASK_REVIEW_PLACE}\n` : ` ${task.title}${TASK_LINE_GAP}`;
   const pieces: CanvasPiece[] = [];
   if (day !== null) pieces.push({ kind: 'text', text: `${day} ` });
+  if (!review && task.status === BLOCKED) pieces.push({ kind: 'text', text: `${TASK_BLOCKED_MARK} ` });
   pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) });
   pieces.push({ kind: 'text', text: tail });
   pieces.push(...taskSecondLinePieces(task));

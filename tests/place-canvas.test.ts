@@ -650,7 +650,7 @@ describe('канвас выставляется в топик', () => {
       sections: { tasks: tasksBlockParagraphs(gate.sent[0]?.tasks ?? []) },
     }).blocks.map((block) => visibleCanvas(block.text)).join('\n');
     expect(text).toContain('◻️ Классификация сигнала');
-    expect(text).toContain('⛔ Ждёт ответ');
+    expect(text).toContain('⛔ ◻️ Ждёт ответ');
     expect(text).toContain('✅ Черновик карточки — на подтверждении');
     expect(text).not.toMatch(/◻️ \d+ —/);
     expect(text).not.toMatch(/✅ \d+ —/);
