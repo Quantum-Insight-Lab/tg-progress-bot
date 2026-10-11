@@ -74,7 +74,7 @@ import { githubSectionParagraphs } from './projections/github-line.ts';
 import { doneSliceParagraphs, inProgressSliceParagraphs, nextSliceParagraphs } from './projections/issue-slice.ts';
 import { personLineFromPlace, personLineParagraphs } from './projections/person-line.ts';
 import { planBlockParagraphs } from './projections/plan-block.ts';
-import { addTaskParagraphs, tasksBlockParagraphs } from './projections/tasks-block.ts';
+import { tasksBlockParagraphs } from './projections/tasks-block.ts';
 import { prepareCanvasMessage } from './telegram/canvas-fit.ts';
 import { attachTaskAdd } from './telegram/task-add.ts';
 import { attachTaskCommand } from './telegram/task-command.ts';
@@ -208,7 +208,6 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         inProgress: inProgressSliceParagraphs(home.issueSlice.inProgress),
         next: nextSliceParagraphs(home.issueSlice.next),
         tasks: tasksBlockParagraphs(home.tasks),
-        addTask: addTaskParagraphs(),
         plan: planBlockParagraphs(home.plan),
         blockers: blockersBlockParagraphs(home.blockers),
         github: githubSectionParagraphs(home.github),
