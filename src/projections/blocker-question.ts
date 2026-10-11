@@ -11,6 +11,11 @@ export function blockerQuestionText(taskNumber: number, day: number, projectName
   return `${name}: ${line}`;
 }
 
+/** Пересказ ответа руководителю: кто, проект, номер и текст. */
+export function blockerAnswerRelay(employeeName: string, projectName: string, taskNumber: number, reason: string): string {
+  return `${employeeName}, ${projectName}, задача ${String(taskNumber)}: ${reason}`;
+}
+
 /** Адрес кнопки «нет блокера» на задаче в топике исполнителя. */
 export function noBlockerButton(taskNumber: number): { label: string; callbackData: string } {
   return { label: NO_BLOCKER_LABEL, callbackData: `task:noblock:${String(taskNumber)}` };

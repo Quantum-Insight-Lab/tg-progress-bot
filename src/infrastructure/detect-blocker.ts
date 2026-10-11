@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Kysely, type Transaction } from 'kysely';
+import { projectCalendarDate } from '../domain/shared/project-time.ts';
 import { decideStaleBlock, type TaskJournalMark } from '../domain/tasks/detect-blocker.ts';
+import { taskCanvasDay } from '../domain/tasks/task-day.ts';
 import { taskStatus } from '../domain/tasks/status.ts';
 import { defineTask, type Task } from '../domain/tasks/task.ts';
 import type { Logger } from '../domain/shared/logger.ts';
@@ -17,6 +19,7 @@ export interface DetectedBlocker {
   eventId: string;
   telegramChatId: string;
   topicId: number;
+  assigneeTelegramUserId: string;
   taskNumber: number;
   day: number;
 }
@@ -36,6 +39,7 @@ interface CandidateRow {
   project_name: string;
   topic_id: string | null;
   telegram_chat_id: string | null;
+  assignee_telegram_user_id: string;
 }
 
 interface MarkRow {
@@ -95,9 +99,11 @@ async function candidates(db: Kysely<Database> | Transaction<Database>): Promise
            projects.timezone,
            projects.name AS project_name,
            project_members.topic_id::text AS topic_id,
-           chats.telegram_chat_id::text AS telegram_chat_id
+           chats.telegram_chat_id::text AS telegram_chat_id,
+           users.telegram_user_id::text AS assignee_telegram_user_id
     FROM tasks
     JOIN projects ON projects.id = tasks.project_id
+    JOIN users ON users.id = tasks.assignee_id
     JOIN project_members
       ON project_members.project_id = tasks.project_id
      AND project_members.user_id = tasks.assignee_id
@@ -133,9 +139,11 @@ async function lockTask(trx: Transaction<Database>, taskId: string): Promise<Can
            projects.timezone,
            projects.name AS project_name,
            project_members.topic_id::text AS topic_id,
-           chats.telegram_chat_id::text AS telegram_chat_id
+           chats.telegram_chat_id::text AS telegram_chat_id,
+           users.telegram_user_id::text AS assignee_telegram_user_id
     FROM tasks
     JOIN projects ON projects.id = tasks.project_id
+    JOIN users ON users.id = tasks.assignee_id
     JOIN project_members
       ON project_members.project_id = tasks.project_id
      AND project_members.user_id = tasks.assignee_id
@@ -186,6 +194,7 @@ async function detectOne(
       eventId: recorded.eventId,
       telegramChatId: chatId,
       topicId: topic,
+      assigneeTelegramUserId: row.assignee_telegram_user_id,
       taskNumber: task.number,
       day: decision.day,
     };
@@ -217,6 +226,113 @@ export async function detectStaleTasks(
   const first = failures[0];
   if (first instanceof Error) throw first;
   throw new Error('застой не записан');
+}
+
+/** У исполнителя уже есть заданный и ещё не отвеченный вопрос. */
+export async function assigneeHasOpenQuestion(db: Kysely<Database>, assigneeId: string): Promise<boolean> {
+  const found = await sql<{ id: string }>`
+    SELECT blockers.id::text AS id
+    FROM blockers
+    JOIN tasks ON tasks.id = blockers.task_id
+    WHERE tasks.assignee_id = ${assigneeId}::uuid
+      AND blockers.message_id IS NOT NULL
+      AND blockers.reason IS NULL
+      AND blockers.resolved_at IS NULL
+    LIMIT 1
+  `.execute(db);
+  return found.rows.length > 0;
+}
+
+/** Следующий записанный вопрос, который ещё не отправляли. */
+export async function nextUnsentBlocker(db: Kysely<Database>, assigneeId: string, now: Date): Promise<DetectedBlocker | null> {
+  const found = await sql<{
+    blocker_id: string;
+    project_id: string;
+    project_name: string;
+    assignee_id: string;
+    task_id: string;
+    number: number | string;
+    created_at: Date | string;
+    timezone: string;
+    topic_id: string | null;
+    telegram_chat_id: string | null;
+    assignee_telegram_user_id: string;
+  }>`
+    SELECT blockers.id::text AS blocker_id,
+           tasks.project_id::text AS project_id,
+           projects.name AS project_name,
+           tasks.assignee_id::text AS assignee_id,
+           tasks.id::text AS task_id,
+           tasks.number,
+           tasks.created_at,
+           projects.timezone,
+           project_members.topic_id::text AS topic_id,
+           chats.telegram_chat_id::text AS telegram_chat_id,
+           users.telegram_user_id::text AS assignee_telegram_user_id
+    FROM blockers
+    JOIN tasks ON tasks.id = blockers.task_id
+    JOIN projects ON projects.id = tasks.project_id
+    JOIN users ON users.id = tasks.assignee_id
+    JOIN project_members
+      ON project_members.project_id = tasks.project_id
+     AND project_members.user_id = tasks.assignee_id
+    LEFT JOIN chats ON chats.id = projects.chat_id
+    WHERE tasks.assignee_id = ${assigneeId}::uuid
+      AND blockers.message_id IS NULL
+      AND blockers.reason IS NULL
+      AND blockers.resolved_at IS NULL
+    ORDER BY blockers.asked_at, blockers.id
+    LIMIT 1
+  `.execute(db);
+  const row = found.rows[0];
+  if (row === undefined) return null;
+  const topic = topicId(row.topic_id);
+  const chatId = row.telegram_chat_id;
+  if (topic === null || chatId === null || chatId.length === 0) return null;
+  const today = projectCalendarDate(now, row.timezone);
+  const createdOn = projectCalendarDate(instant(row.created_at), row.timezone);
+  return {
+    projectId: row.project_id,
+    projectName: row.project_name,
+    assigneeId: row.assignee_id,
+    taskId: row.task_id,
+    blockerId: row.blocker_id,
+    eventId: row.blocker_id,
+    telegramChatId: chatId,
+    topicId: topic,
+    assigneeTelegramUserId: row.assignee_telegram_user_id,
+    taskNumber: taskNumber(row.number),
+    day: taskCanvasDay(createdOn, today),
+  };
+}
+
+/** Имя проекта для пересказа руководителю. */
+export async function projectNameOf(db: Kysely<Database>, projectId: string): Promise<string> {
+  const found = await sql<{ name: string }>`
+    SELECT name FROM projects WHERE id = ${projectId}::uuid
+  `.execute(db);
+  return found.rows[0]?.name ?? '';
+}
+
+/** Имя исполнителя для пересказа руководителю. */
+export async function assigneeName(db: Kysely<Database>, assigneeId: string): Promise<string> {
+  const found = await sql<{ name: string }>`
+    SELECT name FROM users WHERE id = ${assigneeId}::uuid
+  `.execute(db);
+  return found.rows[0]?.name ?? '';
+}
+
+/** Telegram руководителей проекта. */
+export async function leadTelegramIds(db: Kysely<Database>, projectId: string): Promise<string[]> {
+  const found = await sql<{ telegram_user_id: string }>`
+    SELECT users.telegram_user_id::text AS telegram_user_id
+    FROM project_members
+    JOIN users ON users.id = project_members.user_id
+    WHERE project_members.project_id = ${projectId}::uuid
+      AND project_members.role = 'lead'
+    ORDER BY users.telegram_user_id
+  `.execute(db);
+  return found.rows.map((row) => row.telegram_user_id);
 }
 
 /** Сообщение вопроса связывается с уже записанным блокером. Повтор ту же строку не переписывает. */

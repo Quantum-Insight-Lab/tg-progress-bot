@@ -186,6 +186,7 @@ async function run(db: Kysely<Database>, at: Date): Promise<Hit[]> {
           blockerId: '',
           eventId: '',
           telegramChatId: String(chatId),
+          assigneeTelegramUserId: '',
           topicId: extra?.message_thread_id ?? 0,
           taskNumber: 0,
           day: 0,

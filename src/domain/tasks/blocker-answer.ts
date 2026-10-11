@@ -18,6 +18,8 @@ export interface BlockerAnswerStore {
   tasksInTopic(telegramChatId: string, topicId: number, taskNumber: number): Promise<Task[]>;
   /** Задача открытого блокера, вопрос которого ушёл этим сообщением. Нет строки — `null`. */
   taskOfQuestion(telegramChatId: string, topicId: number, messageId: number): Promise<Task | null>;
+  /** Вопрос в личке: сообщение бота и telegram исполнителя. Нет строки — `null`. */
+  taskOfPrivateQuestion(telegramUserId: string, messageId: number): Promise<Task | null>;
   openBlocker(taskId: string): Promise<Blocker | null>;
   seen(idempotencyKey: string): Promise<{ eventId: string } | null>;
   saveReason(blocker: Blocker): Promise<boolean>;
@@ -195,12 +197,47 @@ function publishDismissed(
  * Текст reply на вопрос бота становится причиной открытого блокера.
  * Статус задачи не меняется. Повтор того же update второго события не пишет.
  */
+/** Пока предыдущий вопрос исполнителю не отвечен, следующий не задаётся. */
+export function holdsNextBlockerQuestion(hasOpenQuestion: boolean): boolean {
+  return hasOpenQuestion;
+}
+
+async function saveDeclaredReason(
+  store: BlockerAnswerStore,
+  journal: EventJournal,
+  clock: Clock,
+  input: { senderId: string; task: Task; reason: string; idempotencyKey: string },
+): Promise<BlockerReasonResult> {
+  const open = await store.openBlocker(input.task.id);
+  if (open === null || !isOpenBlocker(open)) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
+  }
+  const blocker = withBlockerReason(open, input.reason);
+  const reason = blocker.reason;
+  if (reason === null) throw new DomainError(DOMAIN_ERROR.BLOCKER_REASON, 'Причина — ответ исполнителя');
+  const prior = await store.seen(input.idempotencyKey);
+  if (prior !== null) return { task: input.task, blocker: open, eventId: prior.eventId, applied: false };
+  const now = clock.now();
+  const published = await publishDeclared(journal, {
+    idempotencyKey: input.idempotencyKey,
+    blockerId: blocker.id,
+    reason,
+    actorId: input.senderId,
+    occurredAt: now,
+  });
+  if (published.status === 'duplicate') return { task: input.task, blocker: open, eventId: published.row.id, applied: false };
+  const saved = await store.saveReason(blocker);
+  if (!saved) throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
+  return { task: input.task, blocker, eventId: published.row.id, applied: true };
+}
+
 export async function declareBlockerReason(
   store: BlockerAnswerStore,
   journal: EventJournal,
   clock: Clock,
   input: BlockerReasonReply,
 ): Promise<BlockerReasonResult> {
+  if (input.chat === 'private') return declareFromPrivate(store, journal, clock, input);
   const place = placeOf(input);
   questionReplyForTask({
     replyToMessageId: input.replyToMessageId,
@@ -214,27 +251,42 @@ export async function declareBlockerReason(
     taskNumber: input.taskNumber,
     questionMessageId: input.replyToMessageId,
   });
-  const open = await store.openBlocker(task.id);
-  if (open === null || !isOpenBlocker(open)) {
+  return saveDeclaredReason(store, journal, clock, {
+    senderId,
+    task,
+    reason: input.reason,
+    idempotencyKey: place.idempotencyKey,
+  });
+}
+
+async function declareFromPrivate(
+  store: BlockerAnswerStore,
+  journal: EventJournal,
+  clock: Clock,
+  input: BlockerReasonReply,
+): Promise<BlockerReasonResult> {
+  const idempotencyKey = input.idempotencyKey.trim();
+  if (idempotencyKey.length === 0) {
+    throw new DomainError(DOMAIN_ERROR.TASK_IDEMPOTENCY_KEY, 'ключ идемпотентности пуст');
+  }
+  questionReplyForTask({
+    replyToMessageId: input.replyToMessageId,
+    questionTaskNumber: input.questionTaskNumber,
+    taskNumber: input.taskNumber,
+  });
+  const sender = await store.sender(input.telegramUserId);
+  if (sender === null) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_ACTOR, 'на вопрос о блокере отвечает исполнитель');
+  }
+  const messageId = questionMessageId(input.replyToMessageId);
+  if (messageId === undefined) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_REPLY, 'причина — только reply на вопрос бота');
+  }
+  const task = await store.taskOfPrivateQuestion(input.telegramUserId, messageId);
+  if (task === null || task.number !== input.taskNumber || task.assigneeId !== sender.id) {
     throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
   }
-  const blocker = withBlockerReason(open, input.reason);
-  const reason = blocker.reason;
-  if (reason === null) throw new DomainError(DOMAIN_ERROR.BLOCKER_REASON, 'Причина — ответ исполнителя');
-  const prior = await store.seen(place.idempotencyKey);
-  if (prior !== null) return { task, blocker: open, eventId: prior.eventId, applied: false };
-  const now = clock.now();
-  const published = await publishDeclared(journal, {
-    idempotencyKey: place.idempotencyKey,
-    blockerId: blocker.id,
-    reason,
-    actorId: senderId,
-    occurredAt: now,
-  });
-  if (published.status === 'duplicate') return { task, blocker: open, eventId: published.row.id, applied: false };
-  const saved = await store.saveReason(blocker);
-  if (!saved) throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
-  return { task, blocker, eventId: published.row.id, applied: true };
+  return saveDeclaredReason(store, journal, clock, { senderId: sender.id, task, reason: input.reason, idempotencyKey });
 }
 
 /**

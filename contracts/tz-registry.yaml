@@ -1315,3 +1315,10 @@ atoms:
   R-1063: { kind: rule, scope: R-001 }
   R-1064: { kind: rule, scope: R-001 }
   R-1065: { kind: rule, scope: R-001 }
+
+  # Вопросы о блокере в личку по одному
+  R-1066: { kind: rule, scope: R-024 }
+  R-1067: { kind: rule, scope: R-024 }
+  R-1068: { kind: rule, scope: R-024 }
+  R-1069: { kind: rule, scope: R-024 }
+  R-1070: { kind: rule, scope: R-024 }
