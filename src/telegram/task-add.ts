@@ -4,6 +4,7 @@ import type { Database } from '../infrastructure/database.ts';
 import {
   canvasAddTarget,
   findTaskAddPrompt,
+  isProjectLead,
   forgetTaskAddPrompt,
   rememberTaskAddPrompt,
 } from '../infrastructure/task-add-prompt.ts';
@@ -58,7 +59,9 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
     try {
       if (from.is_bot || chatId === undefined || topicId === undefined || messageId === undefined) return;
       const target = await canvasAddTarget(db, String(chatId), topicId, messageId);
-      if (target === null || target.assigneeTelegramUserId !== String(from.id)) {
+      const self = target !== null && target.assigneeTelegramUserId === String(from.id);
+      const lead = target !== null && !self && (await isProjectLead(db, target.projectId, String(from.id)));
+      if (target === null || (!self && !lead)) {
         notice = { text: TASK_OWN_TOPIC };
         return;
       }

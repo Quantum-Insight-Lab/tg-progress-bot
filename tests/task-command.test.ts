@@ -120,6 +120,9 @@ function fakeStore(owners: TopicOwner[]): { store: TaskStore; tasks: Task[] } {
       async ownersOfTopic() {
         return owners;
       },
+      async leadProjects() {
+        return [];
+      },
       async nextNumber(projectId) {
         const next = (numbers.get(projectId) ?? 0) + 1;
         numbers.set(projectId, next);
@@ -699,8 +702,20 @@ describe('бот заводит задачу по /task', () => {
     ]);
     expect(redraws).toEqual([fixture.betaId]);
 
-    const stolen = await replyToTaskProject(place(borisTopic), veraAccount, 'cb-vera', formulation, fixture.alphaId, actions);
+    const stolen = await replyToTaskProject(place(borisTopic), veraAccount, 'cb-vera', formulation, fixture.betaId, actions);
     expect(stolen).toBe(TASK_OWN_TOPIC);
     expect(await tasksOf(fixture.db)).toHaveLength(1);
+  });
+
+  it('R-1046 R-1047 руководитель в топике сотрудника ставит задачу ему', async () => {
+    const fixture = await seed();
+    opened.push(fixture);
+    const actions = createTaskActions(fixture.db, silentLogger, clock);
+    const created = await replyToTaskCommand(place(borisTopic), rootAccount, 'lead-1', 'Сделать отчёт', actions);
+    expect(created).toBeNull();
+    const tasks = await tasksOf(fixture.db);
+    expect(tasks.map((task) => ({ title: task.title, assigneeId: task.assigneeId, projectId: task.projectId }))).toEqual([
+      { title: 'Сделать отчёт', assigneeId: fixture.borisId, projectId: fixture.alphaId },
+    ]);
   });
 });

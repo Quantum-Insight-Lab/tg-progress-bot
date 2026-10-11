@@ -89,6 +89,19 @@ function storeOf(trx: Transaction<Database>): TaskStore {
       }));
       return owners;
     },
+    async leadProjects(telegramChatId, userId) {
+      const rows = await trx
+        .selectFrom('project_members')
+        .innerJoin('projects', 'projects.id', 'project_members.project_id')
+        .innerJoin('chats', 'chats.id', 'projects.chat_id')
+        .select(['project_members.project_id', 'projects.name'])
+        .where('chats.telegram_chat_id', '=', telegramChatId)
+        .where('project_members.user_id', '=', userId)
+        .where('project_members.role', '=', 'lead')
+        .orderBy('projects.name')
+        .execute();
+      return rows.map((row) => ({ projectId: row.project_id, name: row.name }));
+    },
     async nextNumber(projectId) {
       const row = await trx
         .selectFrom('tasks')

@@ -65,6 +65,9 @@ function fakeStore(owners: TopicOwner[]): { store: TaskStore; tasks: Task[] } {
       async ownersOfTopic() {
         return owners;
       },
+      async leadProjects() {
+        return [];
+      },
       async nextNumber() {
         return 1;
       },
