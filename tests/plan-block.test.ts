@@ -99,8 +99,8 @@ describe('блок «План»', () => {
   it('R-495 его PLANNED', () => {
     expect(block).toHaveLength(3);
     expect(firstRow(lines[2])).toBe(`${planFirstLine(highLine)} · в работу`);
-    expect(firstRow(lines[3])).toBe('На потом · в работу');
-    expect(lines.join('\n')).toContain('Классификация сигнала — 3-й день');
+    expect(firstRow(lines[3])).toBe('1️⃣ ⏳ На потом · в работу');
+    expect(lines.join('\n')).toContain('3️⃣ ⏳ Классификация сигнала');
     expect(lines.join('\n')).toContain('На потом');
   });
 
@@ -175,8 +175,8 @@ describe('блок «План»', () => {
 
   it('R-639 без кнопки галочки', () => {
     const pieces = block[1]?.pieces ?? [];
-    expect(pieces[0]).toEqual({ kind: 'text', text: 'Классификация сигнала — 3-й день · ' });
-    expect(firstRow(lines[2])).toBe('Классификация сигнала — 3-й день · в работу');
+    expect(pieces[0]).toEqual({ kind: 'text', text: '3️⃣ ⏳ Классификация сигнала · ' });
+    expect(firstRow(lines[2])).toBe('3️⃣ ⏳ Классификация сигнала · в работу');
     expect(firstRow(lines[2]).includes(TASK_OPEN_MARK)).toBe(false);
     expect(firstRow(lines[2]).includes(TASK_REVIEW_MARK)).toBe(false);
     expect(firstRow(lines[2]).includes('◻️')).toBe(false);
@@ -203,10 +203,10 @@ describe('блок «План»', () => {
       }),
     );
     expect(rendered.slice(2).map(firstRow)).toEqual([
-      'высокий ранний — 3-й день · в работу',
-      'высокий поздний — 3-й день · в работу',
-      'обычный · в работу',
-      'низкий · в работу',
+      '3️⃣ ⏳ высокий ранний · в работу',
+      '3️⃣ ⏳ высокий поздний · в работу',
+      '1️⃣ ⏳ обычный · в работу',
+      '1️⃣ ⏳ низкий · в работу',
     ]);
   });
 });
