@@ -1,3 +1,4 @@
+import { CANVAS_DAY_MARK_FROM } from '../config/constants.ts';
 import { canvasHeading, type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
 
 /** Заголовок блока. Пустой список абзац не занимает. */
@@ -68,6 +69,12 @@ export function taskDayMark(day: number): string {
   return `${String(day)}-й день`;
 }
 
+/** Пометка дня на канвасе. До третьего дня её нет. */
+export function canvasDayMark(day: number): string | null {
+  if (day < CANVAS_DAY_MARK_FROM) return null;
+  return taskDayMark(day);
+}
+
 /**
  * Первая строка абзаца: отметка, номер, название и день.
  * У проверки вместо дня — «на подтверждении». Приоритет на первую строку не попадает.
@@ -75,8 +82,10 @@ export function taskDayMark(day: number): string {
 export function taskFirstLine(task: TaskFirstLine): string {
   const review = task.status === REVIEW;
   const mark = review ? TASK_REVIEW_MARK : TASK_OPEN_MARK;
-  const tail = review ? TASK_REVIEW_PLACE : taskDayMark(task.day);
-  return `${mark} ${String(task.number)} — ${task.title} — ${tail}`;
+  const tail = review ? TASK_REVIEW_PLACE : canvasDayMark(task.day);
+  const head = `${mark} ${String(task.number)} — ${task.title}`;
+  if (tail === null) return head;
+  return `${head} — ${tail}`;
 }
 
 function taskAction(action: TaskCanvasAction, taskNumber: number): CanvasPiece {

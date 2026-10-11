@@ -134,6 +134,15 @@ describe('блок «Задачи»: первая строка', () => {
     expect(taskCanvasDay(projectCalendarDate(created, 'Pacific/Honolulu'), '2026-09-17')).toBe(2);
   });
 
+  it('R-1034 R-1035 пометка дня на канвасе только с 3-го', () => {
+    expect(taskFirstLine({ ...openLine, day: 1 })).toBe('◻️ 7 — Классификация сигнала');
+    expect(taskFirstLine({ ...openLine, day: 2 })).toBe('◻️ 7 — Классификация сигнала');
+    expect(taskFirstLine(openLine)).toBe('◻️ 7 — Классификация сигнала — 3-й день');
+    expect(taskFirstLine({ ...openLine, status: TASK_STATUS_REVIEW, day: 1 })).toBe(
+      '✅ 7 — Классификация сигнала — на подтверждении',
+    );
+  });
+
   it('R-130 «✅ 9 — Черновик карточки»', () => {
     expect(firstRow(lines[3]).startsWith(`${TASK_REVIEW_MARK} 9 — Черновик карточки — `)).toBe(true);
     expect(firstRow(lines[3]).startsWith('✅ 9 — Черновик карточки — ')).toBe(true);

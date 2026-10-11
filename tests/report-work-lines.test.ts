@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { blockerQuestionText } from '../src/projections/blocker-question.ts';
 import { taskDayMark } from '../src/projections/tasks-block.ts';
 import {
   reportNextLine,
@@ -40,6 +41,11 @@ describe('макет строк Сейчас, Дальше и Риск', () => {
     expect(reportNowLine(now, true)).toBe(topicLine);
     expect(reportNowLine(now, false)).not.toContain('Андрей');
     expect(reportNowLine({ ...now, assigneeName: '   ' }, true)).not.toContain('Андрей');
+  });
+
+  it('R-1036 вопрос о блокере и отчёт печатают день и раньше 3-го', () => {
+    expect(reportNowLine({ ...now, day: 2 }, false)).toBe('Сейчас: 7 — Классификация сигнала, 2-й день');
+    expect(blockerQuestionText(7, 2)).toBe('задача 7 не двигается 2-й день, что мешает?');
   });
 
   it('R-681 «3-й день»', () => {

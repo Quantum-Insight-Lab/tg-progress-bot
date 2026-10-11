@@ -101,9 +101,9 @@ describe('блок «План»', () => {
   it('R-495 его PLANNED', () => {
     expect(block).toHaveLength(3);
     expect(firstRow(lines[2])).toBe(planFirstLine(highLine));
-    expect(firstRow(lines[3])).toBe('4 — На потом — 1-й день');
+    expect(firstRow(lines[3])).toBe('4 — На потом');
     expect(lines.join('\n')).toContain('7 — Классификация сигнала — 3-й день');
-    expect(lines.join('\n')).toContain('4 — На потом — 1-й день');
+    expect(lines.join('\n')).toContain('4 — На потом');
   });
 
   it('R-498 пустой план не печатается', () => {
@@ -191,8 +191,8 @@ describe('блок «План»', () => {
     expect(rendered.slice(2).map(firstRow)).toEqual([
       '1 — высокий ранний — 3-й день',
       '2 — высокий поздний — 3-й день',
-      '3 — обычный — 1-й день',
-      '4 — низкий — 1-й день',
+      '3 — обычный',
+      '4 — низкий',
     ]);
   });
 });
