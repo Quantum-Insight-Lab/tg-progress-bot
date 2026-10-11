@@ -15,7 +15,7 @@ export const TASK_REVIEW_PLACE = 'на подтверждении';
 
 const REVIEW = 'REVIEW';
 
-/** Строка задачи в блоке: первая строка абзаца и слово приоритета на второй. */
+/** Строка задачи в блоке. Приоритет на канвасе не печатается. */
 export interface TaskFirstLine {
   number: number;
   title: string;
@@ -33,9 +33,6 @@ export const TASK_CONFIRM_LABEL = 'подтвердить';
 /** «вернуть» — только у задачи на подтверждении. */
 export const TASK_RETURN_LABEL = 'вернуть';
 
-/** «отменить» — последняя кнопка второй строки. */
-export const TASK_CANCEL_LABEL = 'отменить';
-
 /** Кнопка под задачами. Проект — тот, чей канвас нажали. */
 export const ADD_TASK_LABEL = 'Добавить задачу';
 
@@ -52,7 +49,6 @@ const TASK_CANVAS_ACTIONS = {
   plan: TASK_PLAN_LABEL,
   confirm: TASK_CONFIRM_LABEL,
   return: TASK_RETURN_LABEL,
-  cancel: TASK_CANCEL_LABEL,
 } as const;
 
 type TaskCanvasAction = keyof typeof TASK_CANVAS_ACTIONS;
@@ -66,7 +62,7 @@ export const TASK_MARK_ACTION = 'mark';
 /** «В работу»: возврат из плана. Кнопку рисует блок «План». */
 export const TASK_RESUME_ACTION = 'resume';
 
-type TaskCanvasCallback = TaskCanvasAction | typeof TASK_PRIORITY_ACTION | typeof TASK_MARK_ACTION | typeof TASK_RESUME_ACTION;
+type TaskCanvasCallback = TaskCanvasAction | 'cancel' | typeof TASK_PRIORITY_ACTION | typeof TASK_MARK_ACTION | typeof TASK_RESUME_ACTION;
 
 /** Callback кнопки второй строки: акт разберёт нажатие, здесь только адрес задачи на канвасе. */
 export function taskCanvasActionData(action: TaskCanvasCallback, taskNumber: number): string {
@@ -102,26 +98,19 @@ function taskAction(action: TaskCanvasAction, taskNumber: number): CanvasPiece {
 }
 
 /**
- * Вторая строка того же абзаца: слово текущего приоритета — кнопка,
- * затем «в план» или «подтвердить», у подтверждения ещё «вернуть», и «отменить».
+ * Вторая строка того же абзаца: «в план» или «подтвердить»,
+ * у подтверждения ещё «вернуть». Слова приоритета и «отменить» нет.
  * Кнопки — внутри абзаца. Номера issue и PR на строку не попадают.
  */
 export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
-  const review = task.status === REVIEW;
-  const pieces: CanvasPiece[] = [
-    { kind: 'action', label: task.priority, callbackData: taskCanvasActionData(TASK_PRIORITY_ACTION, task.number) },
-    { kind: 'text', text: TASK_LINE_GAP },
-  ];
-  if (review) {
-    pieces.push(taskAction('confirm', task.number));
-    pieces.push({ kind: 'text', text: TASK_LINE_GAP });
-    pieces.push(taskAction('return', task.number));
-  } else {
-    pieces.push(taskAction('plan', task.number));
+  if (task.status === REVIEW) {
+    return [
+      taskAction('confirm', task.number),
+      { kind: 'text', text: TASK_LINE_GAP },
+      taskAction('return', task.number),
+    ];
   }
-  pieces.push({ kind: 'text', text: TASK_LINE_GAP });
-  pieces.push(taskAction('cancel', task.number));
-  return pieces;
+  return [taskAction('plan', task.number)];
 }
 
 /**

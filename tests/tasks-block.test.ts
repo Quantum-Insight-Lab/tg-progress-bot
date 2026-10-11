@@ -24,7 +24,6 @@ import {
   type CanvasTextButton,
 } from '../src/projections/canvas-message.ts';
 import {
-  TASK_CANCEL_LABEL,
   TASK_CONFIRM_LABEL,
   TASK_MARK_ACTION,
   TASK_OPEN_MARK,
@@ -267,9 +266,9 @@ function actionLabels(text: CanvasRichText): string[] {
   return labels(text).filter((label) => label !== TASK_OPEN_MARK && label !== TASK_REVIEW_MARK);
 }
 
-  it('R-127 «high»', () => {
-    expect(secondRow(visible(openText)).startsWith('high · ')).toBe(true);
-    expect(secondRow(visible(openText)).startsWith('high')).toBe(true);
+  it('R-127 слово приоритета на канвасе не печатается', () => {
+    expect(secondRow(visible(openText))).not.toMatch(/high|normal|low/);
+    expect(secondRow(visible(reviewText))).not.toMatch(/high|normal|low/);
   });
 
   it('R-128 «в план»', () => {
@@ -279,16 +278,13 @@ function actionLabels(text: CanvasRichText): string[] {
     expect(plan?.button.style).toBe('link');
     expect(plan?.button.callback_data).toBe(taskCanvasActionData('plan', 7));
     expect(plan?.button.callback_data).toBe('task:plan:7');
-    expect(secondRow(visible(openText))).toContain(' · в план · ');
+    expect(secondRow(visible(openText))).toBe('в план');
   });
 
-  it('R-129 «отменить»', () => {
-    const cancel = buttonsOf(openText).find((button) => button.button.text === 'отменить');
-    expect(cancel?.button.text).toBe(TASK_CANCEL_LABEL);
-    expect(cancel?.button.text).toBe('отменить');
-    expect(cancel?.button.style).toBe('link');
-    expect(cancel?.button.callback_data).toBe('task:cancel:7');
-    expect(secondRow(visible(openText)).endsWith(' · отменить')).toBe(true);
+  it('R-129 у открытой задачи кнопки «отменить» нет', () => {
+    expect(buttonsOf(openText).some((button) => button.button.text === 'отменить')).toBe(false);
+    expect(secondRow(visible(openText))).not.toContain('отменить');
+    expect(JSON.stringify(openText)).not.toContain('task:cancel:');
   });
 
   it('R-132 «подтвердить»', () => {
@@ -297,15 +293,13 @@ function actionLabels(text: CanvasRichText): string[] {
     expect(confirm?.button.text).toBe('подтвердить');
     expect(confirm?.button.style).toBe('link');
     expect(confirm?.button.callback_data).toBe('task:confirm:9');
-    expect(actionLabels(reviewText)[1]).toBe('подтвердить');
+    expect(actionLabels(reviewText)[0]).toBe('подтвердить');
   });
 
-  it('R-133 «отменить»', () => {
-    const cancel = buttonsOf(reviewText).filter((button) => button.button.text === 'отменить');
-    expect(cancel).toHaveLength(1);
-    expect(cancel[0]?.button.text).toBe('отменить');
-    expect(cancel[0]?.button.callback_data).toBe('task:cancel:9');
-    expect(secondRow(visible(reviewText)).endsWith(' · отменить')).toBe(true);
+  it('R-133 у задачи на подтверждении кнопки «отменить» нет', () => {
+    expect(buttonsOf(reviewText).some((button) => button.button.text === 'отменить')).toBe(false);
+    expect(secondRow(visible(reviewText))).not.toContain('отменить');
+    expect(JSON.stringify(reviewText)).not.toContain('task:cancel:');
   });
 
   it('R-327 «вернуть»', () => {
@@ -317,17 +311,17 @@ function actionLabels(text: CanvasRichText): string[] {
   });
 
   it('R-328 у задачи на подтверждении — ещё «вернуть»', () => {
-    expect(actionLabels(reviewText)).toEqual(['normal', 'подтвердить', 'вернуть', 'отменить']);
-    expect(actionLabels(openText)).toEqual(['high', 'в план', 'отменить']);
+    expect(actionLabels(reviewText)).toEqual(['подтвердить', 'вернуть']);
+    expect(actionLabels(openText)).toEqual(['в план']);
     expect(labels(openText)[0]).toBe('◻️');
     expect(labels(reviewText)[0]).toBe('✅');
-    expect(secondRow(visible(reviewText))).toBe('normal · подтвердить · вернуть · отменить');
+    expect(secondRow(visible(reviewText))).toBe('подтвердить · вернуть');
     expect(secondRow(visible(openText))).not.toContain('вернуть');
   });
 
-  it('R-143 на второй строке абзаца всегда стоит слово приоритета', () => {
-    expect(secondRow(visible(openText)).startsWith(`${TASK_PRIORITY_HIGH}`)).toBe(true);
-    expect(secondRow(visible(reviewText)).startsWith('normal')).toBe(true);
+  it('R-143 на второй строке абзаца слова приоритета нет', () => {
+    expect(secondRow(visible(openText))).not.toMatch(/high|normal|low/);
+    expect(secondRow(visible(reviewText))).not.toMatch(/high|normal|low/);
     const low = renderCanvas({
       projectName: 'Общественный сенсор',
       canvasDate: '2026-09-17',
@@ -336,7 +330,7 @@ function actionLabels(text: CanvasRichText): string[] {
       },
     });
     const row = secondRow(linesOf(low)[2]);
-    expect(row.startsWith('low')).toBe(true);
+    expect(row).not.toMatch(/high|normal|low/);
     expect(TASK_PRIORITY_LOW).toBe('low');
     expect(firstRow(linesOf(low)[2])).not.toMatch(/high|normal|low/);
     expect(low.blocks).toHaveLength(3);
@@ -344,27 +338,34 @@ function actionLabels(text: CanvasRichText): string[] {
   });
 
   it('R-144 затем «в план» или «подтвердить»', () => {
-    expect(actionLabels(openText)[1]).toBe('в план');
+    expect(actionLabels(openText)[0]).toBe('в план');
     expect(actionLabels(openText)).not.toContain('подтвердить');
-    expect(actionLabels(reviewText)[1]).toBe('подтвердить');
+    expect(actionLabels(reviewText)[0]).toBe('подтвердить');
     expect(actionLabels(reviewText)).not.toContain('в план');
     const blocked = renderCanvas({
       projectName: 'Общественный сенсор',
       canvasDate: '2026-09-17',
       sections: { tasks: tasksBlockParagraphs([{ ...openLine, status: TASK_STATUS_BLOCKED }]) },
     });
-    expect(actionLabels(blocked.blocks[2]?.text ?? '')[1]).toBe('в план');
+    expect(actionLabels(blocked.blocks[2]?.text ?? '')[0]).toBe('в план');
     expect(actionLabels(blocked.blocks[2]?.text ?? '')).not.toContain('подтвердить');
     expect(actionLabels(blocked.blocks[2]?.text ?? '')).not.toContain('вернуть');
     expect(JSON.stringify(canvas)).not.toContain('tg-button-row');
     expect(JSON.stringify(canvas)).not.toContain('"type":"buttons"');
   });
 
-  it('R-145 и «отменить»', () => {
-    expect(labels(openText).at(-1)).toBe('отменить');
-    expect(labels(reviewText).at(-1)).toBe('отменить');
-    expect(secondRow(visible(openText))).toBe('high · в план · отменить');
-    expect(secondRow(visible(reviewText))).toBe('normal · подтвердить · вернуть · отменить');
+  it('R-145 «отменить» на этой строке нет', () => {
+    expect(labels(openText)).not.toContain('отменить');
+    expect(labels(reviewText)).not.toContain('отменить');
+    expect(secondRow(visible(openText))).toBe('в план');
+    expect(secondRow(visible(reviewText))).toBe('подтвердить · вернуть');
+  });
+
+  it('R-1052 R-1053 на второй строке «Задач» нет приоритета и «отменить»', () => {
+    expect(secondRow(visible(openText))).toBe('в план');
+    expect(secondRow(visible(reviewText))).toBe('подтвердить · вернуть');
+    expect(JSON.stringify(openText)).not.toContain('task:priority:');
+    expect(JSON.stringify(reviewText)).not.toContain('task:cancel:');
   });
 });
 
@@ -431,15 +432,9 @@ describe('блок «Задачи»: какие задачи в нём стоя�
     expect(linesOf(onlyPlanned).join('\n')).not.toContain('Задачи');
   });
 
-  it('R-238 слово текущего приоритета на второй строке абзаца — кнопка', () => {
-    const priority = buttonByData(paragraphButtons(2), taskCanvasActionData(TASK_PRIORITY_ACTION, 7));
-    expect(priority?.button.text).toBe(TASK_PRIORITY_HIGH);
-    expect(priority?.button.text).toBe('high');
-    expect(priority?.button.style).toBe(CANVAS_LINK_STYLE);
-    expect(priority?.button.style).toBe('link');
-    expect(priority?.button.callback_data).toBe(taskCanvasActionData(TASK_PRIORITY_ACTION, 7));
-    expect(priority?.button.callback_data).toBe('task:priority:7');
-    expect(secondRow(membershipLines[2]).startsWith('high · ')).toBe(true);
+  it('R-238 слова текущего приоритета на второй строке абзаца нет', () => {
+    expect(buttonByData(paragraphButtons(2), taskCanvasActionData(TASK_PRIORITY_ACTION, 7))).toBeUndefined();
+    expect(secondRow(membershipLines[2])).not.toMatch(/high|normal|low/);
     expect(firstRow(membershipLines[2])).not.toMatch(/high|normal|low/);
     const low = renderCanvas({
       projectName: 'Общественный сенсор',
@@ -448,13 +443,10 @@ describe('блок «Задачи»: какие задачи в нём стоя�
         tasks: tasksBlockParagraphs([lineOf(taskOf(TASK_STATUS_IN_PROGRESS, 5, 'Спокойная', TASK_PRIORITY_LOW))]),
       },
     });
-    const lowButton = buttonByData(buttonsOf(low.blocks[2]?.text ?? ''), 'task:priority:5');
-    expect(lowButton?.button.text).toBe('low');
-    expect(lowButton?.button.style).toBe('link');
-    expect(lowButton?.button.callback_data).toBe('task:priority:5');
-    expect(buttonByData(paragraphButtons(3), 'task:priority:8')?.button.text).toBe('normal');
-    expect(buttonByData(paragraphButtons(4), 'task:priority:9')?.button.text).toBe('normal');
-    expect(buttonByData(paragraphButtons(4), 'task:priority:9')?.button.callback_data).toBe('task:priority:9');
+    expect(buttonByData(buttonsOf(low.blocks[2]?.text ?? ''), 'task:priority:5')).toBeUndefined();
+    expect(secondRow(linesOf(low)[2])).toBe('в план');
+    expect(buttonByData(paragraphButtons(3), 'task:priority:8')).toBeUndefined();
+    expect(buttonByData(paragraphButtons(4), 'task:priority:9')).toBeUndefined();
   });
 
   it('R-317 и снова стоит в «Задачах» на канвасе', () => {
@@ -490,14 +482,14 @@ describe('блок «Задачи»: какие задачи в нём стоя�
   it('R-489 BLOCKED', () => {
     expect(standing.map((task) => task.status)).toContain(TASK_STATUS_BLOCKED);
     expect(firstRow(membershipLines[3])).toBe('◻️ 8 — Ждёт ответ — 3-й день');
-    expect(secondRow(membershipLines[3])).toBe('normal · в план · отменить');
-    expect(paragraphButtons(3).map((button) => button.button.text)).toEqual(['◻️', 'normal', 'в план', 'отменить']);
+    expect(secondRow(membershipLines[3])).toBe('в план');
+    expect(paragraphButtons(3).map((button) => button.button.text)).toEqual(['◻️', 'в план']);
   });
 
   it('R-490 и REVIEW', () => {
     expect(standing.map((task) => task.status)).toContain(TASK_STATUS_REVIEW);
     expect(firstRow(membershipLines[4])).toBe('✅ 9 — Черновик карточки — на подтверждении');
-    expect(secondRow(membershipLines[4])).toBe('normal · подтвердить · вернуть · отменить');
+    expect(secondRow(membershipLines[4])).toBe('подтвердить · вернуть');
   });
 
   it('R-492 действия — на следующей', () => {
@@ -505,15 +497,15 @@ describe('блок «Задачи»: какие задачи в нём стоя�
     expect(openPieces[0]).toEqual({ kind: 'action', label: '◻️', callbackData: 'task:mark:7' });
     expect(openPieces[1]).toEqual({ kind: 'text', text: ' 7 — Классификация сигнала — 3-й день\n' });
     expect(openPieces.slice(2).some((piece) => piece.kind === 'action' && piece.label === 'в план')).toBe(true);
-    expect(openPieces.slice(2).some((piece) => piece.kind === 'action' && piece.label === 'отменить')).toBe(true);
+    expect(openPieces.slice(2).some((piece) => piece.kind === 'action' && piece.label === 'отменить')).toBe(false);
     expect(firstRow(membershipLines[2])).not.toContain('в план');
     expect(firstRow(membershipLines[2])).not.toContain('отменить');
     expect(firstRow(membershipLines[4])).not.toContain('подтвердить');
     expect(firstRow(membershipLines[4])).not.toContain('вернуть');
-    expect(secondRow(membershipLines[2])).toBe('high · в план · отменить');
+    expect(secondRow(membershipLines[2])).toBe('в план');
     expect(secondRow(membershipLines[4])).toContain('подтвердить');
     expect(secondRow(membershipLines[4])).toContain('вернуть');
-    expect(secondRow(membershipLines[4])).toContain('отменить');
+    expect(secondRow(membershipLines[4])).not.toContain('отменить');
   });
 
   it('R-493 Номера issue и PR нет', () => {
@@ -594,10 +586,13 @@ describe('блок «Задачи»: какие задачи в нём стоя�
     }
   });
 
-  it('INV-08 слово на кнопке — текущий приоритет задачи', () => {
-    expect(buttonByData(paragraphButtons(2), 'task:priority:7')?.button.text).toBe(progressTask.priority);
-    expect(buttonByData(paragraphButtons(3), 'task:priority:8')?.button.text).toBe(blockedTask.priority);
-    expect(buttonByData(paragraphButtons(4), 'task:priority:9')?.button.text).toBe(reviewTask.priority);
+  it('INV-08 приоритет задачи на канвасе кнопкой не печатается', () => {
+    expect(buttonByData(paragraphButtons(2), 'task:priority:7')).toBeUndefined();
+    expect(buttonByData(paragraphButtons(3), 'task:priority:8')).toBeUndefined();
+    expect(buttonByData(paragraphButtons(4), 'task:priority:9')).toBeUndefined();
+    expect(progressTask.priority).toBe(TASK_PRIORITY_HIGH);
+    expect(blockedTask.priority).toBe(TASK_PRIORITY_NORMAL);
+    expect(reviewTask.priority).toBe(TASK_PRIORITY_NORMAL);
     expect([TASK_PRIORITY_HIGH, TASK_PRIORITY_NORMAL, TASK_PRIORITY_LOW]).toEqual(['high', 'normal', 'low']);
     const lowLine = lineOf(taskOf(TASK_STATUS_BLOCKED, 1, 'Тихая', TASK_PRIORITY_LOW));
     const lowText = renderCanvas({
@@ -605,8 +600,9 @@ describe('блок «Задачи»: какие задачи в нём стоя�
       canvasDate: '2026-09-17',
       sections: { tasks: tasksBlockParagraphs([lowLine]) },
     }).blocks[2]?.text;
-    expect(buttonByData(buttonsOf(lowText ?? ''), 'task:priority:1')?.button.text).toBe('low');
-    expect(secondRow(visible(lowText ?? ''))).toBe('low · в план · отменить');
+    expect(buttonByData(buttonsOf(lowText ?? ''), 'task:priority:1')).toBeUndefined();
+    expect(secondRow(visible(lowText ?? ''))).toBe('в план');
+    expect(lowLine.priority).toBe(TASK_PRIORITY_LOW);
   });
 
   it('INV-09 подтверждённая и снятая из блока «Задачи» уходят, незакрытые остаются', () => {
