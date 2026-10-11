@@ -138,7 +138,7 @@ describe('нет данных вместо процента', () => {
 
   it('R-177 задачи без репозитория остаются на канвасе', () => {
     const lines = painted(null);
-    expect(lines).toContain('Задачи');
+    expect(lines.join('\n')).not.toContain('Задачи');
     expect(lines.some((line) => line.includes('Классификация сигнала'))).toBe(true);
     expect(lines[1]).toBe(`░░░░░░░░░░ ${NO_DATA_SHARE}`);
   });

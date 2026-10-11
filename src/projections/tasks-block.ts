@@ -1,11 +1,17 @@
-import { CANVAS_DAY_MARK_FROM } from '../config/constants.ts';
-import { canvasHeading, type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
+import { CANVAS_DAY_KEYCAP_MAX, CANVAS_DAY_MARK_FROM } from '../config/constants.ts';
+import { type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
 
-/** Заголовок блока. Пустой список абзац не занимает. */
+/** Слово блока. На канвасе не печатается: блок виден по отметкам. */
 export const TASKS_BLOCK_HEADING = 'Задачи';
 
 /** Открытая задача: пустой квадрат. */
 export const TASK_OPEN_MARK = '◻️';
+
+/** Заблокированная задача. Та же кнопка галочки, что у ◻️. */
+export const TASK_BLOCKED_MARK = '⛔';
+
+/** Задача в плане. Кнопки у значка нет. */
+export const TASK_PLAN_MARK = '⏳';
 
 /** Задача на подтверждении. */
 export const TASK_REVIEW_MARK = '✅';
@@ -14,6 +20,9 @@ export const TASK_REVIEW_MARK = '✅';
 export const TASK_REVIEW_PLACE = 'на подтверждении';
 
 const REVIEW = 'REVIEW';
+const BLOCKED = 'BLOCKED';
+
+const DAY_KEYCAPS = ['', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣'] as const;
 
 /** Строка задачи в блоке. Приоритет на канвасе не печатается. */
 export interface TaskFirstLine {
@@ -74,23 +83,31 @@ export function taskDayMark(day: number): string {
   return `${String(day)}-й день`;
 }
 
-/** Пометка дня на канвасе. До третьего дня её нет. */
+/** Значок дня на канвасе. Слов «N-й день» здесь нет. */
 export function canvasDayMark(day: number): string | null {
   if (day < CANVAS_DAY_MARK_FROM) return null;
-  return taskDayMark(day);
+  if (day > CANVAS_DAY_KEYCAP_MAX) return '🔟+';
+  if (day === CANVAS_DAY_KEYCAP_MAX) return '🔟';
+  return DAY_KEYCAPS[day] ?? null;
+}
+
+/** Отметка статуса. У плана её рисует блок «План», не как кнопку. */
+export function taskStatusMark(status: string): string {
+  if (status === REVIEW) return TASK_REVIEW_MARK;
+  if (status === BLOCKED) return TASK_BLOCKED_MARK;
+  return TASK_OPEN_MARK;
 }
 
 /**
- * Первая строка абзаца: отметка, номер, название и день.
- * У проверки вместо дня — «на подтверждении». Приоритет на первую строку не попадает.
+ * Первая строка абзаца: значок дня, отметка и название.
+ * У проверки дня нет, вместо него — «на подтверждении».
  */
 export function taskFirstLine(task: TaskFirstLine): string {
-  const review = task.status === REVIEW;
-  const mark = review ? TASK_REVIEW_MARK : TASK_OPEN_MARK;
-  const tail = review ? TASK_REVIEW_PLACE : canvasDayMark(task.day);
-  const head = `${mark} ${task.title}`;
-  if (tail === null) return head;
-  return `${head} — ${tail}`;
+  const mark = taskStatusMark(task.status);
+  if (task.status === REVIEW) return `${mark} ${task.title} — ${TASK_REVIEW_PLACE}`;
+  const day = canvasDayMark(task.day);
+  const head = day === null ? mark : `${day} ${mark}`;
+  return `${head} ${task.title}`;
 }
 
 function taskAction(action: TaskCanvasAction, taskNumber: number): CanvasPiece {
@@ -114,32 +131,27 @@ export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
 }
 
 /**
- * Абзац задачи: ◻️ или ✅ — кнопка, остальное — текст.
+ * Абзац задачи: значок дня текстом, отметка — кнопка.
  * «в план» в той же строке. У подтверждения кнопки — со следующей.
- * Отметка рисуется из статуса, не из native checkbox.
  */
 export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const review = task.status === REVIEW;
-  const mark = review ? TASK_REVIEW_MARK : TASK_OPEN_MARK;
-  const line = taskFirstLine(task);
-  const rest = line.startsWith(mark) ? line.slice(mark.length) : line;
-  const gap = review ? '\n' : TASK_LINE_GAP;
-  return [
-    { kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) },
-    { kind: 'text', text: `${rest}${gap}` },
-    ...taskSecondLinePieces(task),
-  ];
+  const mark = taskStatusMark(task.status);
+  const day = review ? null : canvasDayMark(task.day);
+  const tail = review ? ` ${task.title} — ${TASK_REVIEW_PLACE}\n` : ` ${task.title}${TASK_LINE_GAP}`;
+  const pieces: CanvasPiece[] = [];
+  if (day !== null) pieces.push({ kind: 'text', text: `${day} ` });
+  pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) });
+  pieces.push({ kind: 'text', text: tail });
+  pieces.push(...taskSecondLinePieces(task));
+  return pieces;
 }
 
 /**
- * Блок «Задачи»: заголовок и по абзацу на задачу.
+ * Блок «Задачи»: по абзацу на задачу, без заголовка.
  * Пустой список блок не печатает.
  */
 export function tasksBlockParagraphs(tasks: readonly TaskFirstLine[]): CanvasParagraph[] {
   if (tasks.length === 0) return [];
-  const paragraphs: CanvasParagraph[] = [canvasHeading(TASKS_BLOCK_HEADING)];
-  for (const task of tasks) {
-    paragraphs.push({ pieces: taskParagraphPieces(task) });
-  }
-  return paragraphs;
+  return tasks.map((task) => ({ pieces: taskParagraphPieces(task) }));
 }

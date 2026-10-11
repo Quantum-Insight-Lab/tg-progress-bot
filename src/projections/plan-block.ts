@@ -1,21 +1,28 @@
-import { canvasHeading, type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
-import { TASK_LINE_GAP, TASK_RESUME_ACTION, taskCanvasActionData, canvasDayMark, type TaskFirstLine } from './tasks-block.ts';
+import { type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
+import {
+  TASK_LINE_GAP,
+  TASK_PLAN_MARK,
+  TASK_RESUME_ACTION,
+  canvasDayMark,
+  taskCanvasActionData,
+  type TaskFirstLine,
+} from './tasks-block.ts';
 
-/** Заголовок блока. Пустой список абзац не занимает. */
+/** Слово блока. На канвасе не печатается: блок виден по ⏳. */
 export const PLAN_BLOCK_HEADING = 'План';
 
 /** «В работу»: возврат из плана в «Задачи». */
 export const TASK_RESUME_LABEL = 'в работу';
 
 /**
- * Первая строка абзаца плана: название и день. Номера задачи нет.
- * ◻️ и ✅ нет — у `PLANNED` кнопка отметки не рисуется.
+ * Первая строка абзаца плана: значок дня, ⏳ и название. Номера задачи нет.
+ * ⏳ не кнопка.
  */
 export function planFirstLine(task: TaskFirstLine): string {
   const day = canvasDayMark(task.day);
-  const head = task.title;
+  const head = `${TASK_PLAN_MARK} ${task.title}`;
   if (day === null) return head;
-  return `${head} — ${day}`;
+  return `${day} ${head}`;
 }
 
 /**
@@ -32,20 +39,16 @@ export function planSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
   ];
 }
 
-/** Абзац задачи в плане: название и «в работу» в одной строке. Отметки нет. */
+/** Абзац задачи в плане: день, ⏳, название и «в работу» в одной строке. */
 export function planParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   return [{ kind: 'text', text: `${planFirstLine(task)}${TASK_LINE_GAP}` }, ...planSecondLinePieces(task)];
 }
 
 /**
- * Блок «План»: заголовок и по абзацу на задачу.
+ * Блок «План»: по абзацу на задачу, без заголовка.
  * Пустой список блок не печатает. Порядок абзацев — порядок входа.
  */
 export function planBlockParagraphs(tasks: readonly TaskFirstLine[]): CanvasParagraph[] {
   if (tasks.length === 0) return [];
-  const paragraphs: CanvasParagraph[] = [canvasHeading(PLAN_BLOCK_HEADING)];
-  for (const task of tasks) {
-    paragraphs.push({ pieces: planParagraphPieces(task) });
-  }
-  return paragraphs;
+  return tasks.map((task) => ({ pieces: planParagraphPieces(task) }));
 }

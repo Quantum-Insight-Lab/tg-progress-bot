@@ -1322,3 +1322,13 @@ atoms:
   R-1068: { kind: rule, scope: R-024 }
   R-1069: { kind: rule, scope: R-024 }
   R-1070: { kind: rule, scope: R-024 }
+
+  # Отметки плана и блокера, день значком
+  R-1071: { kind: view, scope: R-018 }
+  R-1072: { kind: view, scope: R-019 }
+  R-1073: { kind: view, scope: R-018 }
+  R-1074: { kind: view, scope: R-018 }
+  R-1075: { kind: view, scope: R-018 }
+  R-1076: { kind: view, scope: R-018 }
+  R-1077: { kind: view, scope: R-018 }
+  R-1078: { kind: view, scope: R-019 }
