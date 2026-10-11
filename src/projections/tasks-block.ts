@@ -140,11 +140,6 @@ export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   ];
 }
 
-/** Строка «Добавить задачу». Печатается и когда задач нет. */
-export function addTaskParagraphs(): CanvasParagraph[] {
-  return [{ pieces: [{ kind: 'action', label: ADD_TASK_LABEL, callbackData: ADD_TASK_DATA }] }];
-}
-
 /**
  * Блок «Задачи»: заголовок и по абзацу на задачу.
  * Пустой список блок не печатает.
