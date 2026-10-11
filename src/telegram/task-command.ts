@@ -22,10 +22,6 @@ export interface TaskProjectScreen {
   projects: readonly TaskProjectChoice[];
 }
 
-export function taskCreatedReply(number: number, title: string): string {
-  return `Задача ${number}. ${title}`;
-}
-
 export function taskProjectData(projectId: string): string {
   return `tp:${projectId}`;
 }
@@ -117,7 +113,7 @@ async function finishCreated(
   created: CreatedTask,
   idempotencyKey: string,
   canvas: CanvasRedraw | undefined,
-): Promise<string> {
+): Promise<null> {
   if (canvas !== undefined) {
     await canvas.redraw({
       projectId: created.task.projectId,
@@ -126,7 +122,7 @@ async function finishCreated(
       cause: idempotencyKey,
     });
   }
-  return taskCreatedReply(created.task.number, created.task.title);
+  return null;
 }
 
 function screenOf(opened: Extract<OpenedTask, { kind: 'choose' }>): TaskProjectScreen {

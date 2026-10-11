@@ -49,7 +49,6 @@ import {
   TASK_NEEDS_TITLE,
   TASK_OWN_TOPIC,
   TASK_PICK_PROJECT,
-  taskCreatedReply,
   taskProjectKeyboard,
 } from '../src/telegram/task-command.ts';
 import { TELEGRAM_WEBHOOK_PATH } from '../src/telegram/webhook.ts';
@@ -328,7 +327,7 @@ describe('команда /task в топике исполнителя', () => {
     opened.push(fixture);
     const actions = createTaskActions(fixture.db, silentLogger, clock);
     const created = await replyToTaskCommand(place(borisTopic), borisAccount, '401', formulation, actions);
-    expect(created).toBe(taskCreatedReply(1, formulation));
+    expect(created).toBeNull();
     const foreign = await replyToTaskCommand(place(veraTopic), borisAccount, '402', formulation, actions);
     expect(foreign).toBe(TASK_OWN_TOPIC);
     const privateChat = await replyToTaskCommand(place(borisTopic, 'private', '1002'), borisAccount, '403', formulation, actions);
@@ -479,7 +478,7 @@ describe('команда /task в топике исполнителя', () => {
     const actions = createTaskActions(fixture.db, silentLogger, clock);
     const first = await replyToTaskCommand(place(borisTopic), borisAccount, '901', 'Первая', actions);
     const second = await replyToTaskCommand(place(borisTopic), borisAccount, '901', 'Вторая', actions);
-    expect(first).toBe(taskCreatedReply(1, 'Первая'));
+    expect(first).toBeNull();
     expect(second).toBeNull();
     const stored = await tasksOf(fixture.db);
     expect(stored.map((task) => task.title)).toEqual(['Первая']);
@@ -598,7 +597,7 @@ describe('бот заводит задачу по /task', () => {
     }) as Transformer;
   }
 
-  it('команда в топике пишет задачу и отвечает номером и названием', async () => {
+  it('R-1043 команда в топике пишет задачу и не отвечает отдельным сообщением', async () => {
     const fixture = await seed();
     opened.push(fixture);
     running = await startProcess({
@@ -632,7 +631,7 @@ describe('бот заводит задачу по /task', () => {
       'X-Telegram-Bot-Api-Secret-Token': 'secret',
     });
     expect(status).toBe(200);
-    expect(sent).toEqual([taskCreatedReply(1, 'Сверстать отчёт')]);
+    expect(sent).toEqual([]);
     const stored = await tasksOf(fixture.db);
     expect(stored.map((task) => task.title)).toEqual(['Сверстать отчёт']);
     expect(stored[0]?.assigneeId).toBe(fixture.borisId);
@@ -693,7 +692,7 @@ describe('бот заводит задачу по /task', () => {
         },
       },
     );
-    expect(created).toBe(taskCreatedReply(1, formulation));
+    expect(created).toBeNull();
     const tasks = await tasksOf(fixture.db);
     expect(tasks.map((task) => ({ projectId: task.projectId, title: task.title }))).toEqual([
       { projectId: fixture.betaId, title: formulation },

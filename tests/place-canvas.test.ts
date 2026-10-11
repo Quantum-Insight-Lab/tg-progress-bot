@@ -409,7 +409,7 @@ describe('канвас выставляется в топик', () => {
         },
       },
     );
-    expect(taskReply).toContain('Сделать');
+    expect(taskReply).toBeNull();
     expect(gate.sent).toHaveLength(1);
     expect(gate.edited).toEqual([
       {
@@ -836,7 +836,7 @@ describe('канвас выставляется в топик', () => {
       createTaskActions(fixture.db, silentLogger, clock),
       redraw,
     );
-    expect(reply).toContain('Классификация сигнала');
+    expect(reply).toBeNull();
     expect(gate.sent).toEqual([
       shown('2026-09-28', [openTask('Классификация сигнала')]),
     ]);

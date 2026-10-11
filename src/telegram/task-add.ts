@@ -12,9 +12,26 @@ import { callbackMessageId, CANVAS_FULL_REPLY, replyToTaskProject, TASK_NEEDS_TI
 import type { TaskCreation } from '../domain/tasks/create-task.ts';
 import { traceHandler } from './update-log.ts';
 
+/** «ОК» перед удалением. Без звука: общий фильтр группы его не включает. */
+export const ADD_TASK_ACK = 'ОК';
+
+/** Сколько «ОК» видно, прежде чем стереть запрос, формулировку и само «ОК». */
+export const ADD_TASK_ACK_MS = 500;
+
 /** Сообщения, которые стираются после задачи. Канваса среди них нет. */
-export function taskAddDeleteIds(promptMessageId: number, wordingMessageId: number, canvasMessageId: number): number[] {
-  return [promptMessageId, wordingMessageId].filter((id) => id !== canvasMessageId);
+export function taskAddDeleteIds(
+  promptMessageId: number,
+  wordingMessageId: number,
+  canvasMessageId: number,
+  ackMessageId?: number,
+): number[] {
+  const ids = [promptMessageId, wordingMessageId];
+  if (ackMessageId !== undefined) ids.push(ackMessageId);
+  return ids.filter((id) => id !== canvasMessageId);
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function placeOf(chat: { type?: string; id?: number } | undefined, topicId: number | undefined): TaskCommandPlace {
@@ -85,19 +102,26 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       actions,
       canvas,
     );
-    if (reply === null || reply === TASK_OWN_TOPIC) {
-      await next();
-      return;
-    }
     if (reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE) {
       await ctx.reply(reply);
       return;
     }
+    if (reply === TASK_OWN_TOPIC) {
+      await next();
+      return;
+    }
     await forgetTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
     if (message === undefined) return;
-    for (const id of taskAddDeleteIds(prompt.promptMessageId, message.message_id, 0)) {
+    let ackMessageId: number | undefined;
+    try {
+      const ack = await ctx.api.sendMessage(chat.id, ADD_TASK_ACK, { message_thread_id: topicId });
+      ackMessageId = ack.message_id;
+      await wait(ADD_TASK_ACK_MS);
+    } catch {
+      ackMessageId = undefined;
+    }
+    for (const id of taskAddDeleteIds(prompt.promptMessageId, message.message_id, 0, ackMessageId)) {
       await ctx.api.deleteMessage(chat.id, id).catch(() => undefined);
     }
-    await ctx.reply(reply);
   });
 }
