@@ -36,3 +36,5 @@ export const UTC_OFFSET_WEST_HOURS = 12;
 export const UTC_OFFSET_EAST_HOURS = 14;
 /** C-18, клеток в полоске доли на канвасе. */
 export const CANVAS_SHARE_CELLS = 10;
+/** C-19, с какого дня канвас печатает «K-й день». */
+export const CANVAS_DAY_MARK_FROM = 3;

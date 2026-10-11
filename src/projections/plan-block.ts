@@ -5,7 +5,7 @@ import {
   TASK_PRIORITY_ACTION,
   TASK_RESUME_ACTION,
   taskCanvasActionData,
-  taskDayMark,
+  canvasDayMark,
   type TaskFirstLine,
 } from './tasks-block.ts';
 
@@ -20,7 +20,10 @@ export const TASK_RESUME_LABEL = 'в работу';
  * ◻️ и ✅ нет — у `PLANNED` кнопка отметки не рисуется.
  */
 export function planFirstLine(task: TaskFirstLine): string {
-  return `${String(task.number)} — ${task.title} — ${taskDayMark(task.day)}`;
+  const day = canvasDayMark(task.day);
+  const head = `${String(task.number)} — ${task.title}`;
+  if (day === null) return head;
+  return `${head} — ${day}`;
 }
 
 /**

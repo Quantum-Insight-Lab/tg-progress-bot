@@ -1267,3 +1267,8 @@ atoms:
   R-1031: { kind: view, scope: R-017 }
   R-1032: { kind: view, scope: R-017 }
   R-1033: { kind: view, scope: R-001 }
+
+  # День задачи на канвасе с третьего
+  R-1034: { kind: view, scope: R-029 }
+  R-1035: { kind: view, scope: R-029 }
+  R-1036: { kind: view, scope: R-029 }
