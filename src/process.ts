@@ -25,10 +25,20 @@ import { createProjectRepository } from './infrastructure/connect-repository.ts'
 import { createInstallationRepositories } from './infrastructure/installation-repositories.ts';
 import { createProjectSettings } from './infrastructure/settings.ts';
 import { askAfterCanvas } from './domain/tasks/detect-blocker.ts';
+import { holdsNextBlockerQuestion } from './domain/tasks/blocker-answer.ts';
 import { CANVAS_DESTINATION_TOPIC } from './domain/tasks/place-canvas.ts';
 import { createCanvasPlacement, type CanvasHome } from './infrastructure/canvas.ts';
 import { carryOpenCanvases } from './infrastructure/carry-canvas.ts';
-import { detectStaleTasks, rememberBlockerQuestion } from './infrastructure/detect-blocker.ts';
+import {
+  assigneeHasOpenQuestion,
+  assigneeName,
+  detectStaleTasks,
+  leadTelegramIds,
+  nextUnsentBlocker,
+  projectNameOf,
+  rememberBlockerQuestion,
+  type DetectedBlocker,
+} from './infrastructure/detect-blocker.ts';
 import { noticeProjectDivergence } from './infrastructure/divergence.ts';
 import { noticeStalePullRequests } from './infrastructure/pr-stall.ts';
 import { takeProgressSnapshots } from './infrastructure/progress-snapshot.ts';
@@ -67,6 +77,7 @@ import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
 import { editCanvasMessage, sendCanvasMessage } from './telegram/canvas-message.ts';
 import { backlogShareParagraphs } from './projections/backlog-line.ts';
+import { blockerAnswerRelay } from './projections/blocker-question.ts';
 import { blockersBlockParagraphs } from './projections/blockers-block.ts';
 import { divergenceLineParagraphs } from './projections/divergence-line.ts';
 import { dynamicsLineParagraphs } from './projections/dynamics-line.ts';
@@ -87,7 +98,7 @@ import { attachTaskMark } from './telegram/task-mark.ts';
 import { attachTaskPlan } from './telegram/task-plan.ts';
 import { attachTaskReview } from './telegram/task-review.ts';
 import { attachTaskCancel } from './telegram/task-cancel.ts';
-import { sendBlockerQuestion } from './telegram/blocker-question.ts';
+import { privateChatMissing, sendBlockerQuestion, sendPrivateBlockerQuestion } from './telegram/blocker-question.ts';
 import { attachBlockerAnswer } from './telegram/blocker-answer.ts';
 import { sendReviewReminder } from './telegram/review-reminder.ts';
 import { attachTopicSpeech } from './telegram/topic-speech.ts';
@@ -342,7 +353,43 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     attachTaskPlan(bot, createTaskPlanActions(config.db, logger, config.clock), redrawTaskCanvas);
     attachTaskReview(bot, createTaskReviewActions(config.db, logger, config.clock), redrawTaskCanvas);
     attachTaskCancel(bot, createTaskCancelActions(config.db, logger, config.clock), redrawTaskCanvas);
-    attachBlockerAnswer(bot, createBlockerAnswerActions(config.db, logger, config.clock), redrawTaskCanvas);
+    async function deliverBlockerQuestion(hit: DetectedBlocker): Promise<void> {
+      if (holdsNextBlockerQuestion(await assigneeHasOpenQuestion(database, hit.assigneeId))) return;
+      let messageId: number;
+      try {
+        messageId = await sendPrivateBlockerQuestion(bot.api, {
+          telegramUserId: hit.assigneeTelegramUserId,
+          taskNumber: hit.taskNumber,
+          day: hit.day,
+          projectName: hit.projectName,
+        });
+      } catch (error) {
+        if (!privateChatMissing(error)) throw error;
+        messageId = await sendBlockerQuestion(bot.api, {
+          chatId: hit.telegramChatId,
+          messageThreadId: hit.topicId,
+          taskNumber: hit.taskNumber,
+          day: hit.day,
+          projectName: hit.projectName,
+        });
+      }
+      await rememberBlockerQuestion(database, hit.blockerId, messageId);
+    }
+    attachBlockerAnswer(bot, createBlockerAnswerActions(config.db, logger, config.clock), redrawTaskCanvas, {
+      async answered(input) {
+        if (input.reason !== null) {
+          const name = await assigneeName(database, input.assigneeId);
+          const project = await projectNameOf(database, input.projectId);
+          const told = blockerAnswerRelay(name, project, input.taskNumber, input.reason);
+          const leads = await leadTelegramIds(database, input.projectId);
+          for (const leadId of leads) {
+            await bot.api.sendMessage(leadId, told).catch(() => undefined);
+          }
+        }
+        const next = await nextUnsentBlocker(database, input.assigneeId, config.clock.now());
+        if (next !== null) await deliverBlockerQuestion(next);
+      },
+    });
     detectStale = (now) =>
       detectStaleTasks(database, logger, now, async (hit) => {
         await askAfterCanvas(
@@ -358,16 +405,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
                 edit: deliverCanvas.edit,
               })
               .then(() => undefined),
-          async () => {
-            const messageId = await sendBlockerQuestion(bot.api, {
-              chatId: hit.telegramChatId,
-              messageThreadId: hit.topicId,
-              taskNumber: hit.taskNumber,
-              day: hit.day,
-              projectName: hit.projectName,
-            });
-            await rememberBlockerQuestion(database, hit.blockerId, messageId);
-          },
+          () => deliverBlockerQuestion(hit),
         );
       });
     noticePullRequests = (now) => noticeStalePullRequests(database, logger, now);

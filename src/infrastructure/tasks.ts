@@ -338,6 +338,32 @@ function lockTaskOnCanvas(
     .then((rows) => rows.map((row) => taskFromRow(row)));
 }
 
+function lockTaskOfPrivateQuestion(trx: Transaction<Database>, telegramUserId: string, messageId: number): Promise<Task | null> {
+  return trx
+    .selectFrom('tasks')
+    .innerJoin('blockers', 'blockers.task_id', 'tasks.id')
+    .innerJoin('users', 'users.id', 'tasks.assignee_id')
+    .select([
+      'tasks.id',
+      'tasks.project_id',
+      'tasks.number',
+      'tasks.title',
+      'tasks.status',
+      'tasks.priority',
+      'tasks.assignee_id',
+      'tasks.created_at',
+      'tasks.updated_at',
+      'tasks.completed_at',
+    ])
+    .where('users.telegram_user_id', '=', telegramUserId)
+    .where('blockers.message_id', '=', String(messageId))
+    .where('blockers.resolved_at', 'is', null)
+    .orderBy('tasks.id')
+    .forUpdate()
+    .executeTakeFirst()
+    .then((row) => (row === undefined ? null : taskFromRow(row)));
+}
+
 function lockTaskOfQuestion(
   trx: Transaction<Database>,
   telegramChatId: string,
@@ -624,6 +650,9 @@ function answerStore(trx: Transaction<Database>): BlockerAnswerStore {
     },
     taskOfQuestion(telegramChatId, topicId, messageId) {
       return lockTaskOfQuestion(trx, telegramChatId, topicId, messageId);
+    },
+    taskOfPrivateQuestion(telegramUserId, messageId) {
+      return lockTaskOfPrivateQuestion(trx, telegramUserId, messageId);
     },
     async openBlocker(taskId) {
       const row = await trx

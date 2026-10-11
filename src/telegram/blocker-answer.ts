@@ -102,8 +102,18 @@ export async function replyToNoBlocker(
   }
 }
 
+/** После ответа: пересказ руководителю и следующий вопрос. */
+export interface BlockerAnswerFollowUp {
+  answered(input: { assigneeId: string; projectId: string; taskNumber: number; reason: string | null }): Promise<void>;
+}
+
 /** Reply с причиной и кнопка «нет блокера» на единственном экземпляре grammY. */
-export function attachBlockerAnswer(bot: Bot, actions: BlockerAnswering, canvas?: CanvasRedraw): void {
+export function attachBlockerAnswer(
+  bot: Bot,
+  actions: BlockerAnswering,
+  canvas?: CanvasRedraw,
+  followUp?: BlockerAnswerFollowUp,
+): void {
   bot.use(async (ctx, next) => {
     const text = ctx.message?.text;
     if (text === undefined || ctx.message === undefined) {
@@ -129,7 +139,18 @@ export function attachBlockerAnswer(bot: Bot, actions: BlockerAnswering, canvas?
           },
       actions,
     );
-    if (answered === null) await next();
+    if (answered === null) {
+      await next();
+      return;
+    }
+    if (answered.applied && followUp !== undefined) {
+      await followUp.answered({
+        assigneeId: answered.task.assigneeId,
+        projectId: answered.task.projectId,
+        taskNumber: answered.task.number,
+        reason: answered.blocker.reason,
+      });
+    }
   });
 
   bot.callbackQuery(/^task:noblock:/, async (ctx) => {
@@ -154,6 +175,14 @@ export function attachBlockerAnswer(bot: Bot, actions: BlockerAnswering, canvas?
         taskNumber,
         actions,
       );
+      if (dismissed !== null && dismissed.applied && followUp !== undefined) {
+        await followUp.answered({
+          assigneeId: dismissed.task.assigneeId,
+          projectId: dismissed.task.projectId,
+          taskNumber: dismissed.task.number,
+          reason: null,
+        });
+      }
       if (dismissed !== null && dismissed.applied && canvas !== undefined) {
         try {
           await canvas.redraw({
