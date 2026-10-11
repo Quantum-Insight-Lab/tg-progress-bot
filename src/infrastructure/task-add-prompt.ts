@@ -6,6 +6,7 @@ import type { Database } from './database.ts';
 export interface TaskAddPrompt {
   projectId: string;
   promptMessageId: number;
+  canvasMessageId: number | null;
 }
 
 /**
@@ -57,21 +58,28 @@ export async function rememberTaskAddPrompt(
     telegramUserId: string;
     projectId: string;
     promptMessageId: number;
+    canvasMessageId: number;
   },
 ): Promise<number | null> {
   const previous = await findTaskAddPrompt(db, input.telegramChatId, input.topicId, input.telegramUserId);
   await sql`
-    INSERT INTO task_add_prompts (id, telegram_chat_id, topic_id, telegram_user_id, project_id, prompt_message_id)
+    INSERT INTO task_add_prompts (
+      id, telegram_chat_id, topic_id, telegram_user_id, project_id, prompt_message_id, canvas_message_id
+    )
     VALUES (
       ${randomUUID()}::uuid,
       ${input.telegramChatId},
       ${input.topicId},
       ${input.telegramUserId},
       ${input.projectId}::uuid,
-      ${input.promptMessageId}
+      ${input.promptMessageId},
+      ${input.canvasMessageId}
     )
     ON CONFLICT (telegram_chat_id, topic_id, telegram_user_id)
-    DO UPDATE SET project_id = EXCLUDED.project_id, prompt_message_id = EXCLUDED.prompt_message_id
+    DO UPDATE SET
+      project_id = EXCLUDED.project_id,
+      prompt_message_id = EXCLUDED.prompt_message_id,
+      canvas_message_id = EXCLUDED.canvas_message_id
   `.execute(db);
   return previous?.promptMessageId ?? null;
 }
@@ -82,8 +90,10 @@ export async function findTaskAddPrompt(
   topicId: number,
   telegramUserId: string,
 ): Promise<TaskAddPrompt | null> {
-  const found = await sql<{ project_id: string; prompt_message_id: string }>`
-    SELECT project_id::text AS project_id, prompt_message_id::text AS prompt_message_id
+  const found = await sql<{ project_id: string; prompt_message_id: string; canvas_message_id: string | null }>`
+    SELECT project_id::text AS project_id,
+           prompt_message_id::text AS prompt_message_id,
+           canvas_message_id::text AS canvas_message_id
     FROM task_add_prompts
     WHERE telegram_chat_id = ${telegramChatId}
       AND topic_id = ${topicId}
@@ -91,7 +101,8 @@ export async function findTaskAddPrompt(
   `.execute(db);
   const row = found.rows[0];
   if (row === undefined) return null;
-  return { projectId: row.project_id, promptMessageId: Number(row.prompt_message_id) };
+  const canvasMessageId = row.canvas_message_id === null ? null : Number(row.canvas_message_id);
+  return { projectId: row.project_id, promptMessageId: Number(row.prompt_message_id), canvasMessageId };
 }
 
 /** Запрос исполнен: строка уходит, чтобы следующее сообщение задачей не стало. */

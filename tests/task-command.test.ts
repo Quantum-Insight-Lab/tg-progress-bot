@@ -680,7 +680,7 @@ describe('бот заводит задачу по /task', () => {
     expect(await tasksOf(fixture.db)).toEqual([]);
     expect(await createdEvents(fixture.db)).toEqual([]);
 
-    const redraws: string[] = [];
+    const redraws: { projectId: string; messageId?: number }[] = [];
     const title = parseTaskCommand(`/task ${formulation}`);
     const created = await replyToTaskProject(
       place(borisTopic),
@@ -691,16 +691,20 @@ describe('бот заводит задачу по /task', () => {
       actions,
       {
         async redraw(input) {
-          redraws.push(input.projectId);
+          redraws.push({
+            projectId: input.projectId,
+            ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+          });
         },
       },
+      1934,
     );
     expect(created).toBeNull();
     const tasks = await tasksOf(fixture.db);
     expect(tasks.map((task) => ({ projectId: task.projectId, title: task.title }))).toEqual([
       { projectId: fixture.betaId, title: formulation },
     ]);
-    expect(redraws).toEqual([fixture.betaId]);
+    expect(redraws).toEqual([{ projectId: fixture.betaId, messageId: 1934 }]);
 
     const stolen = await replyToTaskProject(place(borisTopic), veraAccount, 'cb-vera', formulation, fixture.betaId, actions);
     expect(stolen).toBe(TASK_OWN_TOPIC);

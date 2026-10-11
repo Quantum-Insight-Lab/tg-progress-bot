@@ -9,6 +9,7 @@ import {
   rememberTaskAddPrompt,
 } from '../infrastructure/task-add-prompt.ts';
 import { ADD_TASK_DATA, ADD_TASK_PROMPT } from '../projections/tasks-block.ts';
+import { rememberTopicSpeech } from '../infrastructure/topic-speech.ts';
 import { callbackMessageId, CANVAS_FULL_REPLY, replyToTaskProject, TASK_NEEDS_TITLE, TASK_OWN_TOPIC, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 import type { TaskCreation } from '../domain/tasks/create-task.ts';
 import { traceHandler } from './update-log.ts';
@@ -72,6 +73,7 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
         telegramUserId: String(from.id),
         projectId: target.projectId,
         promptMessageId: sent.message_id,
+        canvasMessageId: messageId,
       });
       if (previous !== null && previous !== sent.message_id) {
         await ctx.api.deleteMessage(chatId, previous).catch(() => undefined);
@@ -96,35 +98,44 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       return;
     }
     traceHandler('task');
-    const reply = await replyToTaskProject(
-      placeOf(chat, topicId),
-      ctx.from,
-      String(ctx.update.update_id),
-      text,
-      prompt.projectId,
-      actions,
-      canvas,
-    );
-    if (reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE) {
-      await ctx.reply(reply);
-      return;
-    }
-    if (reply === TASK_OWN_TOPIC) {
-      await next();
-      return;
-    }
-    await forgetTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
-    if (message === undefined) return;
-    let ackMessageId: number | undefined;
+    let erased = false;
     try {
-      const ack = await ctx.api.sendMessage(chat.id, ADD_TASK_ACK, { message_thread_id: topicId });
-      ackMessageId = ack.message_id;
-      await wait(ADD_TASK_ACK_MS);
-    } catch {
-      ackMessageId = undefined;
-    }
-    for (const id of taskAddDeleteIds(prompt.promptMessageId, message.message_id, 0, ackMessageId)) {
-      await ctx.api.deleteMessage(chat.id, id).catch(() => undefined);
+      const reply = await replyToTaskProject(
+        placeOf(chat, topicId),
+        ctx.from,
+        String(ctx.update.update_id),
+        text,
+        prompt.projectId,
+        actions,
+        canvas,
+        prompt.canvasMessageId ?? undefined,
+      );
+      if (reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE) {
+        await ctx.reply(reply);
+        return;
+      }
+      if (reply === TASK_OWN_TOPIC) {
+        await next();
+        return;
+      }
+      await forgetTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
+      if (message === undefined) return;
+      let ackMessageId: number | undefined;
+      try {
+        const ack = await ctx.api.sendMessage(chat.id, ADD_TASK_ACK, { message_thread_id: topicId });
+        ackMessageId = ack.message_id;
+        await wait(ADD_TASK_ACK_MS);
+      } catch {
+        ackMessageId = undefined;
+      }
+      for (const id of taskAddDeleteIds(prompt.promptMessageId, message.message_id, 0, ackMessageId)) {
+        await ctx.api.deleteMessage(chat.id, id).catch(() => undefined);
+      }
+      erased = true;
+    } finally {
+      if (!erased && message !== undefined) {
+        await rememberTopicSpeech(db, String(chat.id), topicId, new Date(message.date * 1000)).catch(() => undefined);
+      }
     }
   });
 }

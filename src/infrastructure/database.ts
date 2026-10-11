@@ -220,6 +220,7 @@ export interface TaskAddPromptsTable {
   telegram_user_id: string;
   project_id: string;
   prompt_message_id: string;
+  canvas_message_id: string | null;
 }
 
 export interface Database {

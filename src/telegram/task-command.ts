@@ -113,6 +113,7 @@ async function finishCreated(
   created: CreatedTask,
   idempotencyKey: string,
   canvas: CanvasRedraw | undefined,
+  canvasMessageId?: number,
 ): Promise<null> {
   if (canvas !== undefined) {
     await canvas.redraw({
@@ -120,6 +121,7 @@ async function finishCreated(
       assigneeId: created.task.assigneeId,
       causationId: created.eventId,
       cause: idempotencyKey,
+      ...(canvasMessageId === undefined ? {} : { messageId: canvasMessageId }),
     });
   }
   return null;
@@ -170,6 +172,7 @@ export async function replyToTaskProject(
   projectId: string,
   actions: TaskCreation,
   canvas?: CanvasRedraw,
+  canvasMessageId?: number,
 ): Promise<string | null> {
   if (from === undefined || from.is_bot) return null;
   try {
@@ -182,7 +185,7 @@ export async function replyToTaskProject(
       projectId,
       idempotencyKey,
     });
-    return finishCreated(created, idempotencyKey, canvas);
+    return finishCreated(created, idempotencyKey, canvas, canvasMessageId);
   } catch (error) {
     if (error instanceof DomainError) await noteCommandRejection(error, idempotencyKey, String(from.id));
     if (!(error instanceof DomainError)) throw error;

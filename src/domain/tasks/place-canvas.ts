@@ -93,6 +93,14 @@ export function quietTopicKeepsCanvas(hasEarlierCanvas: boolean, heardSinceCanva
   return hasEarlierCanvas && !heardSinceCanvasDay;
 }
 
+/**
+ * Стёртые запрос формулировки, формулировка и «ОК» речь топика не открывают.
+ * Обычное сообщение человека открывает.
+ */
+export function topicHearsMessage(erasedAddTaskDraft: boolean): boolean {
+  return !erasedAddTaskDraft;
+}
+
 /** Кнопка не выставляет следующие сутки. Правится сообщение, на котором нажата. */
 export function pressedCanvasMove(pressed: Canvas): CanvasMove {
   return { kind: 'edit', canvas: pressed };
