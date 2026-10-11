@@ -5,6 +5,7 @@ import {
   CANVAS_DESTINATION_TOPIC,
   CANVAS_FULL_SCHEDULE,
   decideCanvasMove,
+  quietTopicKeepsCanvas,
   recordEditedCanvas,
   recordFullCanvas,
   recordPostedCanvas,
@@ -31,6 +32,7 @@ import { loadCanvasDynamics } from './canvas-dynamics.ts';
 import { loadCanvasIssueSlice } from './canvas-issue-slice.ts';
 import { loadGithubCanvasLine } from './github-canvas.ts';
 import { loadCanvasPerson, type CanvasPerson } from './person-canvas.ts';
+import { heardSinceCanvasDay } from './topic-speech.ts';
 
 /** Задача на канвасе этого исполнителя: первая строка абзаца и приоритет для второй. */
 export interface CanvasTaskLine {
@@ -555,6 +557,21 @@ export async function ensureTodayCanvases(
       const existing = await readCanvas(db, member.project_id, member.user_id, canvasDate);
       if (existing !== null) continue;
       const topicId = whole(member.topic_id, 'topic_id');
+      const earlier = await sql<{ canvas_date: string }>`
+        SELECT canvas_date::text AS canvas_date
+        FROM canvases
+        WHERE project_id = ${member.project_id}::uuid
+          AND assignee_id = ${member.user_id}::uuid
+          AND canvas_date < ${canvasDate}::date
+        ORDER BY canvas_date DESC
+        LIMIT 1
+      `.execute(db);
+      const earlierDate = earlier.rows[0]?.canvas_date;
+      const heard =
+        earlierDate === undefined
+          ? false
+          : await heardSinceCanvasDay(db, member.telegram_chat_id, topicId, earlierDate, member.timezone);
+      if (quietTopicKeepsCanvas(earlierDate !== undefined, heard)) continue;
       const facts = await canvasFacts(db, member.project_id, member.user_id, canvasDate, member.timezone, now);
       const sent = sentOf(
         await send({

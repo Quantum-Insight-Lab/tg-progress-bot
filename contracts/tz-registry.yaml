@@ -1310,3 +1310,8 @@ atoms:
   R-1060: { kind: rule, scope: R-001 }
   R-1061: { kind: rule, scope: R-001 }
   R-1062: { kind: rule, scope: R-001 }
+
+  # Тихий топик канвас не трогает
+  R-1063: { kind: rule, scope: R-001 }
+  R-1064: { kind: rule, scope: R-001 }
+  R-1065: { kind: rule, scope: R-001 }
