@@ -85,12 +85,12 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       actions,
       canvas,
     );
-    if (reply === null || reply === TASK_OWN_TOPIC) {
-      await next();
-      return;
-    }
     if (reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE) {
       await ctx.reply(reply);
+      return;
+    }
+    if (reply === TASK_OWN_TOPIC) {
+      await next();
       return;
     }
     await forgetTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
@@ -98,6 +98,5 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
     for (const id of taskAddDeleteIds(prompt.promptMessageId, message.message_id, 0)) {
       await ctx.api.deleteMessage(chat.id, id).catch(() => undefined);
     }
-    await ctx.reply(reply);
   });
 }
