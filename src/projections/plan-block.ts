@@ -8,15 +8,15 @@ import {
   type TaskFirstLine,
 } from './tasks-block.ts';
 
-/** Слово блока. На канвасе не печатается: блок виден по ⏳. */
+/** Слово блока. На канвасе не печатается: блок виден по 🗓️. */
 export const PLAN_BLOCK_HEADING = 'План';
 
 /** «В работу»: возврат из плана в «Задачи». */
 export const TASK_RESUME_LABEL = 'в работу';
 
 /**
- * Первая строка абзаца плана: значок дня, ⏳ и название. Номера задачи нет.
- * ⏳ не кнопка.
+ * Первая строка абзаца плана: день, 🗓️ и название. Номера задачи нет.
+ * 🗓️ не кнопка.
  */
 export function planFirstLine(task: TaskFirstLine): string {
   const day = canvasDayMark(task.day);
@@ -39,9 +39,17 @@ export function planSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
   ];
 }
 
-/** Абзац задачи в плане: день, ⏳, название и «в работу» в одной строке. */
+/** Абзац задачи в плане: жирный день, 🗓️, название и «в работу» в одной строке. */
 export function planParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
-  return [{ kind: 'text', text: `${planFirstLine(task)}${TASK_LINE_GAP}` }, ...planSecondLinePieces(task)];
+  const day = canvasDayMark(task.day);
+  const pieces: CanvasPiece[] = [];
+  if (day !== null) {
+    pieces.push({ kind: 'bold', text: day });
+    pieces.push({ kind: 'text', text: ' ' });
+  }
+  pieces.push({ kind: 'text', text: `${TASK_PLAN_MARK} ${task.title}${TASK_LINE_GAP}` });
+  pieces.push(...planSecondLinePieces(task));
+  return pieces;
 }
 
 /**

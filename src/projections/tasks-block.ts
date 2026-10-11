@@ -1,4 +1,4 @@
-import { CANVAS_DAY_KEYCAP_MAX, CANVAS_DAY_MARK_FROM } from '../config/constants.ts';
+import { CANVAS_DAY_MARK_FROM } from '../config/constants.ts';
 import { type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
 
 /** Слово блока. На канвасе не печатается: блок виден по отметкам. */
@@ -11,7 +11,7 @@ export const TASK_OPEN_MARK = '◻️';
 export const TASK_BLOCKED_MARK = '⛔';
 
 /** Задача в плане. Кнопки у значка нет. */
-export const TASK_PLAN_MARK = '⏳';
+export const TASK_PLAN_MARK = '🗓️';
 
 /** Задача на подтверждении. */
 export const TASK_REVIEW_MARK = '✅';
@@ -21,8 +21,6 @@ export const TASK_REVIEW_PLACE = 'на подтверждении';
 
 const REVIEW = 'REVIEW';
 const BLOCKED = 'BLOCKED';
-
-const DAY_KEYCAPS = ['', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣'] as const;
 
 /** Строка задачи в блоке. Приоритет на канвасе не печатается. */
 export interface TaskFirstLine {
@@ -83,12 +81,10 @@ export function taskDayMark(day: number): string {
   return `${String(day)}-й день`;
 }
 
-/** Значок дня на канвасе. Слов «N-й день» здесь нет. */
+/** День на канвасе: жирный «Nд.», без тире. Слов «N-й день» нет. */
 export function canvasDayMark(day: number): string | null {
   if (day < CANVAS_DAY_MARK_FROM) return null;
-  if (day > CANVAS_DAY_KEYCAP_MAX) return '🔟+';
-  if (day === CANVAS_DAY_KEYCAP_MAX) return '🔟';
-  return DAY_KEYCAPS[day] ?? null;
+  return `${String(day)}д.`;
 }
 
 /** Кнопка галочки. У `BLOCKED` это по-прежнему ◻️, кирпич — отдельный бейдж. */
@@ -140,7 +136,10 @@ export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const day = review ? null : canvasDayMark(task.day);
   const tail = review ? ` ${task.title} — ${TASK_REVIEW_PLACE}\n` : ` ${task.title}${TASK_LINE_GAP}`;
   const pieces: CanvasPiece[] = [];
-  if (day !== null) pieces.push({ kind: 'text', text: `${day} ` });
+  if (day !== null) {
+    pieces.push({ kind: 'bold', text: day });
+    pieces.push({ kind: 'text', text: ' ' });
+  }
   if (!review && task.status === BLOCKED) pieces.push({ kind: 'text', text: `${TASK_BLOCKED_MARK} ` });
   pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) });
   pieces.push({ kind: 'text', text: tail });

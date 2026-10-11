@@ -36,7 +36,5 @@ export const UTC_OFFSET_WEST_HOURS = 12;
 export const UTC_OFFSET_EAST_HOURS = 14;
 /** C-18, клеток в полоске доли на канвасе. */
 export const CANVAS_SHARE_CELLS = 10;
-/** C-19, с какого дня канвас ставит значок дня. */
+/** C-19, с какого дня канвас пишет день. */
 export const CANVAS_DAY_MARK_FROM = 1;
-/** C-20, последний день отдельным значком. Дальше — 🔟+. */
-export const CANVAS_DAY_KEYCAP_MAX = 10;
