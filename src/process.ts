@@ -259,7 +259,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   let stability: ReturnType<typeof stabilityActions> | undefined;
   if (config.db !== undefined) {
     const database = config.db;
-    const canvas = createCanvasPlacement(config.db, logger, config.clock);
+    const canvas = createCanvasPlacement(config.db, logger, config.clock, (chatId, messageId) =>
+      callTelegram('deleteMessage', chatId, messageId, () => bot.api.deleteMessage(chatId, messageId).then(() => undefined)),
+    );
     ensureToday = (now) => canvas.ensureToday(now, deliverCanvas.send);
     carryToday = (now) => carryOpenCanvases(database, logger, now);
     const binding = createChatBinding(config.db, logger, config.clock);

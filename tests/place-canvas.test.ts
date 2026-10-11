@@ -797,6 +797,82 @@ describe('канвас выставляется в топик', () => {
     ]);
   });
 
+  it('R-1060 R-1061 R-1062 сегодняшний канвас удаляет прежние сообщения своего проекта', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const gate = io();
+    const dropped: { chatId: string; messageId: number }[] = [];
+    const drop = async (chatId: string, messageId: number): Promise<void> => {
+      dropped.push({ chatId, messageId });
+    };
+    const post = (projectId: string, now: Date, causationId: string | null) =>
+      showCanvas(fixture.db, silentLogger, {
+        projectId,
+        assigneeId: fixture.borisId,
+        destination: CANVAS_DESTINATION_TOPIC,
+        now,
+        causationId,
+        send: gate.send,
+        edit: gate.edit,
+        drop,
+      });
+    const first = await post(fixture.alphaId, noon, null);
+    expect(dropped).toEqual([]);
+    const edited = await post(fixture.alphaId, noon, causationA);
+    expect(edited.action).toBe('edit');
+    expect(dropped).toEqual([]);
+    const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    const second = await post(fixture.alphaId, nextDay, null);
+    expect(second.action).toBe('post');
+    expect(dropped).toEqual([{ chatId: telegramChatId, messageId: first.canvas.messageId }]);
+
+    const beta = await createProjectCreation(fixture.db, silentLogger, clock).create({
+      telegramUserId: String(rootAccount.id),
+      name: 'Бета',
+      description: '',
+      timezone: 'Europe/Moscow',
+      chat: 'private',
+      idempotencyKey: 'project-beta',
+    });
+    await createMembership(fixture.db, silentLogger, clock).add({
+      telegramUserId: String(rootAccount.id),
+      projectId: beta.project.id,
+      targetTelegramUserId: String(borisAccount.id),
+      chat: 'private',
+      idempotencyKey: 'add-boris-beta',
+    });
+    await setTopic(fixture.db, fixture.borisId, 42);
+    await createChatBinding(fixture.db, silentLogger, clock).confirm({
+      telegramUserId: String(rootAccount.id),
+      projectId: beta.project.id,
+      offer: forumAdmin,
+      idempotencyKey: 'bind-beta',
+    });
+    const betaFirst = await post(beta.project.id, noon, null);
+    expect(dropped.map((item) => item.messageId)).not.toContain(second.canvas.messageId);
+    const betaNext = await post(beta.project.id, nextDay, null);
+    expect(dropped.at(-1)).toEqual({ chatId: telegramChatId, messageId: betaFirst.canvas.messageId });
+    expect(dropped.map((item) => item.messageId)).not.toContain(second.canvas.messageId);
+    expect(dropped.map((item) => item.messageId)).not.toContain(betaNext.canvas.messageId);
+
+    const dayAfter = new Date('2026-09-29T21:00:00.000Z');
+    const kept = await showCanvas(fixture.db, silentLogger, {
+      projectId: fixture.alphaId,
+      assigneeId: fixture.borisId,
+      destination: CANVAS_DESTINATION_TOPIC,
+      now: dayAfter,
+      causationId: null,
+      send: gate.send,
+      edit: gate.edit,
+      drop: async () => {
+        throw new Error('сообщение уже нельзя удалить');
+      },
+    });
+    expect(kept.action).toBe('post');
+    expect(kept.canvas.canvasDate).toBe('2026-09-30');
+  }, 20000);
+
   it('INV-24 планировщик ставит канвас на сегодня и не переписывает уже выставленный', async () => {
     const fixture = await seed(true);
     opened.push(fixture);
