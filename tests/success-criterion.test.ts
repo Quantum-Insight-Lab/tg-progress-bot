@@ -238,7 +238,7 @@ describe('M-1 M-2 критерий успеха', () => {
     const tasksAt = lines.indexOf(TASKS_BLOCK_HEADING);
     const taskLine = lines[tasksAt + 1] ?? '';
     expect(taskLine).toContain(TODAY_TITLE);
-    expect(taskLine).toContain('7');
+    expect(taskLine).not.toMatch(/\b7\b/);
     expect(lines.join('\n')).not.toContain(DONE_TITLE);
   });
 
