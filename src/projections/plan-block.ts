@@ -1,4 +1,4 @@
-import { canvasHeading, type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
+import { type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
 import {
   TASK_LINE_GAP,
   TASK_PLAN_MARK,
@@ -8,7 +8,7 @@ import {
   type TaskFirstLine,
 } from './tasks-block.ts';
 
-/** Заголовок блока. Пустой список абзац не занимает. */
+/** Слово блока. На канвасе не печатается: блок виден по ⏳. */
 export const PLAN_BLOCK_HEADING = 'План';
 
 /** «В работу»: возврат из плана в «Задачи». */
@@ -45,14 +45,10 @@ export function planParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
 }
 
 /**
- * Блок «План»: заголовок и по абзацу на задачу.
+ * Блок «План»: по абзацу на задачу, без заголовка.
  * Пустой список блок не печатает. Порядок абзацев — порядок входа.
  */
 export function planBlockParagraphs(tasks: readonly TaskFirstLine[]): CanvasParagraph[] {
   if (tasks.length === 0) return [];
-  const paragraphs: CanvasParagraph[] = [canvasHeading(PLAN_BLOCK_HEADING)];
-  for (const task of tasks) {
-    paragraphs.push({ pieces: planParagraphPieces(task) });
-  }
-  return paragraphs;
+  return tasks.map((task) => ({ pieces: planParagraphPieces(task) }));
 }

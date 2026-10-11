@@ -686,7 +686,8 @@ describe('бот принимает план и приоритет по callback
     const afterPlan = calls.filter((call) => call.method === 'editMessageText');
     expect(afterPlan).toHaveLength(2);
     const plannedPayload = JSON.stringify(afterPlan[1]?.payload);
-    expect(plannedPayload).toContain('План');
+    expect(plannedPayload).toContain('⏳');
+    expect(plannedPayload).not.toContain('План');
     expect(plannedPayload).toContain('Классификация сигнала');
     expect(plannedPayload).toContain('task:resume:1');
     expect(plannedPayload).toContain('в работу');

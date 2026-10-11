@@ -179,7 +179,7 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(lines[0]).toBe(`ПРОЕКТ: ${PROJECT} · 17.09`);
     expect(lines.join('\n')).toContain('67% · осталось 1 из 3');
     expect(lines.join('\n')).toContain('Андрей по issues:');
-    expect(lines).toContain(TASKS_BLOCK_HEADING);
+    expect(lines.join('\n')).not.toContain(TASKS_BLOCK_HEADING);
     expect(lines.join('\n')).toContain(TODAY_TITLE);
     expect(lines).toContain(BLOCKERS_BLOCK_HEADING);
     expect(lines.join('\n')).toContain(BLOCKER_REASON);
@@ -191,7 +191,7 @@ describe('M-1 M-2 критерий успеха', () => {
     const text = lines.join('\n');
     const shareAt = text.indexOf('67% · осталось 1 из 3');
     const personAt = text.indexOf('Андрей по issues:');
-    const tasksAt = text.indexOf(TASKS_BLOCK_HEADING);
+    const tasksAt = text.indexOf(TODAY_TITLE);
     const blockersAt = text.indexOf(BLOCKERS_BLOCK_HEADING);
     expect(shareAt).toBeGreaterThan(0);
     expect(tasksAt).toBeGreaterThan(shareAt);
@@ -235,8 +235,7 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-956 какие задачи на нём сегодня', async () => {
     expect(standing.map((item) => item.title)).toEqual([TODAY_TITLE]);
     const lines = await topicLines();
-    const tasksAt = lines.indexOf(TASKS_BLOCK_HEADING);
-    const taskLine = lines[tasksAt + 1] ?? '';
+    const taskLine = lines.find((line) => line.includes(TODAY_TITLE)) ?? '';
     expect(taskLine).toContain(TODAY_TITLE);
     expect(taskLine).not.toMatch(/\b7\b/);
     expect(lines.join('\n')).not.toContain(DONE_TITLE);

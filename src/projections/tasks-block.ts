@@ -1,7 +1,7 @@
 import { CANVAS_DAY_KEYCAP_MAX, CANVAS_DAY_MARK_FROM } from '../config/constants.ts';
-import { canvasHeading, type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
+import { type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
 
-/** Заголовок блока. Пустой список абзац не занимает. */
+/** Слово блока. На канвасе не печатается: блок виден по отметкам. */
 export const TASKS_BLOCK_HEADING = 'Задачи';
 
 /** Открытая задача: пустой квадрат. */
@@ -148,14 +148,10 @@ export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
 }
 
 /**
- * Блок «Задачи»: заголовок и по абзацу на задачу.
+ * Блок «Задачи»: по абзацу на задачу, без заголовка.
  * Пустой список блок не печатает.
  */
 export function tasksBlockParagraphs(tasks: readonly TaskFirstLine[]): CanvasParagraph[] {
   if (tasks.length === 0) return [];
-  const paragraphs: CanvasParagraph[] = [canvasHeading(TASKS_BLOCK_HEADING)];
-  for (const task of tasks) {
-    paragraphs.push({ pieces: taskParagraphPieces(task) });
-  }
-  return paragraphs;
+  return tasks.map((task) => ({ pieces: taskParagraphPieces(task) }));
 }

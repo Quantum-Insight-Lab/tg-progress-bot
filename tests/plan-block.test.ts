@@ -80,10 +80,10 @@ const lines = linesOf(canvas);
 
 describe('блок «План»', () => {
   it('R-494 План', () => {
-    expect(lines[1]).toBe(PLAN_BLOCK_HEADING);
-    expect(lines[1]).toBe('План');
-    expect(lines[2]).toContain('Классификация сигнала');
-    expect(lines[3]).toContain('На потом');
+    expect(lines.join('\n')).not.toContain(PLAN_BLOCK_HEADING);
+    expect(lines.join('\n')).not.toContain('\nПлан');
+    expect(lines[1]).toContain('Классификация сигнала');
+    expect(lines[2]).toContain('На потом');
     const withTasks = renderCanvas({
       projectName: 'Общественный сенсор',
       canvasDate: '2026-09-17',
@@ -93,13 +93,13 @@ describe('блок «План»', () => {
       },
     });
     const composed = linesOf(withTasks);
-    expect(composed.indexOf('План')).toBeGreaterThan(composed.indexOf('Задачи'));
+    expect(composed.join('\n').indexOf('⏳')).toBeGreaterThan(composed.indexOf('Задачи'));
   });
 
   it('R-495 его PLANNED', () => {
-    expect(block).toHaveLength(3);
-    expect(firstRow(lines[2])).toBe(`${planFirstLine(highLine)} · в работу`);
-    expect(firstRow(lines[3])).toBe('1️⃣ ⏳ На потом · в работу');
+    expect(block).toHaveLength(2);
+    expect(firstRow(lines[1])).toBe(`${planFirstLine(highLine)} · в работу`);
+    expect(firstRow(lines[2])).toBe('1️⃣ ⏳ На потом · в работу');
     expect(lines.join('\n')).toContain('3️⃣ ⏳ Классификация сигнала');
     expect(lines.join('\n')).toContain('На потом');
   });
@@ -116,7 +116,7 @@ describe('блок «План»', () => {
   });
 
   it('R-240 в «Плане» слова приоритета нет', () => {
-    const text = canvas.blocks[2]?.text ?? '';
+    const text = canvas.blocks[1]?.text ?? '';
     expect(secondRow(visible(text))).not.toMatch(/high|normal|low/);
     expect(buttonsOf(text).some((button) => button.button.text === TASK_PRIORITY_HIGH)).toBe(false);
     expect(JSON.stringify(text)).not.toContain('task:priority:');
@@ -127,14 +127,14 @@ describe('блок «План»', () => {
         plan: planBlockParagraphs([{ ...highLine, number: 2, priority: TASK_PRIORITY_LOW }]),
       },
     });
-    expect(firstRow(linesOf(low)[2])).toContain(' · в работу');
-    expect(secondRow(linesOf(low)[2])).toBe('');
+    expect(firstRow(linesOf(low)[1])).toContain(' · в работу');
+    expect(secondRow(linesOf(low)[1])).toBe('');
     expect(TASK_PRIORITY_LOW).toBe('low');
-    expect(secondRow(lines[3])).not.toMatch(/high|normal|low/);
+    expect(secondRow(lines[2])).not.toMatch(/high|normal|low/);
   });
 
   it('R-580 «в работу» стоит в той же строке, что название', () => {
-    const text = canvas.blocks[2]?.text ?? '';
+    const text = canvas.blocks[1]?.text ?? '';
     expect(firstRow(visible(text))).toContain(' · в работу');
     expect(secondRow(visible(text))).toBe('');
     const labels = buttonsOf(text).map((button) => button.button.text);
@@ -154,7 +154,7 @@ describe('блок «План»', () => {
   });
 
   it('R-1054 R-1055 на второй строке плана нет приоритета и «отменить»', () => {
-    const text = canvas.blocks[2]?.text ?? '';
+    const text = canvas.blocks[1]?.text ?? '';
     expect(firstRow(visible(text))).toContain(' · в работу');
     expect(secondRow(visible(text))).toBe('');
     expect(JSON.stringify(text)).not.toContain('task:priority:');
@@ -163,29 +163,29 @@ describe('блок «План»', () => {
 
   it('R-1059 в «Плане» номера задачи нет', () => {
     expect(lines.join('\n')).not.toMatch(/\d+ — /);
-    expect(firstRow(lines[2])).toContain('Классификация сигнала');
+    expect(firstRow(lines[1])).toContain('Классификация сигнала');
   });
 
   it('R-1057 «в работу» переносится клиентом, бот строку не рвёт', () => {
-    const line = visible(canvas.blocks[2]?.text ?? '');
+    const line = visible(canvas.blocks[1]?.text ?? '');
     expect(line).not.toContain('\n');
     expect(line.endsWith('в работу')).toBe(true);
     expect(line).toContain('Классификация сигнала');
   });
 
   it('R-639 без кнопки галочки', () => {
-    const pieces = block[1]?.pieces ?? [];
+    const pieces = block[0]?.pieces ?? [];
     expect(pieces[0]).toEqual({ kind: 'text', text: '3️⃣ ⏳ Классификация сигнала · ' });
-    expect(firstRow(lines[2])).toBe('3️⃣ ⏳ Классификация сигнала · в работу');
-    expect(firstRow(lines[2]).includes(TASK_OPEN_MARK)).toBe(false);
-    expect(firstRow(lines[2]).includes(TASK_REVIEW_MARK)).toBe(false);
-    expect(firstRow(lines[2]).includes('◻️')).toBe(false);
-    expect(firstRow(lines[2]).includes('✅')).toBe(false);
+    expect(firstRow(lines[1])).toBe('3️⃣ ⏳ Классификация сигнала · в работу');
+    expect(firstRow(lines[1]).includes(TASK_OPEN_MARK)).toBe(false);
+    expect(firstRow(lines[1]).includes(TASK_REVIEW_MARK)).toBe(false);
+    expect(firstRow(lines[1]).includes('◻️')).toBe(false);
+    expect(firstRow(lines[1]).includes('✅')).toBe(false);
     const dumped = JSON.stringify(block);
     expect(dumped).not.toContain(`task:${TASK_MARK_ACTION}:`);
     expect(dumped).not.toContain('task:mark:');
-    expect(buttonsOf(canvas.blocks[2]?.text ?? '').map((button) => button.button.text)).not.toContain('◻️');
-    expect(buttonsOf(canvas.blocks[2]?.text ?? '').map((button) => button.button.text)).not.toContain('✅');
+    expect(buttonsOf(canvas.blocks[1]?.text ?? '').map((button) => button.button.text)).not.toContain('◻️');
+    expect(buttonsOf(canvas.blocks[1]?.text ?? '').map((button) => button.button.text)).not.toContain('✅');
   });
 
   it('INV-08 абзацы плана стоят в переданном порядке и второй сортировки нет', () => {
@@ -202,7 +202,7 @@ describe('блок «План»', () => {
         sections: { plan: ordered },
       }),
     );
-    expect(rendered.slice(2).map(firstRow)).toEqual([
+    expect(rendered.slice(1).map(firstRow)).toEqual([
       '3️⃣ ⏳ высокий ранний · в работу',
       '3️⃣ ⏳ высокий поздний · в работу',
       '1️⃣ ⏳ обычный · в работу',
