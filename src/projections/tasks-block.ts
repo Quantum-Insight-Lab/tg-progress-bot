@@ -16,9 +16,6 @@ export const TASK_PLAN_MARK = '🗓️';
 /** Задача на подтверждении. */
 export const TASK_REVIEW_MARK = '✅';
 
-/** Вместо дня, пока руководитель не ответил. */
-export const TASK_REVIEW_PLACE = 'на подтверждении';
-
 const REVIEW = 'REVIEW';
 const BLOCKED = 'BLOCKED';
 
@@ -95,11 +92,11 @@ export function taskStatusMark(status: string): string {
 
 /**
  * Первая строка абзаца: значок дня, отметка и название.
- * У проверки дня нет, вместо него — «на подтверждении».
+ * У проверки дня нет и слов «на подтверждении» нет.
  */
 export function taskFirstLine(task: TaskFirstLine): string {
   const mark = taskStatusMark(task.status);
-  if (task.status === REVIEW) return `${mark} ${task.title} — ${TASK_REVIEW_PLACE}`;
+  if (task.status === REVIEW) return `${mark} ${task.title}`;
   const day = canvasDayMark(task.day);
   const badge = task.status === BLOCKED ? `${TASK_BLOCKED_MARK} ` : '';
   const head = day === null ? `${badge}${mark}` : `${day} ${badge}${mark}`;
@@ -134,7 +131,7 @@ export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const review = task.status === REVIEW;
   const mark = taskStatusMark(task.status);
   const day = review ? null : canvasDayMark(task.day);
-  const tail = review ? ` ${task.title} — ${TASK_REVIEW_PLACE}\n` : ` ${task.title}${TASK_LINE_GAP}`;
+  const tail = review ? ` ${task.title}\n` : ` ${task.title}${TASK_LINE_GAP}`;
   const pieces: CanvasPiece[] = [];
   if (day !== null) {
     pieces.push({ kind: 'bold', text: day });

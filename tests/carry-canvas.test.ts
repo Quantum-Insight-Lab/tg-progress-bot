@@ -39,7 +39,7 @@ import {
 } from '../src/infrastructure/migrate.ts';
 import { createScheduler } from '../src/infrastructure/scheduler.ts';
 import { planFirstLine } from '../src/projections/plan-block.ts';
-import { TASK_REVIEW_MARK, TASK_REVIEW_PLACE, taskFirstLine } from '../src/projections/tasks-block.ts';
+import { TASK_REVIEW_MARK, taskFirstLine } from '../src/projections/tasks-block.ts';
 import { silentLogger } from './log-lines.ts';
 
 const rootId = '00000000-0000-4000-8000-000000000001';
@@ -331,7 +331,8 @@ describe('перенос дня на новый канвас', () => {
       priority: TASK_PRIORITY_NORMAL,
     });
     expect(review.startsWith(TASK_REVIEW_MARK)).toBe(true);
-    expect(review).toContain(TASK_REVIEW_PLACE);
+    expect(review).toContain('на проверке');
+    expect(review).not.toContain('на подтверждении');
     const planned = planFirstLine({
       number: 1,
       title: 'высокий',
