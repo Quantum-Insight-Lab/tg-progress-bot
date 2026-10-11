@@ -91,7 +91,7 @@ function painted(person: { name: string; place: ReturnType<typeof personBacklogP
   return linesOf(prepared.message);
 }
 
-const personLine = 'Андрей по issues: сделал 4 · сейчас на нём 2 · дальше в репозитории 16';
+const personLine = 'Андрей по issues: сделал 4 · сейчас на нём 2 · без исполнителя 8';
 
 describe('строка человека на канвасе', () => {
   it('R-111 «Андрей по issues»', () => {
@@ -109,8 +109,9 @@ describe('строка человека на канвасе', () => {
     expect(painted(andrey)[1]).toContain('сейчас на нём 2');
   });
 
-  it('R-114 «дальше в репозитории 16»', () => {
-    expect(painted(andrey)[1]).toContain('дальше в репозитории 16');
+  it('R-1028 в строке человека третье число подписано «без исполнителя»', () => {
+    expect(painted(andrey)[1]).toContain('без исполнителя 8');
+    expect(painted(andrey)[1]).not.toContain('дальше в репозитории');
   });
 
   it('R-430 строка человека печатается как «нет сопоставления с GitHub»', () => {
@@ -131,7 +132,7 @@ describe('строка человека на канвасе', () => {
       name: 'Андрей',
       place: personBacklogPlace('andrey', repositoryId, [issue(4, 'open', null, [stranger])]),
     });
-    expect(onlyStranger[1]).toBe('Андрей по issues: сделал 0 · сейчас на нём 0 · дальше в репозитории 1');
+    expect(onlyStranger[1]).toBe('Андрей по issues: сделал 0 · сейчас на нём 0 · без исполнителя 0');
     expect(onlyStranger.join('\n')).not.toContain(stranger);
   });
 
@@ -144,7 +145,7 @@ describe('строка человека на канвасе', () => {
       name: 'Андрей',
       place: personBacklogPlace('andrey', repositoryId, []),
     });
-    expect(empty[1]).toBe('Андрей по issues: сделал 0 · сейчас на нём 0 · дальше в репозитории 0');
+    expect(empty[1]).toBe('Андрей по issues: сделал 0 · сейчас на нём 0 · без исполнителя 0');
     expect(empty[1]).not.toBe(PERSON_LINE_UNMATCHED);
   });
 
@@ -178,7 +179,7 @@ describe('строка человека на канвасе', () => {
     }
 
     const connected = painted({ name: 'Андрей', place: personBacklogPlace('andrey', repositoryId, []) });
-    expect(connected[1]).toBe('Андрей по issues: сделал 0 · сейчас на нём 0 · дальше в репозитории 0');
+    expect(connected[1]).toBe('Андрей по issues: сделал 0 · сейчас на нём 0 · без исполнителя 0');
   });
 
   it('R-995 раскрывающийся блок без строки человека и без срезов не появляется', () => {
@@ -199,7 +200,7 @@ describe('строка человека на канвасе', () => {
 
   it('R-996 у подключённого репозитория строка остаётся', () => {
     const lines = painted({ name: 'Андрей', place: personBacklogPlace('andrey', repositoryId, []) });
-    expect(lines[1]).toBe('Андрей по issues: сделал 0 · сейчас на нём 0 · дальше в репозитории 0');
+    expect(lines[1]).toBe('Андрей по issues: сделал 0 · сейчас на нём 0 · без исполнителя 0');
   });
 
   it('R-997 строка GitHub по-прежнему говорит «репозиторий не подключён»', () => {
@@ -224,15 +225,15 @@ describe('строка человека на канвасе', () => {
 
     const first = await loadCanvasPerson(handle.db, projectId, andreyId);
     expect(first.name).toBe('Андрей');
-    expect(first.place).toEqual({ kind: PERSON_PLACE_SLICE, done: [1], now: [3], next: [4, 5] });
+    expect(first.place).toEqual({ kind: PERSON_PLACE_SLICE, done: [1], now: [3], next: [5] });
     const paintedFirst = painted(first);
-    expect(paintedFirst[1]).toBe('Андрей по issues: сделал 1 · сейчас на нём 1 · дальше в репозитории 2');
+    expect(paintedFirst[1]).toBe('Андрей по issues: сделал 1 · сейчас на нём 1 · без исполнителя 1');
     expect(paintedFirst.join('\n')).not.toContain(stranger);
 
     await insertIssue(handle.db, '00000000-0000-4000-8000-0000000000f6', 6, 'open', null, null);
     await assign(handle.db, '00000000-0000-4000-8000-0000000000f6', 'Andrey');
     const again = await loadCanvasPerson(handle.db, projectId, andreyId);
-    expect(again.place).toEqual({ kind: PERSON_PLACE_SLICE, done: [1], now: [3, 6], next: [4, 5] });
+    expect(again.place).toEqual({ kind: PERSON_PLACE_SLICE, done: [1], now: [3, 6], next: [5] });
     expect(painted(again)[1]).toContain('сейчас на нём 2');
 
     await sql`UPDATE users SET github_login = NULL WHERE id = ${andreyId}::uuid`.execute(handle.db);

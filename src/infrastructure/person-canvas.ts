@@ -1,12 +1,21 @@
 import { sql, type Kysely } from 'kysely';
-import { personBacklogPlace, type PersonBacklogIssue, type PersonBacklogPlace } from '../domain/progress/person-place.ts';
+import type { BacklogShare } from '../domain/progress/backlog-share.ts';
+import {
+  executorCanvasShare,
+  personBacklogPlace,
+  type PersonBacklogIssue,
+  type PersonBacklogPlace,
+} from '../domain/progress/person-place.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import type { Database } from './database.ts';
 
 /** Человек канваса и его место в бэклоге. Считается на лету, в строку не записывается. */
 export interface CanvasPerson {
   name: string;
+  githubLogin: string | null;
   place: PersonBacklogPlace;
+  /** Полоска канваса. Без логина или без репозитория числа нет. */
+  share: BacklogShare | null;
 }
 
 async function columnPresent(db: Kysely<Database>, table: string, column: string): Promise<boolean> {
@@ -95,6 +104,8 @@ export async function loadCanvasPerson(db: Kysely<Database>, projectId: string, 
   const issues = repositoryId === null ? [] : await loadAssigneeIssues(db, repositoryId);
   return {
     name: user.name,
+    githubLogin: user.github_login,
     place: personBacklogPlace(user.github_login, repositoryId, issues),
+    share: repositoryId === null ? null : executorCanvasShare(user.github_login, issues),
   };
 }

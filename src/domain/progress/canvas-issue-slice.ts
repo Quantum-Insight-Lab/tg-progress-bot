@@ -9,9 +9,9 @@ import {
 
 /**
  * Срез issues канваса (P-5).
- * «Сделано» — `completed`, сначала позже закрытые.
- * «В работе» — открытые с assignee, по номеру.
- * «Далее» — открытые без assignee, по номеру.
+ * «Сделано» — его `completed`, сначала позже закрытые.
+ * «В работе» — его открытые, по номеру.
+ * «Без исполнителя» — открытые без assignee, по номеру.
  * Голова списка — то, что остаётся после лимита среза.
  * Связь не добавляет issue в список: она только помечает тот, который и так выбран.
  * `not_planned` не входит ни в одну часть.
@@ -47,7 +47,7 @@ export interface CanvasMirrorIssue {
   links: readonly CanvasSliceLink[];
 }
 
-/** Пункт «Сделано» или «Далее»: номер, название и связи этого issue. */
+/** Пункт «Сделано» или «Без исполнителя»: номер, название и связи этого issue. */
 export interface CanvasSliceItem {
   number: number;
   title: string;
@@ -157,6 +157,13 @@ function closedInstant(value: string | null): number | null {
     throw new DomainError(DOMAIN_ERROR.ISSUE_CLOSED_AT, 'Дата закрытия либо пуста, либо задана');
   }
   return Date.parse(trimmed);
+}
+
+function assignedTo(logins: readonly string[], githubLogin: string): boolean {
+  for (const login of logins) {
+    if (matchesCurrentGithubLogin(githubLogin, login)) return true;
+  }
+  return false;
 }
 
 function assigneeLogins(logins: readonly string[]): string[] {
@@ -278,13 +285,16 @@ function itemOf(row: RankedIssue): CanvasSliceItem {
 }
 
 /**
- * Три списка issues одного репозитория.
+ * Три списка issues одного репозитория для исполнителя канваса.
+ * «Сделано» и «В работе» — где среди assignees есть его логин.
+ * «Без исполнителя» — открытые без assignee, от логина не зависят.
  * Без репозитория списки пустые. Закрытый как `not_planned` никуда не попадает.
  */
 export function canvasIssueSlice(
   repositoryId: string | null,
   issues: readonly CanvasMirrorIssue[],
   users: readonly CanvasSliceUser[],
+  githubLogin: string | null,
 ): CanvasIssueSlice {
   const repository = repositoryOf(repositoryId);
   if (repository === null) {
@@ -293,12 +303,14 @@ export function canvasIssueSlice(
     }
     return { done: [], inProgress: [], next: [] };
   }
+  const login = normalizeGithubLogin(githubLogin);
   const completed: RankedIssue[] = [];
   const working: RankedIssue[] = [];
   const waiting: RankedIssue[] = [];
   for (const row of classify(repository, issues)) {
-    if (row.slot === 'completed') completed.push(row);
-    if (row.slot === 'open' && row.assignees.length > 0) working.push(row);
+    const mine = login !== null && assignedTo(row.assignees, login);
+    if (row.slot === 'completed' && mine) completed.push(row);
+    if (row.slot === 'open' && mine) working.push(row);
     if (row.slot === 'open' && row.assignees.length === 0) waiting.push(row);
   }
   completed.sort(byLatestClosed);

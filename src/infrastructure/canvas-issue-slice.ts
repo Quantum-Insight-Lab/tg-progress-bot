@@ -50,10 +50,14 @@ async function repositoryOf(db: Kysely<Database>, projectId: string): Promise<st
  * Без репозитория или без таблицы зеркала срез пустой.
  * Связь на issue вне этого репозитория к пункту не пишется.
  */
-export async function loadCanvasIssueSlice(db: Kysely<Database>, projectId: string): Promise<CanvasIssueSlice> {
+export async function loadCanvasIssueSlice(
+  db: Kysely<Database>,
+  projectId: string,
+  githubLogin: string | null,
+): Promise<CanvasIssueSlice> {
   const repositoryId = await repositoryOf(db, projectId);
   if (repositoryId === null || !(await tablePresent(db, 'issues'))) {
-    return canvasIssueSlice(null, [], []);
+    return canvasIssueSlice(null, [], [], githubLogin);
   }
   const issues = await db
     .selectFrom('issues')
@@ -61,7 +65,7 @@ export async function loadCanvasIssueSlice(db: Kysely<Database>, projectId: stri
     .where('repository_id', '=', repositoryId)
     .orderBy('issue_number')
     .execute();
-  if (issues.length === 0) return canvasIssueSlice(repositoryId, [], []);
+  if (issues.length === 0) return canvasIssueSlice(repositoryId, [], [], githubLogin);
   const ids = issues.map((issue) => issue.id);
   const numbers = new Map(issues.map((issue) => [issue.id, issue.issue_number]));
   const logins = new Map<string, string[]>();
@@ -104,5 +108,5 @@ export async function loadCanvasIssueSlice(db: Kysely<Database>, projectId: stri
     assignees: logins.get(issue.id) ?? [],
     links: links.get(issue.id) ?? [],
   }));
-  return canvasIssueSlice(repositoryId, mirror, users);
+  return canvasIssueSlice(repositoryId, mirror, users, githubLogin);
 }

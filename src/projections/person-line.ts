@@ -23,7 +23,7 @@ export interface PersonLinePlace {
 }
 
 /**
- * «имя по issues: сделал N · сейчас на нём N · дальше в репозитории N».
+ * «имя по issues: сделал N · сейчас на нём N · без исполнителя N».
  * Без логина строка целиком — «нет сопоставления с GitHub».
  * Без репозитория строки нет.
  */
@@ -40,7 +40,7 @@ export function personLineParagraphs(line: PersonCanvasLine): CanvasParagraph[] 
         { kind: 'bold', text: `${name} по issues:` },
         {
           kind: 'text',
-          text: ` сделал ${String(line.done)} · сейчас на нём ${String(line.now)} · дальше в репозитории ${String(line.next)}`,
+          text: ` сделал ${String(line.done)} · сейчас на нём ${String(line.now)} · без исполнителя ${String(line.next)}`,
         },
       ],
     },

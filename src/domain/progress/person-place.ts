@@ -1,10 +1,13 @@
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { matchesCurrentGithubLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
 import {
+  backlogShare,
   BACKLOG_ISSUE_CLOSED,
   BACKLOG_ISSUE_COMPLETED,
   BACKLOG_ISSUE_NOT_PLANNED,
   BACKLOG_ISSUE_OPEN,
+  type BacklogIssue,
+  type BacklogShare,
 } from './backlog-share.ts';
 
 /**
@@ -19,7 +22,7 @@ export const PERSON_PLACE_UNMATCHED = 'unmatched';
 /** Среза нет: репозиторий проекта не подключён. */
 export const PERSON_PLACE_ABSENT = 'absent';
 
-/** Срез есть: сделал, сейчас, дальше. */
+/** Срез есть: сделал, сейчас, без исполнителя. */
 export const PERSON_PLACE_SLICE = 'slice';
 
 /**
@@ -57,7 +60,7 @@ export interface PersonPlaceSlice {
   done: readonly number[];
   /** Открытые, где среди assignees есть логин человека. */
   now: readonly number[];
-  /** Остальные открытые issues того же репозитория. */
+  /** Открытые issues без assignee. */
   next: readonly number[];
 }
 
@@ -222,10 +225,28 @@ export function personBacklogPlace(
     const mine = assignedTo(row.assignees, login);
     if (row.slot === 'completed' && mine) done.push(row.issueNumber);
     if (row.slot === 'open' && mine) now.push(row.issueNumber);
-    if (row.slot === 'open' && !mine) next.push(row.issueNumber);
+    if (row.slot === 'open' && row.assignees.length === 0) next.push(row.issueNumber);
   }
   done.sort(byNumber);
   now.sort(byNumber);
   next.sort(byNumber);
   return { kind: PERSON_PLACE_SLICE, done, now, next };
+}
+
+/**
+ * Полоска канваса: формула раздела 4 по issues, где среди assignees есть этот логин.
+ * Без логина числа нет. Пустой знаменатель — доля без числа, не доля репозитория.
+ */
+export function executorCanvasShare(
+  githubLogin: string | null,
+  issues: readonly PersonBacklogIssue[],
+): BacklogShare | null {
+  const login = normalizeGithubLogin(githubLogin);
+  if (login === null) return null;
+  const mine: BacklogIssue[] = [];
+  for (const issue of issues) {
+    if (!assignedTo(assigneeLogins(issue.assignees), login)) continue;
+    mine.push({ state: issue.state, stateReason: issue.stateReason });
+  }
+  return backlogShare(mine);
 }

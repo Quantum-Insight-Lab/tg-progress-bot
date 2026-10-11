@@ -84,7 +84,7 @@ const backlog: CanvasMirrorIssue[] = [
       { dependsOnIssueNumber: 31, linkType: 'sub_issue' },
     ],
   }),
-  mirror({ issueNumber: 11, title: 'неизвестный логин', state: 'open', assignees: ['octocat'] }),
+  mirror({ issueNumber: 11, title: 'неизвестный логин', state: 'open', assignees: ['andrey', 'octocat'] }),
   mirror({ issueNumber: 12, title: 'два человека', state: 'open', assignees: ['maria', 'andrey'] }),
   mirror({ issueNumber: 13, title: 'ещё работа', state: 'open', assignees: ['andrey'] }),
   mirror({ issueNumber: 14, title: 'пятая работа', state: 'open', assignees: ['andrey'] }),
@@ -120,6 +120,15 @@ const backlog: CanvasMirrorIssue[] = [
     stateReason: 'not_planned',
     closedAt: '2026-09-28T00:00:00.000Z',
   }),
+  mirror({
+    issueNumber: 7,
+    title: 'чужое сделано',
+    state: 'closed',
+    stateReason: 'completed',
+    closedAt: '2026-09-30T00:00:00.000Z',
+    assignees: ['maria'],
+  }),
+  mirror({ issueNumber: 16, title: 'чужая работа', state: 'open', assignees: ['maria'] }),
 ];
 
 function visible(text: CanvasRichText): string {
@@ -134,7 +143,7 @@ function linesOf(message: CanvasRichMessage): string[] {
 }
 
 function painted(issues: readonly CanvasMirrorIssue[] = backlog): string[] {
-  const slice = canvasIssueSlice(repositoryId, issues, users);
+  const slice = canvasIssueSlice(repositoryId, issues, users, 'andrey');
   const prepared = prepareCanvasMessage({
     projectName: 'Общественный сенсор',
     canvasDate: '2026-09-17',
@@ -155,9 +164,9 @@ function between(lines: readonly string[], heading: string, nextHeading: string 
 }
 
 const lines = painted();
-const working = between(lines, 'В работе', 'Далее');
-const next = between(lines, 'Далее', 'Сделано');
-const done = between(lines, 'Сделано', null);
+const done = between(lines, 'Сделано', 'В работе');
+const working = between(lines, 'В работе', 'Без исполнителя');
+const next = between(lines, 'Без исполнителя', null);
 
 describe('срез issues: assignees, связи, лимит', () => {
   it('R-151 У issue в «В работе» стоит имя assignee — пользователь бота по github_login', () => {
@@ -167,7 +176,8 @@ describe('срез issues: assignees, связи, лимит', () => {
   });
 
   it('R-152 незаписанный логин печатается как @login', () => {
-    expect(working[1]).toBe('#11 неизвестный логин — @octocat;');
+    expect(working[1]).toBe('#11 неизвестный логин — Андрей, @octocat;');
+    expect(working[1]).toContain('@octocat');
   });
 
   it('R-153 несколько assignees — через запятую', () => {
@@ -201,10 +211,16 @@ describe('срез issues: assignees, связи, лимит', () => {
     expect(lines.join('\n')).not.toContain('done 1');
   });
 
-  it('R-484 до пяти открытых issues, у которых есть assignee', () => {
+  it('R-1030 R-1031 «Сделано» и «В работе» — только его issues', () => {
+    expect(lines.join('\n')).not.toContain('чужое сделано');
+    expect(lines.join('\n')).not.toContain('чужая работа');
+    expect(done.every((line) => line.includes('done'))).toBe(true);
+  });
+
+  it('R-484 до пяти его открытых issues', () => {
     expect(working).toEqual([
       '#10 классификация сигналов — Андрей · blocked by #30 · sub-issue #31;',
-      '#11 неизвестный логин — @octocat;',
+      '#11 неизвестный логин — Андрей, @octocat;',
       '#12 два человека — Андрей, Мария;',
       '#13 ещё работа — Андрей;',
       '#14 пятая работа — Андрей.',
@@ -224,7 +240,7 @@ describe('срез issues: assignees, связи, лимит', () => {
     const handle = await openDb();
     opened.push(handle);
     await seed(handle.db);
-    const slice = await loadCanvasIssueSlice(handle.db, projectId);
+    const slice = await loadCanvasIssueSlice(handle.db, projectId, 'andrey');
     const prepared = prepareCanvasMessage({
       projectName: 'Общественный сенсор',
       canvasDate: '2026-09-17',
@@ -239,7 +255,7 @@ describe('срез issues: assignees, связи, лимит', () => {
     expect(shown).toContain('#10 классификация сигналов — Андрей · blocked by #30 · sub-issue #31.');
     expect(shown).toContain('#4 архитектура проекта.');
     expect(shown.join('\n')).not.toContain('не в плане');
-    const bare = await loadCanvasIssueSlice(handle.db, bareProjectId);
+    const bare = await loadCanvasIssueSlice(handle.db, bareProjectId, 'andrey');
     expect(bare).toEqual({ done: [], inProgress: [], next: [] });
   });
 });
@@ -299,7 +315,9 @@ async function seed(db: Kysely<Database>): Promise<void> {
   await insertIssue(db, '00000000-0000-4000-8000-0000000000c0', 30, 'не в плане', 'closed', 'not_planned', '2026-09-02T00:00:00.000Z');
   await insertIssue(db, '00000000-0000-4000-8000-0000000000c1', 31, 'подзадача вне среза', 'closed', 'not_planned', '2026-09-02T00:00:00.000Z');
   await sql`
-    INSERT INTO issue_assignees (issue_id, login) VALUES (${'00000000-0000-4000-8000-0000000000b0'}::uuid, 'Andrey')
+    INSERT INTO issue_assignees (issue_id, login) VALUES
+      (${'00000000-0000-4000-8000-0000000000a4'}::uuid, 'andrey'),
+      (${'00000000-0000-4000-8000-0000000000b0'}::uuid, 'Andrey')
   `.execute(db);
   await sql`
     INSERT INTO issue_dependencies (issue_id, depends_on_issue_id, link_type)

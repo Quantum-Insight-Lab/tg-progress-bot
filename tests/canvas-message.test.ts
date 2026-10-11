@@ -239,8 +239,7 @@ describe('P-1 P-2 состав канваса и шапка', () => {
     const now = composedLines.indexOf('прямо сейчас: в работе');
     expect(share).toBeGreaterThan(0);
     expect(slice).toBeGreaterThan(share);
-    expect(now).toBeGreaterThan(share);
-    expect(slice).toBeGreaterThan(now);
+    expect(now).toBeGreaterThan(slice);
   });
 
   it('R-088 что делается прямо сейчас', () => {
@@ -273,9 +272,9 @@ describe('P-1 P-2 состав канваса и шапка', () => {
       'plan',
       'blockers',
       'person',
+      'done',
       'inProgress',
       'next',
-      'done',
       'github',
       'divergence',
       'dynamics',
@@ -287,9 +286,9 @@ describe('P-1 P-2 состав канваса и шапка', () => {
       'следующий шаг: план',
       'мешает',
       'человек',
+      'уже сделано: срез',
       'прямо сейчас: в работе',
       'следующий шаг: далее',
-      'уже сделано: срез',
       'github',
       'расхождение',
       'динамика',
