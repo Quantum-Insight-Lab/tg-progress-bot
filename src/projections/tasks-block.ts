@@ -98,8 +98,8 @@ function taskAction(action: TaskCanvasAction, taskNumber: number): CanvasPiece {
 }
 
 /**
- * Вторая строка того же абзаца: «в план» или «подтвердить»,
- * у подтверждения ещё «вернуть». Слова приоритета и «отменить» нет.
+ * «в план» стоит в строке названия. «подтвердить» и «вернуть» — следующей.
+ * Слова приоритета и «отменить» нет.
  * Кнопки — внутри абзаца. Номера issue и PR на строку не попадают.
  */
 export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
@@ -114,17 +114,19 @@ export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
 }
 
 /**
- * Абзац задачи: ◻️ или ✅ — кнопка первой строки, остальное — текст,
- * затем кнопки второй. Отметка рисуется из статуса, не из native checkbox.
+ * Абзац задачи: ◻️ или ✅ — кнопка, остальное — текст.
+ * «в план» в той же строке. У подтверждения кнопки — со следующей.
+ * Отметка рисуется из статуса, не из native checkbox.
  */
 export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const review = task.status === REVIEW;
   const mark = review ? TASK_REVIEW_MARK : TASK_OPEN_MARK;
   const line = taskFirstLine(task);
   const rest = line.startsWith(mark) ? line.slice(mark.length) : line;
+  const gap = review ? '\n' : TASK_LINE_GAP;
   return [
     { kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) },
-    { kind: 'text', text: `${rest}\n` },
+    { kind: 'text', text: `${rest}${gap}` },
     ...taskSecondLinePieces(task),
   ];
 }
