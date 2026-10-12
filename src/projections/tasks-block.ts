@@ -4,17 +4,17 @@ import { type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
 /** Слово блока. На канвасе не печатается: блок виден по отметкам. */
 export const TASKS_BLOCK_HEADING = 'Задачи';
 
-/** Открытая задача: пустой квадрат. */
-export const TASK_OPEN_MARK = '◻️';
+/** В работе. Кнопка. */
+export const TASK_OPEN_MARK = '⚪️';
 
-/** Заблокированная задача. Та же кнопка галочки, что у ◻️. */
-export const TASK_BLOCKED_MARK = '⛔';
+/** Блокер. Та же кнопка, отдельного бейджа нет. */
+export const TASK_BLOCKED_MARK = '🔴';
 
-/** Задача в плане. Кнопки у значка нет. */
-export const TASK_PLAN_MARK = '🗓️';
+/** Задача в плане. Кнопки у круга нет. */
+export const TASK_PLAN_MARK = '🟡';
 
-/** Задача на подтверждении. */
-export const TASK_REVIEW_MARK = '✅';
+/** На подтверждении. Кнопки у круга нет. */
+export const TASK_REVIEW_MARK = '🟢';
 
 const REVIEW = 'REVIEW';
 const BLOCKED = 'BLOCKED';
@@ -62,7 +62,7 @@ type TaskCanvasAction = keyof typeof TASK_CANVAS_ACTIONS;
 /** Слово текущего приоритета — кнопка на второй строке. */
 export const TASK_PRIORITY_ACTION = 'priority';
 
-/** ◻️ или ✅ на первой строке. Нажатие ставит или снимает отметку. */
+/** ⚪️ или 🔴 на первой строке. Нажатие уводит на подтверждение. */
 export const TASK_MARK_ACTION = 'mark';
 
 /** «В работу»: возврат из плана. Кнопку рисует блок «План». */
@@ -90,9 +90,10 @@ export function canvasDayGap(day: number): string {
   return ` ${DAY_DOT.repeat(count)} `;
 }
 
-/** Кнопка галочки. У `BLOCKED` это по-прежнему ◻️, кирпич — отдельный бейдж. */
+/** Круг статуса. У подтверждения это не кнопка. */
 export function taskStatusMark(status: string): string {
   if (status === REVIEW) return TASK_REVIEW_MARK;
+  if (status === BLOCKED) return TASK_BLOCKED_MARK;
   return TASK_OPEN_MARK;
 }
 
@@ -101,10 +102,7 @@ export function taskStatusMark(status: string): string {
  * У проверки дня нет и слов «на подтверждении» нет.
  */
 export function taskFirstLine(task: TaskFirstLine): string {
-  const mark = taskStatusMark(task.status);
-  if (task.status === REVIEW) return `${mark} ${task.title}`;
-  const badge = task.status === BLOCKED ? `${TASK_BLOCKED_MARK} ` : '';
-  return `${badge}${mark} ${task.title}`;
+  return `${taskStatusMark(task.status)} ${task.title}`;
 }
 
 function taskAction(action: TaskCanvasAction, taskNumber: number): CanvasPiece {
@@ -128,16 +126,16 @@ export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
 }
 
 /**
- * Абзац задачи: отметка — кнопка, день — точки перед «в план».
- * «в план» в той же строке. У подтверждения кнопки — со следующей.
+ * Абзац задачи: у работы и блокера круг — кнопка, у подтверждения круг — текст.
+ * День — точки перед «в план». У подтверждения кнопки — со следующей.
  */
 export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const review = task.status === REVIEW;
   const mark = taskStatusMark(task.status);
   const tail = review ? ` ${task.title}\n` : ` ${task.title}${canvasDayGap(task.day)}`;
   const pieces: CanvasPiece[] = [];
-  if (!review && task.status === BLOCKED) pieces.push({ kind: 'text', text: `${TASK_BLOCKED_MARK} ` });
-  pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) });
+  if (review) pieces.push({ kind: 'text', text: mark });
+  else pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) });
   pieces.push({ kind: 'text', text: tail });
   pieces.push(...taskSecondLinePieces(task));
   return pieces;

@@ -99,26 +99,26 @@ describe('блок «Задачи»: первая строка', () => {
     expect(linesOf(empty)).toEqual(['ПРОЕКТ: Общественный сенсор · 17.09']);
   });
 
-  it('R-123 «◻️»', () => {
+  it('R-123 «⚪️»', () => {
     expect(firstRow(lines[1])).toContain(`${TASK_OPEN_MARK} `);
-    expect(firstRow(lines[1])).toContain('◻️ ');
+    expect(firstRow(lines[1])).toContain('⚪️ ');
   });
 
   it('R-154 кружок служит кнопкой', () => {
     const open = block[0]?.pieces[0];
     const review = block[1]?.pieces[0];
-    expect(open).toEqual({ kind: 'action', label: '◻️', callbackData: 'task:mark:7' });
-    expect(review).toEqual({ kind: 'action', label: '✅', callbackData: 'task:mark:9' });
+    expect(open).toEqual({ kind: 'action', label: '⚪️', callbackData: 'task:mark:7' });
+    expect(review).toEqual({ kind: 'text', text: '🟢' });
     expect(open).toMatchObject({ callbackData: taskCanvasActionData(TASK_MARK_ACTION, openLine.number) });
-    expect(firstRow(lines[1])).toBe('◻️ Классификация сигнала ··· в план');
-    expect(firstRow(lines[2])).toBe('✅ Черновик карточки');
+    expect(firstRow(lines[1])).toBe('⚪️ Классификация сигнала ··· в план');
+    expect(firstRow(lines[2])).toBe('🟢 Черновик карточки');
   });
 
   it('R-124 R-1058 в «Задачах» номера задачи нет', () => {
     expect(firstRow(lines[1])).not.toMatch(/\b7\b/);
     expect(firstRow(lines[2])).not.toMatch(/\b9\b/);
-    expect(lines.join('\n')).not.toMatch(/◻️ \d+ —/);
-    expect(lines.join('\n')).not.toMatch(/✅ \d+ —/);
+    expect(lines.join('\n')).not.toMatch(/⚪️ \d+ —/);
+    expect(lines.join('\n')).not.toMatch(/🟢 \d+ —/);
   });
 
   it('R-125 «Классификация сигнала»', () => {
@@ -148,28 +148,37 @@ describe('блок «Задачи»: первая строка', () => {
       });
       return firstRow(linesOf(rendered)[1]);
     };
-    expect(taskFirstLine({ ...openLine, day: 1 })).toBe('◻️ Классификация сигнала');
-    expect(row(1)).toBe('◻️ Классификация сигнала · в план');
-    expect(row(2)).toBe(`◻️ Классификация сигнала ${'·'.repeat(2)} в план`);
-    expect(row(3)).toBe('◻️ Классификация сигнала ··· в план');
-    expect(row(11)).toBe(`◻️ Классификация сигнала ${'·'.repeat(11)} в план`);
-    expect(taskFirstLine({ ...openLine, status: TASK_STATUS_REVIEW, day: 1 })).toBe('✅ Классификация сигнала');
+    expect(taskFirstLine({ ...openLine, day: 1 })).toBe('⚪️ Классификация сигнала');
+    expect(row(1)).toBe('⚪️ Классификация сигнала · в план');
+    expect(row(2)).toBe(`⚪️ Классификация сигнала ${'·'.repeat(2)} в план`);
+    expect(row(3)).toBe('⚪️ Классификация сигнала ··· в план');
+    expect(row(11)).toBe(`⚪️ Классификация сигнала ${'·'.repeat(11)} в план`);
+    expect(taskFirstLine({ ...openLine, status: TASK_STATUS_REVIEW, day: 1 })).toBe('🟢 Классификация сигнала');
   });
 
-  it('R-1085 день в задачах — точки между названием и «в план», строка с отметки', () => {
-    expect(firstRow(lines[1])).toBe('◻️ Классификация сигнала ··· в план');
-    expect(firstRow(lines[1])).not.toContain('д.');
-    expect(firstRow(lines[2])).toBe('✅ Черновик карточки');
+  it('R-1090 R-1091 R-1092 круги работы, подтверждения и блокера', () => {
+    expect(firstRow(lines[1])).toBe('⚪️ Классификация сигнала ··· в план');
+    expect(block[0]?.pieces[0]).toEqual({ kind: 'action', label: '⚪️', callbackData: 'task:mark:7' });
+    expect(firstRow(lines[2])).toBe('🟢 Черновик карточки');
+    expect(block[1]?.pieces[0]).toEqual({ kind: 'text', text: '🟢' });
+    expect(block[1]?.pieces.some((piece) => piece.kind === 'action' && piece.label === '🟢')).toBe(false);
     expect(secondRow(lines[2])).toBe('подтвердить · вернуть');
   });
 
-  it('R-130 «✅ Черновик карточки»', () => {
+  it('R-1085 день в задачах — точки между названием и «в план», строка с отметки', () => {
+    expect(firstRow(lines[1])).toBe('⚪️ Классификация сигнала ··· в план');
+    expect(firstRow(lines[1])).not.toContain('д.');
+    expect(firstRow(lines[2])).toBe('🟢 Черновик карточки');
+    expect(secondRow(lines[2])).toBe('подтвердить · вернуть');
+  });
+
+  it('R-130 «🟢 Черновик карточки»', () => {
     expect(firstRow(lines[2]).startsWith(`${TASK_REVIEW_MARK} Черновик карточки`)).toBe(true);
-    expect(firstRow(lines[2]).startsWith('✅ Черновик карточки')).toBe(true);
+    expect(firstRow(lines[2]).startsWith('🟢 Черновик карточки')).toBe(true);
   });
 
   it('R-1083 R-131 слов «на подтверждении» на строке нет', () => {
-    expect(firstRow(lines[2])).toBe('✅ Черновик карточки');
+    expect(firstRow(lines[2])).toBe('🟢 Черновик карточки');
     expect(firstRow(lines[2])).not.toContain('на подтверждении');
     expect(firstRow(lines[2])).not.toContain('день');
   });
@@ -177,8 +186,8 @@ describe('блок «Задачи»: первая строка', () => {
   it('R-491 название с днём на первой строке абзаца', () => {
     expect(lines.map(firstRow)).toEqual([
       'ПРОЕКТ: Общественный сенсор · 17.09',
-      '◻️ Классификация сигнала ··· в план',
-      '✅ Черновик карточки',
+      '⚪️ Классификация сигнала ··· в план',
+      '🟢 Черновик карточки',
     ]);
     expect(block[0]?.pieces[0]).toEqual({
       kind: 'action',
@@ -231,20 +240,20 @@ describe('блок «Задачи»: первая строка', () => {
       }),
     ).join('\n');
     expect(text).toContain(title);
-    expect(text).toContain('◻️ ');
+    expect(text).toContain('⚪️ ');
     expect(text).not.toContain('\n#12');
-    expect(text.split('\n').filter((row) => row.includes('◻️') || row.startsWith('✅'))).toHaveLength(1);
+    expect(text.split('\n').filter((row) => row.includes('⚪️') || row.startsWith('🟢'))).toHaveLength(1);
   });
 
   it('INV-05 у IN_PROGRESS кружок, у REVIEW — галочка без слов «на подтверждении»', () => {
     const open = taskFirstLine(openLine);
     const review = taskFirstLine(reviewLine);
-    expect(open.startsWith('◻️')).toBe(true);
-    expect(open).not.toContain('✅');
+    expect(open.startsWith('⚪️')).toBe(true);
+    expect(open).not.toContain('🟢');
     expect(open).not.toContain('на подтверждении');
-    expect(review.startsWith('✅')).toBe(true);
+    expect(review.startsWith('🟢')).toBe(true);
     expect(review).not.toContain('на подтверждении');
-    expect(review).not.toContain('◻️');
+    expect(review).not.toContain('⚪️');
     expect(review).not.toContain('день');
   });
 
@@ -265,11 +274,11 @@ describe('блок «Задачи»: первая строка', () => {
     expect(once).toHaveLength(1);
     expect(once[0]?.pieces[0]).toEqual({
       kind: 'action',
-      label: '◻️',
+      label: '⚪️',
       callbackData: 'task:mark:7',
     });
     expect(once[0]?.pieces[1]).toEqual({ kind: 'text', text: ' Классификация сигнала ··· ' });
-    expect(once.filter((paragraph) => paragraph.pieces.some((piece) => piece.kind === 'action' && piece.label === '◻️'))).toHaveLength(1);
+    expect(once.filter((paragraph) => paragraph.pieces.some((piece) => piece.kind === 'action' && piece.label === '⚪️'))).toHaveLength(1);
   });
 });
 
@@ -341,8 +350,9 @@ function actionLabels(text: CanvasRichText): string[] {
   it('R-328 у задачи на подтверждении — ещё «вернуть»', () => {
     expect(actionLabels(reviewText)).toEqual(['подтвердить', 'вернуть']);
     expect(actionLabels(openText)).toEqual(['в план']);
-    expect(labels(openText)[0]).toBe('◻️');
-    expect(labels(reviewText)[0]).toBe('✅');
+    expect(labels(openText)[0]).toBe('⚪️');
+    expect(labels(reviewText)).toEqual(['подтвердить', 'вернуть']);
+    expect(firstRow(visible(reviewText)).startsWith('🟢')).toBe(true);
     expect(secondRow(visible(reviewText))).toBe('подтвердить · вернуть');
     expect(secondRow(visible(openText))).not.toContain('вернуть');
   });
@@ -486,7 +496,7 @@ describe('блок «Задачи»: какие задачи в нём стоя�
       canvasDate: '2026-09-17',
       sections: { tasks: tasksBlockParagraphs(tasksStandingInBlock([reviewTask]).map(lineOf)) },
     });
-    expect(firstRow(linesOf(checked)[1])).toBe('✅ Черновик карточки');
+    expect(firstRow(linesOf(checked)[1])).toBe('🟢 Черновик карточки');
     const returned = defineTask({ ...reviewTask, status: TASK_STATUS_IN_PROGRESS });
     const again = tasksStandingInBlock([returned]);
     expect(again).toEqual([returned]);
@@ -497,33 +507,33 @@ describe('блок «Задачи»: какие задачи в нём стоя�
     });
     expect(linesOf(redrawn).map(firstRow)).toEqual([
       'ПРОЕКТ: Общественный сенсор · 17.09',
-      '◻️ Черновик карточки ··· в план',
+      '⚪️ Черновик карточки ··· в план',
     ]);
     expect(linesOf(redrawn).join('\n')).not.toContain('на подтверждении');
-    expect(linesOf(redrawn).join('\n')).not.toContain('✅');
+    expect(linesOf(redrawn).join('\n')).not.toContain('🟢');
   });
 
   it('R-488 его IN_PROGRESS', () => {
     expect(standing.map((task) => task.title)).toContain('Классификация сигнала');
-    expect(firstRow(membershipLines[1])).toBe('◻️ Классификация сигнала ··· в план');
+    expect(firstRow(membershipLines[1])).toBe('⚪️ Классификация сигнала ··· в план');
   });
 
   it('R-489 BLOCKED', () => {
     expect(standing.map((task) => task.status)).toContain(TASK_STATUS_BLOCKED);
-    expect(firstRow(membershipLines[2])).toBe('⛔ ◻️ Ждёт ответ ··· в план');
+    expect(firstRow(membershipLines[2])).toBe('🔴 Ждёт ответ ··· в план');
     expect(secondRow(membershipLines[2])).toBe('');
-    expect(paragraphButtons(2).map((button) => button.button.text)).toEqual(['◻️', 'в план']);
+    expect(paragraphButtons(2).map((button) => button.button.text)).toEqual(['🔴', 'в план']);
   });
 
   it('R-490 и REVIEW', () => {
     expect(standing.map((task) => task.status)).toContain(TASK_STATUS_REVIEW);
-    expect(firstRow(membershipLines[3])).toBe('✅ Черновик карточки');
+    expect(firstRow(membershipLines[3])).toBe('🟢 Черновик карточки');
     expect(secondRow(membershipLines[3])).toBe('подтвердить · вернуть');
   });
 
   it('R-492 «в план» в той же строке, «подтвердить» и «вернуть» — на следующей', () => {
     const openPieces = tasksBlockParagraphs(standing.map(lineOf))[0]?.pieces ?? [];
-    expect(openPieces[0]).toEqual({ kind: 'action', label: '◻️', callbackData: 'task:mark:7' });
+    expect(openPieces[0]).toEqual({ kind: 'action', label: '⚪️', callbackData: 'task:mark:7' });
     expect(openPieces[1]).toEqual({ kind: 'text', text: ' Классификация сигнала ··· ' });
     expect(openPieces.slice(2).some((piece) => piece.kind === 'action' && piece.label === 'в план')).toBe(true);
     expect(openPieces.slice(2).some((piece) => piece.kind === 'action' && piece.label === 'отменить')).toBe(false);
@@ -544,9 +554,9 @@ describe('блок «Задачи»: какие задачи в нём стоя�
     expect(text).not.toMatch(/issue/i);
     expect(membershipLines.map(firstRow)).toEqual([
       'ПРОЕКТ: Общественный сенсор · 17.09',
-      '◻️ Классификация сигнала ··· в план',
-      '⛔ ◻️ Ждёт ответ ··· в план',
-      '✅ Черновик карточки',
+      '⚪️ Классификация сигнала ··· в план',
+      '🔴 Ждёт ответ ··· в план',
+      '🟢 Черновик карточки',
     ]);
     expect(text).not.toContain('#7');
     expect(text).not.toContain('#8');
@@ -589,9 +599,9 @@ describe('блок «Задачи»: какие задачи в нём стоя�
         sections: { tasks: tasksBlockParagraphs(tasksStandingInBlock([titled]).map(lineOf)) },
       }),
     ).join('\n');
-    expect(blockText).toContain('◻️ Смотри https://github.com/org/repo/issues/12 и PR');
+    expect(blockText).toContain('⚪️ Смотри https://github.com/org/repo/issues/12 и PR');
     expect(blockText).not.toContain('\n#12');
-    expect(blockText.split('\n').filter((row) => row.includes('◻️') || row.startsWith('✅'))).toHaveLength(1);
+    expect(blockText.split('\n').filter((row) => row.includes('⚪️') || row.startsWith('🟢'))).toHaveLength(1);
     expect(JSON.stringify(tasksBlockParagraphs([lineOf(titled)]))).not.toContain('issue_number');
     expect(JSON.stringify(tasksBlockParagraphs([lineOf(titled)]))).not.toContain('pull_request');
   });

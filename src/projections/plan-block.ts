@@ -7,15 +7,15 @@ import {
   type TaskFirstLine,
 } from './tasks-block.ts';
 
-/** Слово блока. На канвасе не печатается: блок виден по 🗓️. */
+/** Слово блока. На канвасе не печатается: блок виден по 🟡. */
 export const PLAN_BLOCK_HEADING = 'План';
 
 /** «В работу»: возврат из плана в «Задачи». */
 export const TASK_RESUME_LABEL = 'в работу';
 
 /**
- * Первая строка абзаца плана: 🗓️ и название. Номера задачи нет.
- * День — точки перед «в работу». 🗓️ не кнопка.
+ * Первая строка абзаца плана: 🟡 и название. Номера задачи нет.
+ * День — точки перед «в работу». 🟡 не кнопка.
  */
 export function planFirstLine(task: TaskFirstLine): string {
   return `${TASK_PLAN_MARK} ${task.title}`;
@@ -35,7 +35,7 @@ export function planSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
   ];
 }
 
-/** Абзац задачи в плане: 🗓️, название, точки дня и «в работу» в одной строке. */
+/** Абзац задачи в плане: 🟡, название, точки дня и «в работу» в одной строке. */
 export function planParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const pieces: CanvasPiece[] = [];
   pieces.push({ kind: 'text', text: `${TASK_PLAN_MARK} ${task.title}${canvasDayGap(task.day)}` });
