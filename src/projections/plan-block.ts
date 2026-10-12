@@ -38,7 +38,7 @@ export function planSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
 /** Абзац задачи в плане: 🟡, название, точки дня и «в работу» в одной строке. */
 export function planParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const pieces: CanvasPiece[] = [];
-  pieces.push({ kind: 'text', text: `${TASK_PLAN_MARK} ${task.title}${canvasDayGap(task.day)}` });
+  pieces.push({ kind: 'text', text: `${TASK_PLAN_MARK} ${task.title}${canvasDayGap()}` });
   pieces.push(...planSecondLinePieces(task));
   return pieces;
 }

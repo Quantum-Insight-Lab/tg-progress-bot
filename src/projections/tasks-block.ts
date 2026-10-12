@@ -1,4 +1,3 @@
-import { CANVAS_DAY_MARK_FROM } from '../config/constants.ts';
 import { type CanvasParagraph, type CanvasPiece } from './canvas-message.ts';
 
 /** Слово блока. На канвасе не печатается: блок виден по отметкам. */
@@ -49,8 +48,6 @@ export const ADD_TASK_DATA = 'task:add';
 /** Промежуток между «подтвердить» и «вернуть». День задачи сюда не входит. */
 export const TASK_LINE_GAP = ' · ';
 
-const DAY_DOT = '·';
-
 const TASK_CANVAS_ACTIONS = {
   plan: TASK_PLAN_LABEL,
   confirm: TASK_CONFIRM_LABEL,
@@ -80,14 +77,9 @@ export function taskDayMark(day: number): string {
   return `${String(day)}-й день`;
 }
 
-/**
- * День на канвасе: точка на каждый день между названием и кнопкой.
- * Меньше порога — одна точка, чтобы кнопка не слиплась с названием.
- * Пробела между точками нет. «Nд.» нет.
- */
-export function canvasDayGap(day: number): string {
-  const count = day < CANVAS_DAY_MARK_FROM ? 1 : day;
-  return ` ${DAY_DOT.repeat(count)} `;
+/** Между названием и кнопкой одна точка. Число дней на канвасе не пишется. */
+export function canvasDayGap(): string {
+  return TASK_LINE_GAP;
 }
 
 /** Круг статуса. У подтверждения это не кнопка. */
@@ -132,7 +124,7 @@ export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
 export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const review = task.status === REVIEW;
   const mark = taskStatusMark(task.status);
-  const tail = review ? ` ${task.title}\n` : ` ${task.title}${canvasDayGap(task.day)}`;
+  const tail = review ? ` ${task.title}\n` : ` ${task.title}${canvasDayGap()}`;
   const pieces: CanvasPiece[] = [];
   if (review) pieces.push({ kind: 'text', text: mark });
   else pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) });
