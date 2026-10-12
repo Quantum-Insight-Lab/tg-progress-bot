@@ -1,12 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { defineCanvas } from '../src/domain/tasks/canvas.ts';
 import { pressedCanvasMove, topicHearsMessage } from '../src/domain/tasks/place-canvas.ts';
-import { taskAddDeleteIds } from '../src/telegram/task-add.ts';
+import { ADD_TASK_ACK, ADD_TASK_ACK_MS, taskAddKeepsMessages, taskAddPromptId, taskAddWordingId } from '../src/telegram/task-add.ts';
+import { CANVAS_FULL_REPLY, TASK_NEEDS_TITLE, TASK_OWN_TOPIC } from '../src/telegram/task-command.ts';
 
 describe('кнопка «Добавить задачу»', () => {
   it('R-1041 R-1042 после создания стираются запрос и формулировка, не канвас', () => {
-    expect(taskAddDeleteIds(10, 11, 9, 12)).toEqual([10, 11, 12]);
-    expect(taskAddDeleteIds(9, 11, 9, 12)).toEqual([11, 12]);
+    expect(taskAddWordingId(11, 9)).toBe(11);
+    expect(taskAddPromptId(10, 9)).toBe(10);
+    expect(taskAddWordingId(9, 9)).toBeNull();
+    expect(taskAddPromptId(9, 9)).toBeNull();
+  });
+
+  it('R-1087 R-1088 формулировка стирается сразу, запрос правится в «ОК» и стирается через секунду', () => {
+    expect(taskAddWordingId(11, 9)).toBe(11);
+    expect(taskAddPromptId(10, 9)).toBe(10);
+    expect(ADD_TASK_ACK).toBe('ОК');
+    expect(ADD_TASK_ACK_MS).toBe(1000);
+  });
+
+  it('R-1089 если формулировка не стала задачей, запрос и сообщение человека остаются', () => {
+    expect(taskAddKeepsMessages(CANVAS_FULL_REPLY)).toBe(true);
+    expect(taskAddKeepsMessages(TASK_NEEDS_TITLE)).toBe(true);
+    expect(taskAddKeepsMessages(TASK_OWN_TOPIC)).toBe(true);
+    expect(taskAddKeepsMessages(null)).toBe(false);
   });
 
   it('R-1081 задача с кнопки дописывается в нажатое сообщение и следующие сутки не выставляет', () => {
