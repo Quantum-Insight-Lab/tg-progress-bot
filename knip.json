@@ -2,6 +2,6 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": ["scripts/*.ts", "tests/**/*.ts"],
   "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
-  "ignore": ["src/events/generated/**"],
+  "ignore": ["src/events/generated/**", "tests/pglite-fast.ts"],
   "ignoreExportsUsedInFile": true
 }
