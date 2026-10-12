@@ -14,22 +14,27 @@ import { callbackMessageId, CANVAS_FULL_REPLY, replyToTaskProject, TASK_NEEDS_TI
 import type { TaskCreation } from '../domain/tasks/create-task.ts';
 import { traceHandler } from './update-log.ts';
 
-/** «ОК» перед удалением. Без звука: общий фильтр группы его не включает. */
+/** Текст правки запроса. Отдельного сообщения нет, звука у правки нет. */
 export const ADD_TASK_ACK = 'ОК';
 
-/** Сколько «ОК» видно, прежде чем стереть запрос, формулировку и само «ОК». */
-export const ADD_TASK_ACK_MS = 500;
+/** Сколько правка «ОК» видна, прежде чем стереть запрос. */
+export const ADD_TASK_ACK_MS = 1000;
 
-/** Сообщения, которые стираются после задачи. Канваса среди них нет. */
-export function taskAddDeleteIds(
-  promptMessageId: number,
-  wordingMessageId: number,
-  canvasMessageId: number,
-  ackMessageId?: number,
-): number[] {
-  const ids = [promptMessageId, wordingMessageId];
-  if (ackMessageId !== undefined) ids.push(ackMessageId);
-  return ids.filter((id) => id !== canvasMessageId);
+/** Формулировка человека стирается сразу. Канвас в этот список не входит. */
+export function taskAddWordingId(wordingMessageId: number, canvasMessageId: number | null): number | null {
+  if (canvasMessageId !== null && wordingMessageId === canvasMessageId) return null;
+  return wordingMessageId;
+}
+
+/** Запрос стирается после правки в «ОК». Канвас в этот список не входит. */
+export function taskAddPromptId(promptMessageId: number, canvasMessageId: number | null): number | null {
+  if (canvasMessageId !== null && promptMessageId === canvasMessageId) return null;
+  return promptMessageId;
+}
+
+/** Задача не создана — вопрос и ответ остаются. */
+export function taskAddKeepsMessages(reply: string | null): boolean {
+  return reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE || reply === TASK_OWN_TOPIC;
 }
 
 function wait(ms: number): Promise<void> {
@@ -110,26 +115,20 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
         canvas,
         prompt.canvasMessageId ?? undefined,
       );
-      if (reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE) {
-        await ctx.reply(reply);
-        return;
-      }
-      if (reply === TASK_OWN_TOPIC) {
-        await next();
+      if (message === undefined) return;
+      if (taskAddKeepsMessages(reply)) {
+        if (reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE) await ctx.reply(reply);
+        if (reply === TASK_OWN_TOPIC) await next();
         return;
       }
       await forgetTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
-      if (message === undefined) return;
-      let ackMessageId: number | undefined;
-      try {
-        const ack = await ctx.api.sendMessage(chat.id, ADD_TASK_ACK, { message_thread_id: topicId });
-        ackMessageId = ack.message_id;
+      const wordingId = taskAddWordingId(message.message_id, prompt.canvasMessageId);
+      if (wordingId !== null) await ctx.api.deleteMessage(chat.id, wordingId).catch(() => undefined);
+      const promptId = taskAddPromptId(prompt.promptMessageId, prompt.canvasMessageId);
+      if (promptId !== null) {
+        await ctx.api.editMessageText(chat.id, promptId, ADD_TASK_ACK).catch(() => undefined);
         await wait(ADD_TASK_ACK_MS);
-      } catch {
-        ackMessageId = undefined;
-      }
-      for (const id of taskAddDeleteIds(prompt.promptMessageId, message.message_id, 0, ackMessageId)) {
-        await ctx.api.deleteMessage(chat.id, id).catch(() => undefined);
+        await ctx.api.deleteMessage(chat.id, promptId).catch(() => undefined);
       }
       erased = true;
     } finally {
