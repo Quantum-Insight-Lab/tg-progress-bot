@@ -373,6 +373,9 @@ describe('сверка пропущенной доставки', () => {
           },
         ];
       },
+      async branches() {
+        return ['main'];
+      },
       async commits() {
         return [
           { sha: 'aaa', commit: { message: 'Есть автор', author: { date: now.toISOString() } }, author: { login: 'ada' } },
@@ -397,5 +400,41 @@ describe('сверка пропущенной доставки', () => {
       RECONCILE_FACT_COMMIT,
       RECONCILE_FACT_DEFAULT_BRANCH_CI,
     ]);
+  });
+
+  it('INV-22 сверка догоняет коммит с другой git-ветки и не двоит общий sha', async () => {
+    const seen: string[] = [];
+    const commit = (sha: string, login: string) => ({
+      sha,
+      commit: { message: sha, author: { date: now.toISOString() } },
+      author: { login },
+    });
+    const api: GithubReconcileApi = {
+      async issues() {
+        return [];
+      },
+      async pullRequests() {
+        return [];
+      },
+      async branches() {
+        return ['dev', 'main', ''];
+      },
+      async commits(_owner, _repo, _since, branch) {
+        seen.push(branch);
+        if (branch === 'dev') return [commit('dev1', 'bea'), commit('shared', 'ada')];
+        return [commit('main1', 'ada'), commit('SHARED', 'ada')];
+      },
+      async latestConclusion(_owner, _repo, selector) {
+        if ('branch' in selector) return 'success';
+        return 'failure';
+      },
+    };
+    const snapshot = await remoteMirrorFromApi(api, { owner: 'acme', name: 'aeon', defaultBranch: 'main' }, now);
+    expect(seen).toEqual(['main', 'dev']);
+    expect(snapshot.commits.map((item) => item.sha)).toEqual(['main1', 'shared', 'dev1']);
+    expect(snapshot.defaultBranchCi).toBe(CI_STATUS_SUCCESS);
+    const missed = missedMirrorFacts(repositoryId, emptyMirror(), snapshot, now);
+    expect(missed.filter((fact) => fact.kind === RECONCILE_FACT_COMMIT)).toHaveLength(3);
+    expect(missed.some((fact) => fact.kind === RECONCILE_FACT_DEFAULT_BRANCH_CI)).toBe(true);
   });
 });

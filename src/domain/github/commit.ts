@@ -3,7 +3,7 @@ import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { githubRepositoryId } from './repository.ts';
 
 /**
- * Коммит зеркала (E-15): хвост коммитов, а не вся история.
+ * Коммит зеркала (E-15): хвост коммитов всех git-веток, а не вся история.
  * Ключ — id. Природный ключ — репозиторий и sha, не проект и не задача.
  * Автор — логин того, кто сделал коммит.
  */
@@ -34,6 +34,25 @@ export function commitTailStartsAt(now: Date): number {
 export function commitKeptInTail(createdAt: string, now: Date): boolean {
   const at = Date.parse(createdAt);
   return !Number.isNaN(at) && at >= commitTailStartsAt(now);
+}
+
+/**
+ * Ветки, с которых сверка читает хвост.
+ * Основная входит всегда и первой. Пустое имя и повтор пропускаются.
+ * Имена веток на канвас не попадают: это только список для чтения.
+ */
+export function commitTailBranches(defaultBranch: string, listed: readonly string[]): string[] {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  const add = (name: string): void => {
+    const trimmed = name.trim();
+    if (trimmed.length === 0 || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    names.push(trimmed);
+  };
+  add(defaultBranch);
+  for (const name of listed) add(name);
+  return names;
 }
 
 function shaOf(value: string): string {

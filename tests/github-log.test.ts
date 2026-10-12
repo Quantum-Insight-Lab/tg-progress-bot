@@ -393,6 +393,7 @@ function fakeGithub(): FakeGithub {
       if (path === '/repos/acme/bot/pulls') {
         return fake.pullsStatus === 200 ? json(url, 200, []) : json(url, fake.pullsStatus, { message: 'Not Found' });
       }
+      if (path === '/repos/acme/bot/branches') return json(url, 200, [{ name: 'main' }, { name: 'dev' }]);
       if (path === '/repos/acme/bot/issues' || path === '/repos/acme/bot/commits') return json(url, 200, []);
       if (path === '/repos/acme/bot/actions/runs') return json(url, 200, { total_count: 1, workflow_runs: [{ conclusion: 'success' }] });
       if (path === '/rate_limit') return json(url, 200, { resources: {}, rate: { limit: 5000, remaining: 500, reset: 0, used: 4500 } });
@@ -426,6 +427,7 @@ describe('B-17 логи GitHub: вызов API', () => {
         'GET /installation/repositories',
         'GET /repos/{owner}/{repo}/issues',
         'GET /repos/{owner}/{repo}/pulls',
+        'GET /repos/{owner}/{repo}/branches',
         'GET /repos/{owner}/{repo}/commits',
         'GET /repos/{owner}/{repo}/actions/runs',
         'GET /rate_limit',

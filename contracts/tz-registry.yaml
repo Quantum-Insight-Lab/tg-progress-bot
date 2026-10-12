@@ -1341,3 +1341,6 @@ atoms:
   R-1083: { kind: view, scope: R-018 }
   R-1077: { kind: view, scope: R-018 }
   R-1078: { kind: view, scope: R-019 }
+
+  # Хвост коммитов всех git-веток
+  R-1084: { kind: rule, scope: R-034 }

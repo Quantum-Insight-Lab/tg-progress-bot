@@ -1,11 +1,12 @@
 import { workflowConclusion } from '../domain/github/ci-status.ts';
-import { commitTailStartsAt } from '../domain/github/commit.ts';
+import { commitTailBranches, commitTailStartsAt, pushedCommits } from '../domain/github/commit.ts';
 import type { GithubReconcileSource, RemoteMirror, RemotePullRequestInput, ReconcileCommitInput, ReconcileIssueInput } from '../domain/github/reconcile.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { createGithubInstallationApp, type GithubAppCredentials, type GithubCallLog } from './client.ts';
 
 const ROUTE_ISSUES = 'GET /repos/{owner}/{repo}/issues';
 const ROUTE_PULLS = 'GET /repos/{owner}/{repo}/pulls';
+const ROUTE_BRANCHES = 'GET /repos/{owner}/{repo}/branches';
 const ROUTE_COMMITS = 'GET /repos/{owner}/{repo}/commits';
 const ROUTE_RUNS = 'GET /repos/{owner}/{repo}/actions/runs';
 const PAGE_SIZE = 100;
@@ -27,13 +28,14 @@ interface InstalledRepository {
 export interface GithubReconcileApi {
   issues(owner: string, repo: string): Promise<readonly unknown[]>;
   pullRequests(owner: string, repo: string): Promise<readonly unknown[]>;
-  commits(owner: string, repo: string, since: string): Promise<readonly unknown[]>;
+  branches(owner: string, repo: string): Promise<readonly string[]>;
+  commits(owner: string, repo: string, since: string, branch: string): Promise<readonly unknown[]>;
   latestConclusion(owner: string, repo: string, selector: { branch: string } | { sha: string }): Promise<string | null>;
 }
 
 /** Маршруты сверки. Все чтения. */
 export function githubReconcileRoutes(): readonly string[] {
-  return [ROUTE_ISSUES, ROUTE_PULLS, ROUTE_COMMITS, ROUTE_RUNS];
+  return [ROUTE_ISSUES, ROUTE_PULLS, ROUTE_BRANCHES, ROUTE_COMMITS, ROUTE_RUNS];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -132,7 +134,9 @@ function listOf(body: unknown, message: string): unknown[] {
 /**
  * Снимок репозитория из чтения API.
  * Issue, который GitHub отдал как pull request, в долю не входит.
+ * Коммиты читаются со всех git-веток окна. Один sha — одна запись.
  * Коммит без логина автора в хвост не входит.
+ * CI в снимке — по-прежнему только основной ветки.
  */
 export async function remoteMirrorFromApi(
   api: GithubReconcileApi,
@@ -142,10 +146,10 @@ export async function remoteMirrorFromApi(
   const owner = repository.owner;
   const repo = repository.name;
   const since = new Date(commitTailStartsAt(now)).toISOString();
-  const [issueBodies, pullBodies, commitBodies, branchConclusion] = await Promise.all([
+  const [issueBodies, pullBodies, branchNames, branchConclusion] = await Promise.all([
     api.issues(owner, repo),
     api.pullRequests(owner, repo),
-    api.commits(owner, repo, since),
+    api.branches(owner, repo),
     api.latestConclusion(owner, repo, { branch: repository.defaultBranch }),
   ]);
   const issues: ReconcileIssueInput[] = [];
@@ -163,11 +167,15 @@ export async function remoteMirrorFromApi(
       ciStatus: workflowConclusion(conclusion),
     });
   }
-  const commits: ReconcileCommitInput[] = [];
-  for (const body of commitBodies) {
-    const commit = parseCommit(body);
-    if (commit !== null) commits.push(commit);
+  const read: ReconcileCommitInput[] = [];
+  for (const branch of commitTailBranches(repository.defaultBranch, branchNames)) {
+    const bodies = await api.commits(owner, repo, since, branch);
+    for (const body of bodies) {
+      const commit = parseCommit(body);
+      if (commit !== null) read.push(commit);
+    }
   }
+  const commits = pushedCommits(read);
   return {
     defaultBranch: repository.defaultBranch,
     defaultBranchCi: workflowConclusion(branchConclusion),
@@ -201,8 +209,18 @@ function apiFrom(reader: GithubGet): GithubReconcileApi {
     pullRequests(owner, repo) {
       return collectPages(reader, ROUTE_PULLS, { owner, repo, state: STATE_ALL }, 'список pull request не прочитан');
     },
-    commits(owner, repo, since) {
-      return collectPages(reader, ROUTE_COMMITS, { owner, repo, since }, 'хвост коммитов не прочитан');
+    async branches(owner, repo) {
+      const rows = await collectPages(reader, ROUTE_BRANCHES, { owner, repo }, 'список веток не прочитан');
+      const names: string[] = [];
+      for (const row of rows) {
+        if (!isRecord(row)) continue;
+        const name = text(row.name);
+        if (name !== null) names.push(name);
+      }
+      return names;
+    },
+    commits(owner, repo, since, branch) {
+      return collectPages(reader, ROUTE_COMMITS, { owner, repo, since, sha: branch }, 'хвост коммитов не прочитан');
     },
     async latestConclusion(owner, repo, selector) {
       const parameters: Record<string, string | number> = { owner, repo, status: RUN_COMPLETED, per_page: 1 };
