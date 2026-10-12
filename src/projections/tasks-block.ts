@@ -46,8 +46,10 @@ export const ADD_TASK_PROMPT = 'Напишите формулировку.';
 /** Callback кнопки. Номера задачи нет: канвас уже называет проект. */
 export const ADD_TASK_DATA = 'task:add';
 
-/** Промежуток между кнопками второй строки, как в макете. */
+/** Промежуток между «подтвердить» и «вернуть». День задачи сюда не входит. */
 export const TASK_LINE_GAP = ' · ';
+
+const DAY_DOT = '·';
 
 const TASK_CANVAS_ACTIONS = {
   plan: TASK_PLAN_LABEL,
@@ -78,10 +80,14 @@ export function taskDayMark(day: number): string {
   return `${String(day)}-й день`;
 }
 
-/** День на канвасе: жирный «Nд.», без тире. Слов «N-й день» нет. */
-export function canvasDayMark(day: number): string | null {
-  if (day < CANVAS_DAY_MARK_FROM) return null;
-  return `${String(day)}д.`;
+/**
+ * День на канвасе: точка на каждый день между названием и кнопкой.
+ * Меньше порога — одна точка, чтобы кнопка не слиплась с названием.
+ * Пробела между точками нет. «Nд.» нет.
+ */
+export function canvasDayGap(day: number): string {
+  const count = day < CANVAS_DAY_MARK_FROM ? 1 : day;
+  return ` ${DAY_DOT.repeat(count)} `;
 }
 
 /** Кнопка галочки. У `BLOCKED` это по-прежнему ◻️, кирпич — отдельный бейдж. */
@@ -91,16 +97,14 @@ export function taskStatusMark(status: string): string {
 }
 
 /**
- * Первая строка абзаца: значок дня, отметка и название.
+ * Первая строка абзаца: отметка и название. День — точки перед кнопкой.
  * У проверки дня нет и слов «на подтверждении» нет.
  */
 export function taskFirstLine(task: TaskFirstLine): string {
   const mark = taskStatusMark(task.status);
   if (task.status === REVIEW) return `${mark} ${task.title}`;
-  const day = canvasDayMark(task.day);
   const badge = task.status === BLOCKED ? `${TASK_BLOCKED_MARK} ` : '';
-  const head = day === null ? `${badge}${mark}` : `${day} ${badge}${mark}`;
-  return `${head} ${task.title}`;
+  return `${badge}${mark} ${task.title}`;
 }
 
 function taskAction(action: TaskCanvasAction, taskNumber: number): CanvasPiece {
@@ -124,19 +128,14 @@ export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
 }
 
 /**
- * Абзац задачи: значок дня текстом, отметка — кнопка.
+ * Абзац задачи: отметка — кнопка, день — точки перед «в план».
  * «в план» в той же строке. У подтверждения кнопки — со следующей.
  */
 export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const review = task.status === REVIEW;
   const mark = taskStatusMark(task.status);
-  const day = review ? null : canvasDayMark(task.day);
-  const tail = review ? ` ${task.title}\n` : ` ${task.title}${TASK_LINE_GAP}`;
+  const tail = review ? ` ${task.title}\n` : ` ${task.title}${canvasDayGap(task.day)}`;
   const pieces: CanvasPiece[] = [];
-  if (day !== null) {
-    pieces.push({ kind: 'bold', text: day });
-    pieces.push({ kind: 'text', text: ' ' });
-  }
   if (!review && task.status === BLOCKED) pieces.push({ kind: 'text', text: `${TASK_BLOCKED_MARK} ` });
   pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) });
   pieces.push({ kind: 'text', text: tail });
