@@ -32,7 +32,7 @@
 | E-12 | Связь issues | `blocked by` или sub-issue между двумя issues | `issue_dependencies` | `issue_id`, `depends_on_issue_id`, `link_type` | `issue_id + depends_on_issue_id + link_type` | `github` | события связей issues | R-384, R-385 |
 | E-13 | Milestone | факт GitHub с названием и сроком | `milestones` | `id`, `repository_id`, `milestone_number`, `title`, `state`, `due_on` | `id`; природный `repository_id + milestone_number` | `github` | webhook `milestone` | R-189, R-372, R-193 |
 | E-14 | Pull request | открытый или смерженный PR с CI и автором | `pull_requests` | `id`, `repository_id`, `pull_request_number`, `title`, `author_login`, `state`, `ci_status`, `updated_at`, `merged_at`, `merged_by_login` | `id`; природный `repository_id + pull_request_number` | `github` | webhook `pull_request`, `workflow_run` | R-368, R-369 |
-| E-15 | Коммит | хвост коммитов, а не вся история | `commits` | `id`, `repository_id`, `sha`, `message`, `author_login`, `created_at` | `id`; природный `repository_id + sha` | `github` | webhook `push` | R-370, R-920, R-921 |
+| E-15 | Коммит | хвост коммитов всех git-веток, а не вся история | `commits` | `id`, `repository_id`, `sha`, `message`, `author_login`, `created_at` | `id`; природный `repository_id + sha` | `github` | webhook `push`, сверка | R-370, R-920, R-921, R-1084 |
 | E-16 | Снимок доли | доля бэклога проекта на сутки | `progress_snapshots` | `id`, `project_id`, `progress`, `created_at` | `id` | `progress` | раз в сутки | R-466, R-188 |
 | E-17 | Событие | факт в журнале, только дополняется | `events` | `id`, `source`, `event_type`, `payload`, `created_at` | `id` | `events` | все контексты | R-934 |
 
@@ -56,7 +56,7 @@
 | L-12 | `depends_on` | Связь issues | Issue | N:1, дважды | `blocked by` и sub-issues дописываются к issue в срезе; порядок плана от них не зависит | `github.*` | R-384, R-385, R-387 |
 | L-13 | `in_repo` | Milestone | Репозиторий | N:1 | факт GitHub, не этап задач | `github.*` | R-190 |
 | L-14 | `in_repo` | Pull request | Репозиторий | N:1 | зеркало открытых и смерженных PR | `github.*` | R-368 |
-| L-15 | `in_repo` | Коммит | Репозиторий | N:1 | хвост коммитов | `github.*` | R-370 |
+| L-15 | `in_repo` | Коммит | Репозиторий | N:1 | хвост коммитов всех git-веток | `github.*` | R-370, R-1084 |
 | L-16 | `measures` | Снимок доли | Проект | N:1 | у проектов одного репозитория доля одна | `progress.snapshot_taken` | R-466, R-174 |
 | L-17 | `known_as` | Пользователь | логины зеркала | по значению | `github_login` сопоставляется с логинами зеркала в момент показа, без внешнего ключа; несопоставленный логин остаётся логином | — | R-422, R-287, R-288 |
 | L-18 | нет связи | Задача | зеркало GitHub | — | задача не ссылается на issue, PR и коммит; номер issue в названии связью не считается | — | R-074, R-077, R-214, R-242, R-781 |

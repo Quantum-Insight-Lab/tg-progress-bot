@@ -37,7 +37,7 @@
 | A-23 | Записать свой логин GitHub; шаг можно пропустить | сам человек | одна строка | `user.github_login_set` | U-9, U-15 | R-559, R-521 |
 | A-24 | Сменить настройку проекта: имя, описание, таймзону, супергруппу, роль участника | корень | одно поле | `project.settings_changed` | U-19 | R-513, R-514, R-515, R-516, R-518 |
 | A-25 | Удалить участника; его незакрытые задачи снимаются | корень | выбор и подтверждение | `project.member_removed` | U-7 | R-251, R-517 |
-| A-26 | Изменить репозиторий в GitHub: issue, PR, коммит, milestone, связи issues | разработчики, вне бота | штатное действие в GitHub | `github.issue_changed`, `github.pull_request_changed`, `github.commits_pushed`, `github.milestone_changed`, `github.issue_links_changed` | U-2, U-11, U-12 | R-345, R-346, R-347, R-436, R-437, R-438 |
+| A-26 | Изменить репозиторий в GitHub: issue, PR, коммит, milestone, связи issues | разработчики, вне бота | штатное действие в GitHub | `github.issue_changed`, `github.pull_request_changed`, `github.commits_pushed`, `github.milestone_changed`, `github.issue_links_changed` | U-2, U-11, U-12 | R-345, R-346, R-347, R-436, R-437, R-438, R-1084 |
 | A-27 | Провалить CI основной git-ветки | CI, вне бота | автоматически | `github.workflow_completed` | U-5, U-11 | R-271, R-348 |
 | A-37 | Пересобрать сегодняшний канвас одного исполнителя: `/rebuild` в личке, проект и участник. Дата — сутки проекта. Прошлый день команда не трогает | корень | одна команда | `canvas.rebuild_requested` | — | derived: разбор инцидента, канвас расходится с состоянием |
 

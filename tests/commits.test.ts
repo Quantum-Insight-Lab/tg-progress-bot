@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 import { COMMITS_TAIL_DAYS } from '../src/config/constants.ts';
-import { commitKeptInTail, commitNaturalKey, defineCommit, type Commit } from '../src/domain/github/commit.ts';
+import { commitKeptInTail, commitNaturalKey, commitTailBranches, defineCommit, type Commit } from '../src/domain/github/commit.ts';
 import { githubWriteCommands, recordGithubDelivery, type GithubDelivery, type PushDelivery } from '../src/domain/github/delivery.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
 import { DOMAIN_ERROR } from '../src/domain/shared/errors.ts';
@@ -146,6 +146,11 @@ describe('E-15 коммит — таблица commits', () => {
 
   afterEach(async () => {
     await Promise.all(opened.splice(0).map((item) => item.close()));
+  });
+
+  it('хвост сверки включает все git-ветки, основная одна', () => {
+    expect(commitTailBranches('main', ['dev', 'main', ' feature ', ''])).toEqual(['main', 'dev', 'feature']);
+    expect(commitTailBranches('main', [])).toEqual(['main']);
   });
 
   it('поля коммита: id, репозиторий, sha, сообщение, автор и дата', () => {
