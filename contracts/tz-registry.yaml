@@ -1353,3 +1353,9 @@ atoms:
   R-1087: { kind: view, scope: R-018 }
   R-1088: { kind: view, scope: R-018 }
   R-1089: { kind: view, scope: R-018 }
+
+  # Отметки канваса — круги одного набора
+  R-1090: { kind: view, scope: R-018 }
+  R-1091: { kind: view, scope: R-018 }
+  R-1092: { kind: view, scope: R-018 }
+  R-1093: { kind: view, scope: R-019 }

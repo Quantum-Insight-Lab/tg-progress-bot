@@ -686,7 +686,7 @@ describe('бот принимает план и приоритет по callback
     const afterPlan = calls.filter((call) => call.method === 'editMessageText');
     expect(afterPlan).toHaveLength(2);
     const plannedPayload = JSON.stringify(afterPlan[1]?.payload);
-    expect(plannedPayload).toContain('🗓️');
+    expect(plannedPayload).toContain('🟡');
     expect(plannedPayload).not.toContain('План');
     expect(plannedPayload).toContain('Классификация сигнала');
     expect(plannedPayload).toContain('task:resume:1');
@@ -696,7 +696,7 @@ describe('бот принимает план и приоритет по callback
     expect(plannedPayload).not.toContain('high');
     expect(plannedPayload).not.toContain('task:mark:1');
     expect(plannedPayload).not.toContain('task:plan:1');
-    expect(plannedPayload).not.toContain('◻️');
+    expect(plannedPayload).not.toContain('⚪️');
     expect(calls.filter((call) => call.method === 'sendRichMessage')).toHaveLength(1);
 
     const foreign = await httpStatus(

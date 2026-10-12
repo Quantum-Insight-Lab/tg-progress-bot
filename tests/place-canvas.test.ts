@@ -649,12 +649,12 @@ describe('канвас выставляется в топик', () => {
       canvasDate: '2026-09-28',
       sections: { tasks: tasksBlockParagraphs(gate.sent[0]?.tasks ?? []) },
     }).blocks.map((block) => visibleCanvas(block.text)).join('\n');
-    expect(text).toContain('◻️ Классификация сигнала');
-    expect(text).toContain('⛔ ◻️ Ждёт ответ');
-    expect(text).toContain('✅ Черновик карточки');
+    expect(text).toContain('⚪️ Классификация сигнала');
+    expect(text).toContain('🔴 Ждёт ответ');
+    expect(text).toContain('🟢 Черновик карточки');
     expect(text).not.toContain('на подтверждении');
-    expect(text).not.toMatch(/◻️ \d+ —/);
-    expect(text).not.toMatch(/✅ \d+ —/);
+    expect(text).not.toMatch(/⚪️ \d+ —/);
+    expect(text).not.toMatch(/🟢 \d+ —/);
     expect(text).not.toContain('На потом');
     expect(text).not.toContain('Уже подтверждена');
     expect(text).not.toContain('Снятая');
@@ -678,9 +678,9 @@ describe('канвас выставляется в топик', () => {
       canvasDate: '2026-09-28',
       sections: { tasks: tasksBlockParagraphs(gate.edited[0]?.home.tasks ?? []) },
     }).blocks.map((block) => visibleCanvas(block.text)).join('\n');
-    expect(redrawn).toContain('◻️ Черновик карточки');
+    expect(redrawn).toContain('⚪️ Черновик карточки');
     expect(redrawn).not.toContain('на подтверждении');
-    expect(redrawn).not.toContain('✅');
+    expect(redrawn).not.toContain('🟢');
   });
 
   it('INV-08 R-495 план канваса — PLANNED исполнителя по приоритету, затем по дате', async () => {
@@ -749,7 +749,7 @@ describe('канвас выставляется в топик', () => {
         plan: planBlockParagraphs(gate.sent[0]?.plan ?? []),
       },
     }).blocks.map((block) => visibleCanvas(block.text)).join('\n');
-    expect(text).toContain('🗓️');
+    expect(text).toContain('🟡');
     expect(text).not.toContain('\nПлан');
     expect(text).toContain('высокий ранний');
     expect(text).toContain('высокий поздний');
@@ -762,8 +762,8 @@ describe('канвас выставляется в топик', () => {
     expect(text).not.toContain('task:priority:');
     expect(text).not.toContain('Чужой план');
     expect(text).not.toContain('Уже подтверждена');
-    expect(text).not.toContain('◻️ 3 —');
-    expect(text).not.toContain('✅');
+    expect(text).not.toContain('⚪️ 3 —');
+    expect(text).not.toContain('🟢');
   });
 
   it('INV-24 смена таймзоны не переписывает выставленный канвас; новые сутки дают другое сообщение', async () => {
@@ -1016,7 +1016,7 @@ describe('канвас выставляется в топик', () => {
     });
     expect(message.blocks.map((block) => visibleCanvas(block.text))).toEqual([
       'ПРОЕКТ: Альфа · 28.09',
-      '◻️ Классификация сигнала · в план',
+      '⚪️ Классификация сигнала · в план',
     ]);
   });
 
