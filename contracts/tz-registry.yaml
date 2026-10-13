@@ -1401,3 +1401,10 @@ atoms:
   R-1127: { kind: rule, scope: R-001 }
   R-1128: { kind: rule, scope: R-001 }
   R-1129: { kind: rule, scope: R-001 }
+  R-1130: { kind: view, scope: R-001 }
+  R-1131: { kind: view, scope: R-001 }
+  R-1132: { kind: view, scope: R-001 }
+  R-1133: { kind: view, scope: R-001 }
+  R-1134: { kind: view, scope: R-001 }
+  R-1135: { kind: view, scope: R-001 }
+  R-1136: { kind: view, scope: R-001 }
