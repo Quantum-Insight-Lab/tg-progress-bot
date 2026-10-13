@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_INTERVAL_MS, CANVAS_PICTURE_MAX_HEIGHT, CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { canvasDayTimezone } from '../src/domain/shared/project-time.ts';
 import { boardHtml, canvasPictureFresh, evenPictureHeight, githubHtml } from '../src/infrastructure/canvas-picture.ts';
-import { topicCanvasRows, topicProjectHeading, topicShareBar, topicTempoLine, type TopicProjectView } from '../src/projections/topic-canvas.ts';
+import {
+  TOPIC_PROJECT_MARK,
+  topicCanvasRows,
+  topicDivergenceShown,
+  topicProjectHeading,
+  topicShareBar,
+  topicTempoLine,
+  type TopicProjectView,
+} from '../src/projections/topic-canvas.ts';
 import { TASK_STATUS_BLOCKED, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED } from '../src/domain/tasks/status.ts';
 
 const alpha = '00000000-0000-4000-8000-0000000000aa';
@@ -98,6 +106,27 @@ describe('канвас топика', () => {
     expect(boardHtml(projects, 8)).toContain('data-row');
     expect(boardHtml(projects, 8)).toContain('1080px');
     expect(boardHtml(projects, 8)).toContain('height:auto');
+  });
+
+  it('R-1120 без задач на канвасе жёлтая строка пишется, событие сигнала не нужно', () => {
+    const empty = project({ projectName: 'conveyor', share: null, github: null });
+    expect(topicDivergenceShown(empty)).toBe(true);
+    expect(textOf(topicCanvasRows([empty], 0, false))).toContain(`conveyor: В репозитории есть движение, в задачах за сутки тишина`);
+    expect(githubHtml([empty])).toContain('conveyor: В репозитории есть движение, в задачах за сутки тишина');
+    const busy = project({
+      projectName: 'progress-bot',
+      tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
+    });
+    expect(topicDivergenceShown(busy)).toBe(false);
+    expect(githubHtml([busy])).not.toContain('репозитории есть движение');
+  });
+
+  it('R-1121 перед именем проекта стрелка вниз, круги остаются', () => {
+    const rows = topicCanvasRows(projects, 0, false);
+    const text = textOf(rows);
+    expect(text).toContain(`${TOPIC_PROJECT_MARK} progress-bot`);
+    expect(text).toContain('⚪️ Собрать');
+    expect(text).toContain('🟡 Потом');
   });
 
   it('R-1108 R-1109 темп ноль — это ноль, сутки чата важнее проекта', () => {

@@ -2,7 +2,7 @@ import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import type { Clock } from '../shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { matchesCurrentGithubLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
-import { PRIVATE_CHAT } from './create-project.ts';
+import { inSettingsPlace } from './create-project.ts';
 import type { User } from './user.ts';
 
 export { matchesCurrentGithubLogin, normalizeGithubLogin, sameGithubLogin } from '../shared/github-login-match.ts';
@@ -91,8 +91,8 @@ export async function setOwnGithubLogin(
   clock: Clock,
   input: OwnGithubLogin,
 ): Promise<User> {
-  if (input.chat !== PRIVATE_CHAT) {
-    throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_CHAT, 'логин GitHub записывается в личке');
+  if (!inSettingsPlace(input.chat)) {
+    throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_CHAT, 'логин GitHub записывается в личке или в топике исполнителя');
   }
   const idempotencyKey = idempotencyKeyOf(input.idempotencyKey);
   const actor = input.actor;

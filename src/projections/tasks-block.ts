@@ -47,6 +47,10 @@ export const ADD_TASK_PROMPT = 'Напишите формулировку.';
 /** Callback кнопки. Номера задачи нет: канвас уже называет проект. */
 export const ADD_TASK_DATA = 'task:add';
 
+export const CANVAS_SETTINGS_LABEL = 'Настройки';
+
+export const CANVAS_SETTINGS_DATA = 'canvas:settings';
+
 /** Промежуток между «подтвердить» и «вернуть». День задачи сюда не входит. */
 export const TASK_LINE_GAP = ' · ';
 

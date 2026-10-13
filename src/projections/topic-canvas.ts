@@ -35,6 +35,14 @@ export interface TopicCanvasRow {
 
 const PERCENT_SCALE = 100;
 
+/** Стрелка перед жирным именем проекта. Круги задач не трогает. */
+export const TOPIC_PROJECT_MARK = '⬇️';
+
+/** Жёлтая строка: сигнал 3.3 или на канвасе нет ни одной задачи проекта. */
+export function topicDivergenceShown(project: TopicProjectView): boolean {
+  return project.divergence || (project.tasks.length === 0 && project.plan.length === 0);
+}
+
 /** «1 ПРОЕКТ», «2 ПРОЕКТА», «5 ПРОЕКТОВ». */
 export function topicProjectHeading(count: number): string {
   const mod10 = count % 10;
@@ -94,7 +102,6 @@ function plaqueLines(project: TopicProjectView): string[] {
   const repo = project.github === null ? project.projectName.trim() : `${project.github.owner}/${project.github.name}`;
   if (project.defaultBranchCiRed) lines.push(`${repo}: ${BLOCKER_DEFAULT_BRANCH_CI}`);
   for (const pullRequest of project.stalledPullRequests) lines.push(blockerPullRequestText(pullRequest));
-  if (project.divergence) lines.push(`${project.projectName.trim()}: ${DIVERGENCE_LINE}`);
   return lines;
 }
 
@@ -126,7 +133,7 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
     const plan = planBlockParagraphs(project.plan);
     if (tasks.length === 0 && plan.length === 0) continue;
     rows.push({
-      paragraph: { pieces: [{ kind: 'bold', text: project.projectName.trim() }] },
+      paragraph: { pieces: [{ kind: 'bold', text: `${TOPIC_PROJECT_MARK} ${project.projectName.trim()}` }] },
       kind: 'tasks',
     });
     for (const paragraph of tasks) rows.push({ paragraph, kind: 'tasks' });
@@ -137,11 +144,18 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
     let connected = false;
     for (const project of projects) {
       const line = githubLine(project);
-      if (line === null) continue;
-      connected = true;
-      rows.push({ paragraph: { pieces: [{ kind: 'text', text: line }] }, kind: 'github' });
-      for (const plaque of plaqueLines(project)) {
-        rows.push({ paragraph: { pieces: [{ kind: 'text', text: plaque }] }, kind: 'github' });
+      if (line !== null) {
+        connected = true;
+        rows.push({ paragraph: { pieces: [{ kind: 'text', text: line }] }, kind: 'github' });
+        for (const plaque of plaqueLines(project)) {
+          rows.push({ paragraph: { pieces: [{ kind: 'text', text: plaque }] }, kind: 'github' });
+        }
+      }
+      if (topicDivergenceShown(project)) {
+        rows.push({
+          paragraph: { pieces: [{ kind: 'text', text: `${project.projectName.trim()}: ${DIVERGENCE_LINE}` }] },
+          kind: 'github',
+        });
       }
     }
     if (!connected) {

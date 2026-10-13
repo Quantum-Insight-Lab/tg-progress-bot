@@ -2,7 +2,7 @@ import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import type { Clock } from '../shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { defineDailyCron } from './chat.ts';
-import { PRIVATE_CHAT } from './create-project.ts';
+import { inSettingsPlace } from './create-project.ts';
 import { LEAD_ROLE, type ProjectRole } from './member.ts';
 import type { User } from './user.ts';
 
@@ -101,8 +101,8 @@ export interface ScheduleActions {
 }
 
 async function authorize(store: ScheduleStore, actor: User | null, chat: string, projectId: string): Promise<User> {
-  if (chat !== PRIVATE_CHAT) {
-    throw new DomainError(DOMAIN_ERROR.SCHEDULE_CHAT, 'расписание задаётся в личке');
+  if (!inSettingsPlace(chat)) {
+    throw new DomainError(DOMAIN_ERROR.SCHEDULE_CHAT, 'расписание задаётся в личке или в топике исполнителя');
   }
   if (actor === null) throw new DomainError(DOMAIN_ERROR.SCHEDULE_ACCESS, 'нет доступа');
   if (actor.isRoot) return actor;

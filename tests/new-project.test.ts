@@ -280,7 +280,7 @@ describe('INV-19 проект заводится в личке', () => {
     const creation = createProjectCreation(handle.db, silentLogger, clock);
     const fields = parseNewProjectMessage(projectText);
     if (fields === null) throw new Error('сообщение проекта');
-    const reply = await replyToNewProject('supergroup', rootAccount, '45', fields, creation);
+    const reply = await replyToNewProject('group', rootAccount, '45', fields, creation);
     expect(reply).toBeNull();
     expect(await countProjects(handle.db)).toBe(0);
     expect(await projectEvents(handle.db)).toEqual([]);
@@ -291,7 +291,7 @@ describe('INV-19 проект заводится в личке', () => {
         name: 'Альфа',
         description: 'учёт команды',
         timezone: '+180',
-        chat: 'supergroup',
+        chat: 'group',
         idempotencyKey: '45',
       }),
     ).rejects.toMatchObject({ code: DOMAIN_ERROR.PROJECT_CHAT });
@@ -406,7 +406,7 @@ describe('«Новый проект» в процессе', () => {
     });
     running.bot.api.config.use(captureReplies(sent));
 
-    const group = await post(50, rootAccount, { id: -100, type: 'supergroup' }, projectText);
+    const group = await post(50, rootAccount, { id: -100, type: 'group' }, projectText);
     expect(group).toBe(200);
     expect(sent).toEqual([]);
     expect(await countProjects(handle.db)).toBe(0);

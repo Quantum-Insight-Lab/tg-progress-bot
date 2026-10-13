@@ -330,7 +330,7 @@ describe('INV-27 рассылка живёт на группе и включен
     expect((await stored(fixture.db)).dailyCron).toBe('18:30');
 
     const outside = await replyToScheduleMessage(
-      'supergroup',
+      'group',
       rootAccount,
       { kind: 'set', projectName: 'Альфа', dailyTime: '12:00' },
       'group',
@@ -386,7 +386,7 @@ describe('INV-27 рассылка живёт на группе и включен
     expect(denied?.text).toBe(SCHEDULE_CLEAR_ROOT);
     expect((await stored(fixture.db)).dailyCron).toBe('19:00');
 
-    const outside = await replyToClearSchedule('supergroup', rootAccount, fixture.alphaId, 'button-group', actions);
+    const outside = await replyToClearSchedule('group', rootAccount, fixture.alphaId, 'button-group', actions);
     expect(outside).toBeNull();
 
     const cleared = await replyToClearSchedule('private', rootAccount, fixture.alphaId, 'button-root', actions);

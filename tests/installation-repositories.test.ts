@@ -205,7 +205,7 @@ describe('INV-19 репозитории установки смотрит рук
     await expect(
       showInstallationRepositories(audience({ isRoot: true, leadsProject: false }), source, store, {
         telegramUserId: '1001',
-        chat: 'supergroup',
+        chat: 'group',
         idempotencyKey: 'g1',
       }),
     ).rejects.toMatchObject({ code: DOMAIN_ERROR.REPOSITORY_CHAT });
@@ -228,7 +228,7 @@ describe('INV-19 репозитории установки смотрит рук
     expect(refused).not.toContain('acme');
     expect(await countRepositories(handle.db)).toBe(0);
 
-    const quiet = await replyToRepositories('supergroup', { id: 1001, is_bot: false }, 'g2', actions);
+    const quiet = await replyToRepositories('group', { id: 1001, is_bot: false }, 'g2', actions);
     expect(quiet).toBeNull();
     expect(await countRepositories(handle.db)).toBe(0);
 
@@ -397,7 +397,7 @@ describe('бот показывает репозитории установки'
     const memberReply = await post(message(902, 1003, 'private'));
     expect(memberReply).toEqual([REPOSITORIES_ACCESS]);
     expect(memberReply[0]).not.toContain('acme');
-    const groupReply = await post(message(903, 1001, 'supergroup'));
+    const groupReply = await post(message(903, 1001, 'group'));
     expect(groupReply).toEqual([]);
     expect(await countRepositories(handle.db)).toBe(1);
   });

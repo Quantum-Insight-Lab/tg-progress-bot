@@ -1,7 +1,13 @@
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 
-/** Личка — единственный вход, где показывают репозитории установки. */
+/** Личка или топик исполнителя. */
 const PRIVATE_CHAT = 'private';
+
+const SETTINGS_TOPIC_CHAT = 'supergroup';
+
+function inSettingsPlace(chat: string): boolean {
+  return chat === PRIVATE_CHAT || chat === SETTINGS_TOPIC_CHAT;
+}
 
 /** Репозиторий установки GitHub App. Ключ зеркала — `id` GitHub. */
 export interface Repository {
@@ -110,8 +116,8 @@ export async function showInstallationRepositories(
   store: RepositoryStore,
   input: ShowInstallationRepositories,
 ): Promise<Repository[]> {
-  if (input.chat !== PRIVATE_CHAT) {
-    throw new DomainError(DOMAIN_ERROR.REPOSITORY_CHAT, 'репозитории установки показываются в личке');
+  if (!inSettingsPlace(input.chat)) {
+    throw new DomainError(DOMAIN_ERROR.REPOSITORY_CHAT, 'репозитории установки показываются в личке или в топике исполнителя');
   }
   if (input.idempotencyKey.trim().length === 0) {
     throw new DomainError(DOMAIN_ERROR.REPOSITORY_IDEMPOTENCY_KEY, 'ключ идемпотентности пуст');

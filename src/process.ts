@@ -70,6 +70,7 @@ import { attachSchedule } from './telegram/schedule.ts';
 import { attachReport, renderReportDocuments } from './telegram/report.ts';
 import { attachProjectRepository, deliverProjectRepositoryStep } from './telegram/connect-repository.ts';
 import { attachInstallationRepositories } from './telegram/installation-repositories.ts';
+import { attachCanvasSettings, attachCanvasSettingsGate } from './telegram/canvas-settings.ts';
 import { attachSettings } from './telegram/settings.ts';
 import { attachGithubLogin, deliverGithubLoginPrompt } from './telegram/github-login.ts';
 import { attachParticipants } from './telegram/members.ts';
@@ -326,6 +327,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     const binding = createChatBinding(config.db, logger, config.clock);
     attachAccessGuard(bot, createAccessGate(config.db, logger, config.clock));
     attachStartCommand(bot, createUserRegistration(config.db, logger, config.clock));
+    attachCanvasSettingsGate(bot);
     attachNewProject(bot, createProjectCreation(config.db, logger, config.clock), (reply) => sendSupergroupRequest(reply, binding));
     const installation = createInstallationRepositories(config.db, installationSourceOf(config));
     const projectRepository = createProjectRepository(config.db, logger, config.clock);
@@ -375,6 +377,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       callTelegram('sendMessage', telegramUserId, null, () => bot.api.sendMessage(telegramUserId, text).then(() => undefined)),
     );
     attachSettings(bot, createProjectSettings(config.db, logger, config.clock));
+    attachCanvasSettings(bot, database);
     attachProjectRepository(bot, projectRepository, installation);
     attachInstallationRepositories(bot, installation);
     const redrawTaskCanvas = {

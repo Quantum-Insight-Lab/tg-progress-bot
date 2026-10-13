@@ -4,7 +4,7 @@ import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { projectCalendarDate } from '../shared/project-time.ts';
 import { isLocalHour, offsetFromLocalHour } from '../shared/utc-offset.ts';
 import { supergroupId } from './chat.ts';
-import { PRIVATE_CHAT } from './create-project.ts';
+import { inSettingsPlace } from './create-project.ts';
 import { defineProjectMember, type ProjectRole } from './member.ts';
 import { defineProject } from './project.ts';
 import type { User } from './user.ts';
@@ -101,8 +101,8 @@ export function memberRoleValue(userId: string, role: ProjectRole): string {
 }
 
 async function requireRoot(store: SettingsStore, actor: User | null, chat: string): Promise<User> {
-  if (chat !== PRIVATE_CHAT) {
-    throw new DomainError(DOMAIN_ERROR.SETTINGS_CHAT, 'настройки меняются в личке');
+  if (!inSettingsPlace(chat)) {
+    throw new DomainError(DOMAIN_ERROR.SETTINGS_CHAT, 'настройки меняются в личке или в топике исполнителя');
   }
   if (actor === null || !actor.isRoot) {
     const member = actor !== null && (await store.hasMembership(actor.id));

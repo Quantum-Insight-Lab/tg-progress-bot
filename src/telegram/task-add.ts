@@ -21,6 +21,7 @@ import {
   type TaskCommandPlace,
 } from './task-command.ts';
 import type { TaskCreation } from '../domain/tasks/create-task.ts';
+import { canvasSettingsOwnsUpdate } from './canvas-settings.ts';
 import { traceHandler } from './update-log.ts';
 
 /** Текст правки запроса. Отдельного сообщения нет, звука у правки нет. */
@@ -102,7 +103,7 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
     const text = message?.text?.trim();
     const topicId = message?.message_thread_id;
     const chat = ctx.chat;
-    if (text === undefined || text.startsWith('/') || topicId === undefined || chat?.type !== 'supergroup' || ctx.from === undefined || ctx.from.is_bot) {
+    if (canvasSettingsOwnsUpdate(ctx) || text === undefined || text.startsWith('/') || topicId === undefined || chat?.type !== 'supergroup' || ctx.from === undefined || ctx.from.is_bot) {
       await next();
       return;
     }

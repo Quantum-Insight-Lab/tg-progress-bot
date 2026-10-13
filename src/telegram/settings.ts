@@ -1,5 +1,5 @@
 import type { Bot } from 'grammy';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
+import { inSettingsPlace } from '../domain/projects/create-project.ts';
 import type { ProjectSettings, SettingsView, SettingUpdate } from '../domain/projects/settings.ts';
 import { offsetLabel } from '../domain/shared/utc-offset.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
@@ -156,7 +156,7 @@ export async function replyToSettings(
   idempotencyKey: string,
   actions: ProjectSettings,
 ): Promise<string | null> {
-  if (chatType !== PRIVATE_CHAT || from === undefined || from.is_bot) return null;
+  if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   if (request.kind === 'hint') return SETTINGS_HINT;
   if (request.kind === 'unknown-field') return SETTINGS_UNKNOWN_FIELD;
   if (request.kind === 'role-shape') return SETTINGS_ROLE_SHAPE;

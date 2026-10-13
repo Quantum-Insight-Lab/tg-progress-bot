@@ -1,5 +1,5 @@
 import { InlineKeyboard, type Bot } from 'grammy';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
+import { inSettingsPlace, PRIVATE_CHAT } from '../domain/projects/create-project.ts';
 import type { ScheduleActions, ScheduleBoard } from '../domain/projects/schedule.ts';
 import { offsetLabel } from '../domain/shared/utc-offset.ts';
 import { withParticipantsStep } from '../projections/onboarding-next.ts';
@@ -144,7 +144,7 @@ function replyOf(error: unknown): string | null {
 }
 
 function inPrivate(chatType: string | undefined, from: TelegramAccount | undefined): chatType is typeof PRIVATE_CHAT {
-  return chatType === PRIVATE_CHAT && from !== undefined && !from.is_bot;
+  return inSettingsPlace(chatType) && from !== undefined && !from.is_bot;
 }
 
 function textOf(view: ScheduleBoard): string {

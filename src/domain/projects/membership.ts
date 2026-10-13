@@ -1,7 +1,7 @@
 import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import type { Clock } from '../shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { PRIVATE_CHAT } from './create-project.ts';
+import { inSettingsPlace } from './create-project.ts';
 import { defineProjectMember, leadsTasks, MEMBER_ROLE, type ProjectMember, type ProjectRole } from './member.ts';
 import type { User } from './user.ts';
 
@@ -90,8 +90,8 @@ export interface MembershipActions {
 }
 
 async function requireRoot(store: MembershipStore, actor: User | null, chat: string): Promise<User> {
-  if (chat !== PRIVATE_CHAT) {
-    throw new DomainError(DOMAIN_ERROR.MEMBER_CHAT, 'участники меняются в личке');
+  if (!inSettingsPlace(chat)) {
+    throw new DomainError(DOMAIN_ERROR.MEMBER_CHAT, 'участники меняются в личке или в топике исполнителя');
   }
   if (actor === null || !actor.isRoot) {
     const member = actor !== null && (await store.hasMembership(actor.id));

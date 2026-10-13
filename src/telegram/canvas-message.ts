@@ -1,6 +1,6 @@
 import { InlineKeyboard, type Api } from 'grammy';
 import type { CanvasRichMessage } from '../projections/canvas-message.ts';
-import { ADD_TASK_DATA, ADD_TASK_LABEL } from '../projections/tasks-block.ts';
+import { ADD_TASK_DATA, ADD_TASK_LABEL, CANVAS_SETTINGS_DATA, CANVAS_SETTINGS_LABEL } from '../projections/tasks-block.ts';
 
 export interface CanvasPictureFile {
   field: string;
@@ -32,9 +32,9 @@ function assertNoChecklist(message: CanvasRichMessage): void {
   }
 }
 
-/** Одна кнопка под сообщением канваса. */
+/** Под сообщением канваса: «Добавить задачу» и «Настройки». */
 export function canvasAddTaskKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text(ADD_TASK_LABEL, ADD_TASK_DATA);
+  return new InlineKeyboard().text(ADD_TASK_LABEL, ADD_TASK_DATA).text(CANVAS_SETTINGS_LABEL, CANVAS_SETTINGS_DATA);
 }
 
 /**
@@ -80,7 +80,17 @@ export async function postRichCanvas(
   const add = form.append.bind(form);
   for (const [key, value] of Object.entries(fields)) add(key, value);
   add('rich_message', JSON.stringify(rich));
-  add('reply_markup', JSON.stringify({ inline_keyboard: [[{ text: ADD_TASK_LABEL, callback_data: ADD_TASK_DATA }]] }));
+  add(
+    'reply_markup',
+    JSON.stringify({
+      inline_keyboard: [
+        [
+          { text: ADD_TASK_LABEL, callback_data: ADD_TASK_DATA },
+          { text: CANVAS_SETTINGS_LABEL, callback_data: CANVAS_SETTINGS_DATA },
+        ],
+      ],
+    }),
+  );
   for (const file of files) add(file.field, new Blob([new Uint8Array(file.data)]), file.name);
   const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
   const body = (await response.json()) as { ok?: boolean; description?: string; result?: { message_id?: number } | boolean };
