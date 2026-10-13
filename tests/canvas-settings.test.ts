@@ -10,6 +10,7 @@ import {
   SETTINGS_CHAT_QUESTION,
   SETTINGS_EXAMPLE,
   SETTINGS_LOGIN_QUESTION,
+  githubLoginNeeded,
   SETTINGS_NAME_QUESTION,
   SETTINGS_TIME_QUESTION,
   TOPIC_NUMBER_QUESTION,
@@ -77,10 +78,17 @@ describe('настройки с канваса', () => {
     expect(REPORTS_NUMBER_QUESTION).toContain('12');
   });
 
+  it('R-1135 логин GitHub спрашивается при репозитории, только если его ещё нет', () => {
+    expect(githubLoginNeeded(null)).toBe(true);
+    expect(githubLoginNeeded('')).toBe(true);
+    expect(githubLoginNeeded('plyuschevmax')).toBe(false);
+    expect(SETTINGS_LOGIN_QUESTION).toContain('Ваш логин GitHub');
+    expect(SETTINGS_LOGIN_QUESTION).toContain('drost-dev');
+  });
+
   it('R-1136 остальные поля спрашивают, чего ждут, и дают пример', () => {
     expect(SETTINGS_NAME_QUESTION).toContain('Новое имя проекта');
     expect(SETTINGS_CHAT_QUESTION).toContain('-1002757819468');
-    expect(SETTINGS_LOGIN_QUESTION).toContain('drost-dev');
     expect(SETTINGS_TIME_QUESTION).toContain('19:00');
   });
 });
