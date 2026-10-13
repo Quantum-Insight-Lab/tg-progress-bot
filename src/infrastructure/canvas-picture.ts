@@ -27,7 +27,7 @@ function escapeHtml(value: string): string {
 
 function page(body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-    html,body{margin:0;background:#101613;color:#f4f1ea;font-family:"Golos Text","DejaVu Sans",sans-serif}
+    html,body{margin:0;height:auto;min-height:0;background:#101613;color:#f4f1ea;font-family:"Golos Text","DejaVu Sans",sans-serif}
     body{width:${String(CANVAS_PICTURE_WIDTH)}px;padding:28px;box-sizing:border-box}
     .head{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:28px;letter-spacing:.08em}
     .row{display:flex;gap:16px;align-items:center;margin-top:14px;font-size:22px}
@@ -109,8 +109,12 @@ async function paint(html: string): Promise<Buffer | null> {
     try {
       const page = await browser.newPage({ viewport: { width: CANVAS_PICTURE_WIDTH, height: CANVAS_PICTURE_MAX_HEIGHT } });
       await page.setContent(html, { waitUntil: 'load' });
+      const contentHeight = async (): Promise<number> => {
+        const box = await page.locator('body').boundingBox();
+        return box === null ? 0 : Math.ceil(box.height);
+      };
       let hidden = 0;
-      let height = (await page.evaluate('document.documentElement.scrollHeight')) as number;
+      let height = await contentHeight();
       while (height > CANVAS_PICTURE_MAX_HEIGHT) {
         const removed = (await page.evaluate(`() => {
           const rows = document.querySelectorAll('[data-row]');
@@ -121,7 +125,7 @@ async function paint(html: string): Promise<Buffer | null> {
         }`)) as boolean;
         if (!removed) break;
         hidden += 1;
-        height = (await page.evaluate('document.documentElement.scrollHeight')) as number;
+        height = await contentHeight();
       }
       if (hidden > 0) {
         await page.evaluate(
@@ -133,9 +137,10 @@ async function paint(html: string): Promise<Buffer | null> {
           }`,
           hidden,
         );
-        height = (await page.evaluate('document.documentElement.scrollHeight')) as number;
+        height = await contentHeight();
       }
       const shot = Math.min(height, CANVAS_PICTURE_MAX_HEIGHT);
+      if (shot < 1) return null;
       await page.setViewportSize({ width: CANVAS_PICTURE_WIDTH, height: shot });
       return await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: CANVAS_PICTURE_WIDTH, height: shot } });
     } finally {
