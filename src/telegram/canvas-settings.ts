@@ -49,6 +49,11 @@ export const SETTINGS_DESCRIPTION_QUESTION = settingsQuestion('Новое опи
 export const SETTINGS_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
 export const SETTINGS_CHAT_QUESTION = settingsQuestion('Номер супергруппы начинается с -100', '-1002757819468');
 export const SETTINGS_LOGIN_QUESTION = settingsQuestion('Ваш логин GitHub', 'drost-dev');
+
+/** Записанный логин при подключении репозитория снова не спрашивается. */
+export function githubLoginNeeded(login: string | null): boolean {
+  return login === null || login.trim().length === 0;
+}
 export const SETTINGS_TIME_QUESTION = settingsQuestion('Во сколько присылать ежедневный отчёт?', '19:00');
 
 export const NO_DESCRIPTION_LABEL = 'Без описания';
@@ -73,7 +78,6 @@ const FIELD = {
   chat: 'csf:chat',
   people: 'csf:people',
   role: 'csf:role',
-  login: 'csf:login',
   time: 'csf:time',
 } as const;
 
@@ -87,7 +91,7 @@ const TURN_OFF = 'cs:off';
 
 type PickNext = 'executor' | 'reports' | 'github' | 'rest';
 
-type TextField = 'name' | 'description' | 'timezone' | 'chat' | 'login' | 'time';
+type TextField = 'name' | 'description' | 'timezone' | 'chat' | 'time';
 
 type Flow =
   | { kind: 'new-name' }
@@ -101,6 +105,7 @@ type Flow =
   | { kind: 'reports-number'; projectName: string }
   | { kind: 'field-menu'; projectName: string }
   | { kind: 'field-text'; projectName: string; field: TextField }
+  | { kind: 'repo-login'; projectName: string }
   | { kind: 'role'; projectName: string; memberName: string };
 
 function expectsText(flow: Flow): boolean {
@@ -110,7 +115,8 @@ function expectsText(flow: Flow): boolean {
     flow.kind === 'new-hour' ||
     flow.kind === 'topic-number' ||
     flow.kind === 'reports-number' ||
-    flow.kind === 'field-text'
+    flow.kind === 'field-text' ||
+    flow.kind === 'repo-login'
   );
 }
 
@@ -163,7 +169,6 @@ function fieldKeyboard(): InlineKeyboard {
     .text('Участники', FIELD.people)
     .text('Роль', FIELD.role)
     .row()
-    .text('Логин GitHub', FIELD.login)
     .text('Время отчёта', FIELD.time);
 }
 
@@ -486,17 +491,55 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await done(slot, reply?.text ?? null);
       return;
     }
+    if (flow.kind === 'repo-login') {
+      if (text.length === 0) {
+        await askLogin(slot, flow.projectName);
+        return;
+      }
+      const reply = await replyToGithubLogin('supergroup', slot.from, String(slot.updateId), text, deps.githubLogin);
+      if (reply === null || reply.startsWith('Логин GitHub записан')) {
+        await openRepository(slot, flow.projectName);
+        return;
+      }
+      await askLogin(slot, flow.projectName);
+      return;
+    }
     if (flow.kind === 'field-text') {
       await applyField(slot, flow.projectName, flow.field, text);
     }
   };
 
-  async function applyField(slot: Slot, projectName: string, field: TextField, value: string): Promise<void> {
-    if (field === 'login') {
-      const reply = await replyToGithubLogin('supergroup', slot.from, String(slot.updateId), value, deps.githubLogin);
-      await done(slot, reply);
+  async function askLogin(slot: Slot, projectName: string): Promise<void> {
+    await ask(
+      slot,
+      { kind: 'repo-login', projectName },
+      SETTINGS_LOGIN_QUESTION,
+      new InlineKeyboard().text(SKIP_LOGIN_LABEL, SKIP_LOGIN),
+    );
+  }
+
+  async function openRepository(slot: Slot, projectName: string): Promise<void> {
+    const screen = await openProjectRepositoryStep(
+      'supergroup',
+      slot.from,
+      String(slot.updateId),
+      projectName,
+      deps.repository,
+      deps.installation,
+    );
+    await show(slot, screen?.text ?? projectName, screen?.markup);
+  }
+
+  async function repositoryAfterProject(slot: Slot, projectName: string): Promise<void> {
+    const person = await deps.githubLogin.find(String(slot.from.id));
+    if (githubLoginNeeded(person?.githubLogin ?? null)) {
+      await askLogin(slot, projectName);
       return;
     }
+    await openRepository(slot, projectName);
+  }
+
+  async function applyField(slot: Slot, projectName: string, field: TextField, value: string): Promise<void> {
     if (field === 'time') {
       const reply = await replyToScheduleMessage(
         'supergroup',
@@ -626,15 +669,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         );
         return;
       }
-      const screen = await openProjectRepositoryStep(
-        'supergroup',
-        slot.from,
-        String(slot.updateId),
-        project.name,
-        deps.repository,
-        deps.installation,
-      );
-      await show(slot, screen?.text ?? project.name, screen?.markup);
+      await repositoryAfterProject(slot, project.name);
     } finally {
       await ctx.answerCallbackQuery();
     }
@@ -721,9 +756,9 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         await ask(slot, { kind: 'reports-number', projectName: flow.projectName }, REPORTS_NUMBER_QUESTION);
         return;
       }
-      if (data === SKIP_LOGIN && flow?.kind === 'field-text' && flow.field === 'login') {
-        const reply = await replyToGithubLogin('supergroup', slot.from, String(slot.updateId), '', deps.githubLogin);
-        await done(slot, reply);
+      if (data === SKIP_LOGIN && flow?.kind === 'repo-login') {
+        await replyToGithubLogin('supergroup', slot.from, String(slot.updateId), '', deps.githubLogin);
+        await openRepository(slot, flow.projectName);
         return;
       }
       if (data === TURN_OFF && flow?.kind === 'field-text' && flow.field === 'time') {
@@ -785,11 +820,9 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       const markup =
         field === 'description'
           ? new InlineKeyboard().text(NO_DESCRIPTION_LABEL, NO_DESCRIPTION)
-          : field === 'login'
-            ? new InlineKeyboard().text(SKIP_LOGIN_LABEL, SKIP_LOGIN)
-            : field === 'time'
-              ? new InlineKeyboard().text(TURN_OFF_LABEL, TURN_OFF)
-              : undefined;
+          : field === 'time'
+            ? new InlineKeyboard().text(TURN_OFF_LABEL, TURN_OFF)
+            : undefined;
       await ask(slot, { kind: 'field-text', projectName: flow.projectName, field }, question, markup);
     } finally {
       await ctx.answerCallbackQuery();
@@ -838,7 +871,6 @@ function fieldOf(data: string): TextField | undefined {
   if (data === FIELD.name) return 'name';
   if (data === FIELD.description) return 'description';
   if (data === FIELD.timezone) return 'timezone';
-  if (data === FIELD.login) return 'login';
   if (data === FIELD.time) return 'time';
   return undefined;
 }
@@ -848,7 +880,6 @@ function fieldQuestion(field: TextField): string | null {
   if (field === 'description') return SETTINGS_DESCRIPTION_QUESTION;
   if (field === 'timezone') return SETTINGS_HOUR_QUESTION;
   if (field === 'chat') return SETTINGS_CHAT_QUESTION;
-  if (field === 'login') return SETTINGS_LOGIN_QUESTION;
   if (field === 'time') return SETTINGS_TIME_QUESTION;
   return null;
 }
