@@ -1,12 +1,64 @@
-import { InlineKeyboard, type Bot } from 'grammy';
+import { InlineKeyboard, type Api, type Bot } from 'grammy';
 import { sql, type Kysely } from 'kysely';
+import type { InstallationRepositories } from '../domain/github/repository.ts';
+import type { ProjectRepositoryActions } from '../domain/projects/connect-repository.ts';
+import { type ProjectCreation } from '../domain/projects/create-project.ts';
+import type { ExecutorTopicActions } from '../domain/projects/executor-topic.ts';
+import type { GithubLoginActions } from '../domain/projects/github-login.ts';
+import type { MembershipActions } from '../domain/projects/membership.ts';
+import type { ReportsTopicActions } from '../domain/projects/reports-topic.ts';
+import type { ScheduleActions } from '../domain/projects/schedule.ts';
+import type { ProjectSettings } from '../domain/projects/settings.ts';
 import type { Database } from '../infrastructure/database.ts';
 import { CANVAS_SETTINGS_DATA } from '../projections/tasks-block.ts';
+import { openProjectRepositoryStep } from './connect-repository.ts';
+import {
+  replyToCreateTopic,
+  replyToExecutorTopicMessage,
+  type CanvasNotice,
+  type TopicChannel,
+} from './executor-topic.ts';
+import { replyToGithubLogin } from './github-login.ts';
+import { replyToParticipantsMessage } from './members.ts';
+import { replyToNewProject } from './new-project.ts';
+import {
+  replyToCreateReportsTopic,
+  replyToReportsTopicMessage,
+  type ReportsChannel,
+} from './reports-topic.ts';
+import { replyToClearSchedule, replyToScheduleMessage } from './schedule.ts';
+import { replyToSettings } from './settings.ts';
 import { traceHandler } from './update-log.ts';
 
 export const CANVAS_SETTINGS_MENU = 'Настройки';
 
-const STEP = {
+export const SETTINGS_EXAMPLE = 'Например:';
+
+/** Две строки: чего ждут, затем пример. */
+export function settingsQuestion(wait: string, example: string): string {
+  return `${wait}\n${SETTINGS_EXAMPLE} ${example}`;
+}
+
+export const NEW_PROJECT_NAME_QUESTION = settingsQuestion('Как назвать проект?', 'conveyor');
+export const NEW_PROJECT_DESCRIPTION_QUESTION = settingsQuestion('Опишите проект одной строкой', 'лента задач');
+export const NEW_PROJECT_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
+export const TOPIC_NUMBER_QUESTION = settingsQuestion('Номер топика — целое число больше нуля', '58');
+export const REPORTS_NUMBER_QUESTION = settingsQuestion('Номер топика — целое число больше нуля', '12');
+export const SETTINGS_NAME_QUESTION = settingsQuestion('Новое имя проекта', 'conveyor');
+export const SETTINGS_DESCRIPTION_QUESTION = settingsQuestion('Новое описание', 'лента задач');
+export const SETTINGS_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
+export const SETTINGS_CHAT_QUESTION = settingsQuestion('Номер супергруппы начинается с -100', '-1002757819468');
+export const SETTINGS_LOGIN_QUESTION = settingsQuestion('Ваш логин GitHub', 'drost-dev');
+export const SETTINGS_TIME_QUESTION = settingsQuestion('Во сколько присылать ежедневный отчёт?', '19:00');
+
+export const NO_DESCRIPTION_LABEL = 'Без описания';
+export const CREATE_TOPIC_LABEL = 'Создать';
+export const HAS_TOPIC_LABEL = 'Есть';
+export const CREATE_REPORTS_LABEL = 'Создать „Отчёты“';
+export const TURN_OFF_LABEL = 'Выключить';
+export const SKIP_LOGIN_LABEL = 'Пропустить';
+
+const MENU = {
   project: 'canvas:settings:project',
   executor: 'canvas:settings:executor',
   reports: 'canvas:settings:reports',
@@ -14,13 +66,69 @@ const STEP = {
   rest: 'canvas:settings:rest',
 } as const;
 
-const HINT = {
-  [STEP.project]: 'Четыре строки: «Новый проект», имя, описание, час 0–23.',
-  [STEP.executor]: '«Топик исполнителя», имя проекта, имя человека, номер топика.',
-  [STEP.reports]: '«Командный топик» и имя проекта.',
-  [STEP.github]: '«Репозиторий» и имя проекта.',
-  [STEP.rest]: '«Настройки», имя проекта, поле, значение. Поля: имя, описание, таймзона, супергруппа, роль. Ещё: «Участники», «Время отчёта», «Логин GitHub».',
+const FIELD = {
+  name: 'csf:name',
+  description: 'csf:desc',
+  timezone: 'csf:zone',
+  chat: 'csf:chat',
+  people: 'csf:people',
+  role: 'csf:role',
+  login: 'csf:login',
+  time: 'csf:time',
 } as const;
+
+const NO_DESCRIPTION = 'cs:nodesc';
+const CREATE_TOPIC = 'cs:make';
+const HAS_TOPIC = 'cs:have';
+const CREATE_REPORTS = 'cs:rmake';
+const HAS_REPORTS = 'cs:rhave';
+const SKIP_LOGIN = 'cs:skip';
+const TURN_OFF = 'cs:off';
+
+type PickNext = 'executor' | 'reports' | 'github' | 'rest';
+
+type TextField = 'name' | 'description' | 'timezone' | 'chat' | 'login' | 'time';
+
+type Flow =
+  | { kind: 'new-name' }
+  | { kind: 'new-description'; name: string }
+  | { kind: 'new-hour'; name: string; description: string }
+  | { kind: 'pick-project'; next: PickNext }
+  | { kind: 'pick-member'; projectId: string; projectName: string; forRole: boolean }
+  | { kind: 'topic-choice'; projectId: string; projectName: string; memberName: string; telegramUserId: string }
+  | { kind: 'topic-number'; projectName: string; memberName: string }
+  | { kind: 'reports-choice'; projectId: string; projectName: string }
+  | { kind: 'reports-number'; projectName: string }
+  | { kind: 'field-menu'; projectName: string }
+  | { kind: 'field-text'; projectName: string; field: TextField }
+  | { kind: 'role'; projectName: string; memberName: string };
+
+function expectsText(flow: Flow): boolean {
+  return (
+    flow.kind === 'new-name' ||
+    flow.kind === 'new-description' ||
+    flow.kind === 'new-hour' ||
+    flow.kind === 'topic-number' ||
+    flow.kind === 'reports-number' ||
+    flow.kind === 'field-text'
+  );
+}
+
+export function projectPickData(projectId: string): string {
+  return `csp:${projectId}`;
+}
+
+export function memberPickData(telegramUserId: string): string {
+  return `csm:${telegramUserId}`;
+}
+
+export function roleData(role: 'member' | 'lead'): string {
+  return `csrole:${role}`;
+}
+
+export function chatPickData(telegramChatId: string): string {
+  return `cscg:${telegramChatId}`;
+}
 
 /** Корень открывает меню. Чужое нажатие сообщения не пишет. */
 export function canvasSettingsDecision(isRoot: boolean): 'menu' | 'silent' {
@@ -29,13 +137,34 @@ export function canvasSettingsDecision(isRoot: boolean): 'menu' | 'silent' {
 
 function menuKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
-    .text('Добавить проект', STEP.project)
-    .text('Топик исполнителя', STEP.executor)
+    .text('Добавить проект', MENU.project)
+    .text('Топик исполнителя', MENU.executor)
     .row()
-    .text('Командный топик', STEP.reports)
-    .text('Репозиторий', STEP.github)
+    .text('Командный топик', MENU.reports)
+    .text('Репозиторий', MENU.github)
     .row()
-    .text('Остальное', STEP.rest);
+    .text('Остальное', MENU.rest);
+}
+
+function namedKeyboard(rows: readonly { label: string; data: string }[]): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  for (const row of rows) keyboard.text(row.label.slice(0, 40), row.data).row();
+  return keyboard;
+}
+
+function fieldKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .text('Имя', FIELD.name)
+    .text('Описание', FIELD.description)
+    .row()
+    .text('Таймзона', FIELD.timezone)
+    .text('Супергруппа', FIELD.chat)
+    .row()
+    .text('Участники', FIELD.people)
+    .text('Роль', FIELD.role)
+    .row()
+    .text('Логин GitHub', FIELD.login)
+    .text('Время отчёта', FIELD.time);
 }
 
 function sessionKey(chatId: number, topicId: number, userId: number): string {
@@ -43,6 +172,7 @@ function sessionKey(chatId: number, topicId: number, userId: number): string {
 }
 
 const prompts = new Map<string, number>();
+const flows = new Map<string, Flow>();
 const owned = new WeakSet<object>();
 
 /** Этот апдейт — ответ на вопрос хода настроек. «Добавить задачу» его не забирает. */
@@ -50,7 +180,18 @@ export function canvasSettingsOwnsUpdate(ctx: object): boolean {
   return owned.has(ctx);
 }
 
-/** Ставится до команд настроек: их ответ в топике стирается сразу. */
+interface GuideText {
+  chatId: number;
+  topicId: number;
+  from: { id: number; is_bot: boolean };
+  text: string;
+  updateId: number;
+  api: Api;
+}
+
+let onGuideText: ((input: GuideText) => Promise<void>) | undefined;
+
+/** Ставится до команд настроек. Текст хода съедается здесь и в старые команды не попадает. */
 export function attachCanvasSettingsGate(bot: Bot): void {
   bot.use(async (ctx, next) => {
     const message = ctx.message;
@@ -62,26 +203,20 @@ export function attachCanvasSettingsGate(bot: Bot): void {
       return;
     }
     const key = sessionKey(chat.id, topicId, from.id);
-    const promptId = prompts.get(key);
-    if (promptId === undefined) {
+    const flow = flows.get(key);
+    if (flow === undefined || !expectsText(flow) || onGuideText === undefined) {
       await next();
       return;
     }
     owned.add(ctx);
-    prompts.delete(key);
-    await ctx.api.deleteMessage(chat.id, promptId).catch(() => undefined);
-    const reply = ctx.reply.bind(ctx);
-    ctx.reply = async (text, other) => {
-      const sent = await reply(text, other);
-      const markup = other !== undefined && 'reply_markup' in other ? other.reply_markup : undefined;
-      if (markup === undefined) {
-        await ctx.api.deleteMessage(chat.id, sent.message_id).catch(() => undefined);
-      } else {
-        prompts.set(key, sent.message_id);
-      }
-      return sent;
-    };
-    await next();
+    await onGuideText({
+      chatId: chat.id,
+      topicId,
+      from,
+      text: message.text,
+      updateId: ctx.update.update_id,
+      api: ctx.api,
+    });
   });
 }
 
@@ -92,22 +227,277 @@ async function isRoot(db: Kysely<Database>, telegramUserId: string): Promise<boo
   return found.rows[0]?.is_root === true;
 }
 
-/** Кнопка «Настройки» в топике канваса. Вопрос висит, пока нет ответа; ответ стирает сообщения бота. */
-export function attachCanvasSettings(bot: Bot, db: Kysely<Database>): void {
+async function projectsOf(db: Kysely<Database>): Promise<{ id: string; name: string }[]> {
+  const found = await sql<{ id: string; name: string }>`
+    SELECT id::text AS id, btrim(name) AS name FROM projects ORDER BY btrim(name)
+  `.execute(db);
+  return found.rows;
+}
+
+async function membersOf(db: Kysely<Database>, projectId: string): Promise<{ name: string; telegramUserId: string }[]> {
+  const found = await sql<{ name: string; telegram_user_id: string }>`
+    SELECT btrim(u.name) AS name, u.telegram_user_id::text AS telegram_user_id
+    FROM project_members AS pm
+    JOIN users AS u ON u.id = pm.user_id
+    WHERE pm.project_id = ${projectId}::uuid
+    ORDER BY btrim(u.name)
+  `.execute(db);
+  return found.rows.map((row) => ({ name: row.name, telegramUserId: row.telegram_user_id }));
+}
+
+async function chatsOf(db: Kysely<Database>): Promise<string[]> {
+  const found = await sql<{ telegram_chat_id: string }>`
+    SELECT telegram_chat_id FROM chats ORDER BY telegram_chat_id
+  `.execute(db);
+  return found.rows.map((row) => row.telegram_chat_id);
+}
+
+export interface CanvasSettingsDeps {
+  db: Kysely<Database>;
+  creation: ProjectCreation;
+  executor: ExecutorTopicActions;
+  reports: ReportsTopicActions;
+  repository: ProjectRepositoryActions;
+  installation: InstallationRepositories;
+  settings: ProjectSettings;
+  membership: MembershipActions;
+  schedule: ScheduleActions;
+  githubLogin: GithubLoginActions;
+  canvas?: CanvasNotice;
+}
+
+interface Slot {
+  key: string;
+  chatId: number;
+  topicId: number;
+  from: { id: number; is_bot: boolean };
+  api: Api;
+  updateId: number;
+}
+
+/** Кнопка «Настройки» в топике канваса. Выбор — кнопки. Текст — вопрос и пример. */
+export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
+  const channel: TopicChannel = {
+    async create(telegramChatId, name) {
+      const topic = await bot.api.createForumTopic(telegramChatId, name);
+      return topic.message_thread_id;
+    },
+    async tell(telegramChatId, topicId, text) {
+      await bot.api.sendMessage(telegramChatId, text, { message_thread_id: topicId });
+    },
+    async direct(telegramUserId, text) {
+      await bot.api.sendMessage(telegramUserId, text);
+    },
+  };
+  const reportsChannel: ReportsChannel = {
+    async create(telegramChatId, name) {
+      const topic = await bot.api.createForumTopic(telegramChatId, name);
+      return topic.message_thread_id;
+    },
+  };
+
+  async function forget(slot: Slot): Promise<void> {
+    const previous = prompts.get(slot.key);
+    prompts.delete(slot.key);
+    flows.delete(slot.key);
+    if (previous !== undefined) await slot.api.deleteMessage(slot.chatId, previous).catch(() => undefined);
+  }
+
+  async function ask(slot: Slot, flow: Flow, text: string, markup?: InlineKeyboard): Promise<void> {
+    const previous = prompts.get(slot.key);
+    if (previous !== undefined) await slot.api.deleteMessage(slot.chatId, previous).catch(() => undefined);
+    const sent = await slot.api.sendMessage(slot.chatId, text, {
+      message_thread_id: slot.topicId,
+      ...(markup === undefined ? {} : { reply_markup: markup }),
+    });
+    prompts.set(slot.key, sent.message_id);
+    flows.set(slot.key, flow);
+  }
+
+  async function done(slot: Slot, text: string | null): Promise<void> {
+    await forget(slot);
+    if (text === null || text.length === 0) return;
+    const sent = await slot.api.sendMessage(slot.chatId, text, { message_thread_id: slot.topicId });
+    await slot.api.deleteMessage(slot.chatId, sent.message_id).catch(() => undefined);
+  }
+
+  async function show(slot: Slot, text: string, markup?: InlineKeyboard): Promise<void> {
+    await forget(slot);
+    const sent = await slot.api.sendMessage(slot.chatId, text, {
+      message_thread_id: slot.topicId,
+      ...(markup === undefined ? {} : { reply_markup: markup }),
+    });
+    if (markup === undefined) {
+      await slot.api.deleteMessage(slot.chatId, sent.message_id).catch(() => undefined);
+      return;
+    }
+    prompts.set(slot.key, sent.message_id);
+  }
+
+  async function projectButtons(slot: Slot, next: PickNext): Promise<void> {
+    const projects = await projectsOf(deps.db);
+    if (projects.length === 0) {
+      await done(slot, 'Проектов нет.');
+      return;
+    }
+    await ask(
+      slot,
+      { kind: 'pick-project', next },
+      'Какой проект?',
+      namedKeyboard(projects.map((project) => ({ label: project.name, data: projectPickData(project.id) }))),
+    );
+  }
+
+  async function applyNewProject(slot: Slot, name: string, description: string, hour: string): Promise<void> {
+    const reply = await replyToNewProject(
+      'supergroup',
+      slot.from,
+      String(slot.updateId),
+      { name, description, timezone: hour.trim() },
+      deps.creation,
+    );
+    if (reply === null) {
+      await done(slot, null);
+      return;
+    }
+    if (reply.startsWith('Проект «')) {
+      await done(slot, reply);
+      return;
+    }
+    await ask(slot, { kind: 'new-hour', name, description }, NEW_PROJECT_HOUR_QUESTION);
+  }
+
+  onGuideText = async (input) => {
+    const slot: Slot = { ...input, key: sessionKey(input.chatId, input.topicId, input.from.id) };
+    const flow = flows.get(slot.key);
+    if (flow === undefined) return;
+    const text = input.text.trim();
+    if (flow.kind === 'new-name') {
+      if (text.length === 0) {
+        await ask(slot, flow, NEW_PROJECT_NAME_QUESTION);
+        return;
+      }
+      await ask(
+        slot,
+        { kind: 'new-description', name: text },
+        NEW_PROJECT_DESCRIPTION_QUESTION,
+        new InlineKeyboard().text(NO_DESCRIPTION_LABEL, NO_DESCRIPTION),
+      );
+      return;
+    }
+    if (flow.kind === 'new-description') {
+      await ask(slot, { kind: 'new-hour', name: flow.name, description: text }, NEW_PROJECT_HOUR_QUESTION);
+      return;
+    }
+    if (flow.kind === 'new-hour') {
+      await applyNewProject(slot, flow.name, flow.description, text);
+      return;
+    }
+    if (flow.kind === 'topic-number') {
+      if (!/^[1-9]\d*$/.test(text)) {
+        await ask(slot, flow, TOPIC_NUMBER_QUESTION);
+        return;
+      }
+      const reply = await replyToExecutorTopicMessage(
+        'supergroup',
+        slot.from,
+        { kind: 'specify', projectName: flow.projectName, memberName: flow.memberName, topicId: Number(text) },
+        String(slot.updateId),
+        deps.executor,
+        channel,
+        deps.canvas,
+      );
+      await done(slot, reply?.text ?? null);
+      return;
+    }
+    if (flow.kind === 'reports-number') {
+      if (!/^[1-9]\d*$/.test(text)) {
+        await ask(slot, flow, REPORTS_NUMBER_QUESTION);
+        return;
+      }
+      const reply = await replyToReportsTopicMessage(
+        'supergroup',
+        slot.from,
+        { kind: 'specify', projectName: flow.projectName, topicId: Number(text) },
+        String(slot.updateId),
+        deps.reports,
+      );
+      await done(slot, reply?.text ?? null);
+      return;
+    }
+    if (flow.kind === 'field-text') {
+      await applyField(slot, flow.projectName, flow.field, text);
+    }
+  };
+
+  async function applyField(slot: Slot, projectName: string, field: TextField, value: string): Promise<void> {
+    if (field === 'login') {
+      const reply = await replyToGithubLogin('supergroup', slot.from, String(slot.updateId), value, deps.githubLogin);
+      await done(slot, reply);
+      return;
+    }
+    if (field === 'time') {
+      const reply = await replyToScheduleMessage(
+        'supergroup',
+        slot.from,
+        { kind: 'set', projectName, dailyTime: value },
+        String(slot.updateId),
+        deps.schedule,
+      );
+      await done(slot, reply?.text ?? null);
+      return;
+    }
+    const update =
+      field === 'chat'
+        ? { field: 'chat' as const, telegramChatId: value }
+        : { field, value };
+    const reply = await replyToSettings(
+      'supergroup',
+      slot.from,
+      { kind: 'change', projectName, update },
+      String(slot.updateId),
+      deps.settings,
+    );
+    if (reply === null || reply.startsWith('Такого поля') || reply.startsWith('Нужен час') || reply.startsWith('Нужно имя')) {
+      const again = fieldQuestion(field);
+      if (again === null) {
+        await done(slot, reply);
+        return;
+      }
+      await ask(slot, { kind: 'field-text', projectName, field }, again);
+      return;
+    }
+    await done(slot, reply);
+  }
+
+  function slotOf(ctx: {
+    chat: { id: number } | undefined;
+    from: { id: number; is_bot: boolean };
+    api: Api;
+    update: { update_id: number };
+    callbackQuery: { message?: { message_thread_id?: number } };
+  }): Slot | undefined {
+    const topicId = ctx.callbackQuery.message?.message_thread_id;
+    const chat = ctx.chat;
+    if (chat === undefined || topicId === undefined) return undefined;
+    return {
+      key: sessionKey(chat.id, topicId, ctx.from.id),
+      chatId: chat.id,
+      topicId,
+      from: ctx.from,
+      api: ctx.api,
+      updateId: ctx.update.update_id,
+    };
+  }
+
   bot.callbackQuery(CANVAS_SETTINGS_DATA, async (ctx) => {
     traceHandler('settings');
     try {
-      const from = ctx.from;
-      const chat = ctx.chat;
-      const message = ctx.callbackQuery.message;
-      const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
-      if (from.is_bot || chat === undefined || topicId === undefined) return;
-      if (canvasSettingsDecision(await isRoot(db, String(from.id))) === 'silent') return;
-      const sent = await ctx.api.sendMessage(chat.id, CANVAS_SETTINGS_MENU, {
-        message_thread_id: topicId,
-        reply_markup: menuKeyboard(),
-      });
-      prompts.set(sessionKey(chat.id, topicId, from.id), sent.message_id);
+      const slot = slotOf(ctx);
+      if (slot === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      await ask(slot, { kind: 'pick-project', next: 'rest' }, CANVAS_SETTINGS_MENU, menuKeyboard());
+      flows.delete(slot.key);
     } finally {
       await ctx.answerCallbackQuery();
     }
@@ -116,20 +506,288 @@ export function attachCanvasSettings(bot: Bot, db: Kysely<Database>): void {
   bot.callbackQuery(/^canvas:settings:/, async (ctx) => {
     traceHandler('settings');
     try {
-      const from = ctx.from;
-      const chat = ctx.chat;
-      const message = ctx.callbackQuery.message;
-      const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
-      const hint = HINT[ctx.callbackQuery.data as keyof typeof HINT];
-      if (from.is_bot || chat === undefined || topicId === undefined || hint === undefined) return;
-      if (canvasSettingsDecision(await isRoot(db, String(from.id))) === 'silent') return;
-      const key = sessionKey(chat.id, topicId, from.id);
-      const previous = prompts.get(key);
-      if (previous !== undefined) await ctx.api.deleteMessage(chat.id, previous).catch(() => undefined);
-      const sent = await ctx.api.sendMessage(chat.id, hint, { message_thread_id: topicId });
-      prompts.set(key, sent.message_id);
+      const slot = slotOf(ctx);
+      if (slot === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      const data = ctx.callbackQuery.data;
+      if (data === MENU.project) {
+        await ask(
+          slot,
+          { kind: 'new-name' },
+          NEW_PROJECT_NAME_QUESTION,
+        );
+        return;
+      }
+      const next = data === MENU.executor ? 'executor' : data === MENU.reports ? 'reports' : data === MENU.github ? 'github' : data === MENU.rest ? 'rest' : undefined;
+      if (next === undefined) return;
+      await projectButtons(slot, next);
     } finally {
       await ctx.answerCallbackQuery();
     }
   });
+
+  bot.callbackQuery(/^csp:/, async (ctx) => {
+    traceHandler('settings');
+    try {
+      const slot = slotOf(ctx);
+      const projectId = /^csp:([0-9a-f-]{36})$/.exec(ctx.callbackQuery.data)?.[1];
+      if (slot === undefined || projectId === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      const flow = flows.get(slot.key);
+      if (flow?.kind !== 'pick-project') return;
+      const project = (await projectsOf(deps.db)).find((item) => item.id === projectId);
+      if (project === undefined) return;
+      if (flow.next === 'executor' || flow.next === 'rest') {
+        const forRole = flow.next === 'rest';
+        const members = await membersOf(deps.db, project.id);
+        if (flow.next === 'rest') {
+          await ask(slot, { kind: 'field-menu', projectName: project.name }, project.name, fieldKeyboard());
+          return;
+        }
+        if (members.length === 0) {
+          await done(slot, 'В проекте никого нет.');
+          return;
+        }
+        await ask(
+          slot,
+          { kind: 'pick-member', projectId: project.id, projectName: project.name, forRole },
+          'Кто?',
+          namedKeyboard(members.map((member) => ({ label: member.name, data: memberPickData(member.telegramUserId) }))),
+        );
+        return;
+      }
+      if (flow.next === 'reports') {
+        await ask(
+          slot,
+          { kind: 'reports-choice', projectId: project.id, projectName: project.name },
+          project.name,
+          new InlineKeyboard().text(HAS_TOPIC_LABEL, HAS_REPORTS).text(CREATE_REPORTS_LABEL, CREATE_REPORTS),
+        );
+        return;
+      }
+      const screen = await openProjectRepositoryStep(
+        'supergroup',
+        slot.from,
+        String(slot.updateId),
+        project.name,
+        deps.repository,
+        deps.installation,
+      );
+      await show(slot, screen?.text ?? project.name, screen?.markup);
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
+
+  bot.callbackQuery(/^csm:/, async (ctx) => {
+    traceHandler('settings');
+    try {
+      const slot = slotOf(ctx);
+      const telegramUserId = /^csm:([1-9]\d*)$/.exec(ctx.callbackQuery.data)?.[1];
+      if (slot === undefined || telegramUserId === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      const flow = flows.get(slot.key);
+      if (flow?.kind !== 'pick-member') return;
+      const member = (await membersOf(deps.db, flow.projectId)).find((item) => item.telegramUserId === telegramUserId);
+      if (member === undefined) return;
+      if (flow.forRole) {
+        await ask(
+          slot,
+          { kind: 'role', projectName: flow.projectName, memberName: member.name },
+          member.name,
+          new InlineKeyboard().text('member', roleData('member')).text('lead', roleData('lead')),
+        );
+        return;
+      }
+      await ask(
+        slot,
+        { kind: 'topic-choice', projectId: flow.projectId, projectName: flow.projectName, memberName: member.name, telegramUserId },
+        member.name,
+        new InlineKeyboard().text(CREATE_TOPIC_LABEL, CREATE_TOPIC).text(HAS_TOPIC_LABEL, HAS_TOPIC),
+      );
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
+
+  bot.callbackQuery(/^cs:(?:nodesc|make|have|rmake|rhave|skip|off)$/, async (ctx) => {
+    traceHandler('settings');
+    try {
+      const slot = slotOf(ctx);
+      if (slot === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      const flow = flows.get(slot.key);
+      const data = ctx.callbackQuery.data;
+      if (data === NO_DESCRIPTION && flow?.kind === 'new-description') {
+        await ask(slot, { kind: 'new-hour', name: flow.name, description: '' }, NEW_PROJECT_HOUR_QUESTION);
+        return;
+      }
+      if (data === NO_DESCRIPTION && flow?.kind === 'field-text' && flow.field === 'description') {
+        await applyField(slot, flow.projectName, 'description', '');
+        return;
+      }
+      if (data === CREATE_TOPIC && flow?.kind === 'topic-choice') {
+        const reply = await replyToCreateTopic(
+          'supergroup',
+          slot.from,
+          flow.projectId,
+          flow.telegramUserId,
+          String(slot.updateId),
+          deps.executor,
+          channel,
+          deps.canvas,
+        );
+        await done(slot, reply?.text ?? null);
+        return;
+      }
+      if (data === HAS_TOPIC && flow?.kind === 'topic-choice') {
+        await ask(slot, { kind: 'topic-number', projectName: flow.projectName, memberName: flow.memberName }, TOPIC_NUMBER_QUESTION);
+        return;
+      }
+      if (data === CREATE_REPORTS && flow?.kind === 'reports-choice') {
+        const reply = await replyToCreateReportsTopic(
+          'supergroup',
+          slot.from,
+          flow.projectId,
+          String(slot.updateId),
+          deps.reports,
+          reportsChannel,
+        );
+        await done(slot, reply?.text ?? null);
+        return;
+      }
+      if (data === HAS_REPORTS && flow?.kind === 'reports-choice') {
+        await ask(slot, { kind: 'reports-number', projectName: flow.projectName }, REPORTS_NUMBER_QUESTION);
+        return;
+      }
+      if (data === SKIP_LOGIN && flow?.kind === 'field-text' && flow.field === 'login') {
+        const reply = await replyToGithubLogin('supergroup', slot.from, String(slot.updateId), '', deps.githubLogin);
+        await done(slot, reply);
+        return;
+      }
+      if (data === TURN_OFF && flow?.kind === 'field-text' && flow.field === 'time') {
+        const projects = await projectsOf(deps.db);
+        const project = projects.find((item) => item.name === flow.projectName);
+        if (project === undefined) return;
+        const reply = await replyToClearSchedule('supergroup', slot.from, project.id, String(slot.updateId), deps.schedule);
+        await done(slot, reply?.text ?? null);
+      }
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
+
+  bot.callbackQuery(/^csf:/, async (ctx) => {
+    traceHandler('settings');
+    try {
+      const slot = slotOf(ctx);
+      if (slot === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      const flow = flows.get(slot.key);
+      if (flow?.kind !== 'field-menu') return;
+      const data = ctx.callbackQuery.data;
+      if (data === FIELD.people) {
+        const screen = await replyToParticipantsMessage('supergroup', slot.from, { projectName: flow.projectName }, deps.membership);
+        await show(slot, screen?.text ?? flow.projectName, screen?.markup);
+        return;
+      }
+      if (data === FIELD.role) {
+        const project = (await projectsOf(deps.db)).find((item) => item.name === flow.projectName);
+        if (project === undefined) return;
+        const members = await membersOf(deps.db, project.id);
+        await ask(
+          slot,
+          { kind: 'pick-member', projectId: project.id, projectName: project.name, forRole: true },
+          'Чью роль меняем?',
+          namedKeyboard(members.map((member) => ({ label: member.name, data: memberPickData(member.telegramUserId) }))),
+        );
+        return;
+      }
+      if (data === FIELD.chat) {
+        const chats = await chatsOf(deps.db);
+        if (chats.length > 0) {
+          await ask(
+            slot,
+            { kind: 'field-menu', projectName: flow.projectName },
+            'Какая супергруппа?',
+            namedKeyboard(chats.map((chatId) => ({ label: chatId, data: chatPickData(chatId) }))),
+          );
+          return;
+        }
+        await ask(slot, { kind: 'field-text', projectName: flow.projectName, field: 'chat' }, SETTINGS_CHAT_QUESTION);
+        return;
+      }
+      const field = fieldOf(data);
+      if (field === undefined) return;
+      const question = fieldQuestion(field);
+      if (question === null) return;
+      const markup =
+        field === 'description'
+          ? new InlineKeyboard().text(NO_DESCRIPTION_LABEL, NO_DESCRIPTION)
+          : field === 'login'
+            ? new InlineKeyboard().text(SKIP_LOGIN_LABEL, SKIP_LOGIN)
+            : field === 'time'
+              ? new InlineKeyboard().text(TURN_OFF_LABEL, TURN_OFF)
+              : undefined;
+      await ask(slot, { kind: 'field-text', projectName: flow.projectName, field }, question, markup);
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
+
+  bot.callbackQuery(/^csrole:/, async (ctx) => {
+    traceHandler('settings');
+    try {
+      const slot = slotOf(ctx);
+      const role = /^csrole:(member|lead)$/.exec(ctx.callbackQuery.data)?.[1];
+      if (slot === undefined || role === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      const flow = flows.get(slot.key);
+      if (flow?.kind !== 'role') return;
+      const reply = await replyToSettings(
+        'supergroup',
+        slot.from,
+        { kind: 'change', projectName: flow.projectName, update: { field: 'member_role', memberName: flow.memberName, role } },
+        String(slot.updateId),
+        deps.settings,
+      );
+      await done(slot, reply);
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
+
+  bot.callbackQuery(/^cscg:/, async (ctx) => {
+    traceHandler('settings');
+    try {
+      const slot = slotOf(ctx);
+      const telegramChatId = /^cscg:(-?\d+)$/.exec(ctx.callbackQuery.data)?.[1];
+      if (slot === undefined || telegramChatId === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      const flow = flows.get(slot.key);
+      if (flow?.kind !== 'field-menu') return;
+      await applyField(slot, flow.projectName, 'chat', telegramChatId);
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
+}
+
+function fieldOf(data: string): TextField | undefined {
+  if (data === FIELD.name) return 'name';
+  if (data === FIELD.description) return 'description';
+  if (data === FIELD.timezone) return 'timezone';
+  if (data === FIELD.login) return 'login';
+  if (data === FIELD.time) return 'time';
+  return undefined;
+}
+
+function fieldQuestion(field: TextField): string | null {
+  if (field === 'name') return SETTINGS_NAME_QUESTION;
+  if (field === 'description') return SETTINGS_DESCRIPTION_QUESTION;
+  if (field === 'timezone') return SETTINGS_HOUR_QUESTION;
+  if (field === 'chat') return SETTINGS_CHAT_QUESTION;
+  if (field === 'login') return SETTINGS_LOGIN_QUESTION;
+  if (field === 'time') return SETTINGS_TIME_QUESTION;
+  return null;
 }

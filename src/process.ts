@@ -328,7 +328,8 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     attachAccessGuard(bot, createAccessGate(config.db, logger, config.clock));
     attachStartCommand(bot, createUserRegistration(config.db, logger, config.clock));
     attachCanvasSettingsGate(bot);
-    attachNewProject(bot, createProjectCreation(config.db, logger, config.clock), (reply) => sendSupergroupRequest(reply, binding));
+    const creation = createProjectCreation(config.db, logger, config.clock);
+    attachNewProject(bot, creation, (reply) => sendSupergroupRequest(reply, binding));
     const installation = createInstallationRepositories(config.db, installationSourceOf(config));
     const projectRepository = createProjectRepository(config.db, logger, config.clock);
     attachChatBinding(bot, binding, (projectId, from, idempotencyKey, notify) =>
@@ -336,18 +337,23 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     );
     const githubLogin = createGithubLogin(config.db, logger, config.clock);
     attachGithubLogin(bot, githubLogin);
-    attachParticipants(bot, createMembership(config.db, logger, config.clock), async (telegramUserId, send) => {
+    const membership = createMembership(config.db, logger, config.clock);
+    attachParticipants(bot, membership, async (telegramUserId, send) => {
       await deliverGithubLoginPrompt(await githubLogin.find(telegramUserId), send);
     });
-    attachExecutorTopic(bot, createExecutorTopics(config.db, logger, config.clock), {
-      posted(input) {
+    const topicCanvas = {
+      posted(input: { telegramUserId: string; topicId: number; cause?: string }) {
         return canvas
           .showForTopic({ ...input, causationId: null, cause: input.cause ?? null, send: deliverCanvas.send, edit: deliverCanvas.edit })
           .then(() => undefined);
       },
-    });
-    attachReportsTopic(bot, createReportsTopics(config.db, logger, config.clock));
-    attachSchedule(bot, createChatSchedule(config.db, logger, config.clock));
+    };
+    const executor = createExecutorTopics(config.db, logger, config.clock);
+    attachExecutorTopic(bot, executor, topicCanvas);
+    const reports = createReportsTopics(config.db, logger, config.clock);
+    attachReportsTopic(bot, reports);
+    const schedule = createChatSchedule(config.db, logger, config.clock);
+    attachSchedule(bot, schedule);
     attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments));
     deliverReports = (now) =>
       deliverDueReports(database, logger, now, renderReportDocuments, async (message) => {
@@ -376,8 +382,21 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     stability = stabilityActions(database, logger, (telegramUserId, text) =>
       callTelegram('sendMessage', telegramUserId, null, () => bot.api.sendMessage(telegramUserId, text).then(() => undefined)),
     );
-    attachSettings(bot, createProjectSettings(config.db, logger, config.clock));
-    attachCanvasSettings(bot, database);
+    const settings = createProjectSettings(config.db, logger, config.clock);
+    attachSettings(bot, settings);
+    attachCanvasSettings(bot, {
+      db: database,
+      creation,
+      executor,
+      reports,
+      repository: projectRepository,
+      installation,
+      settings,
+      membership,
+      schedule,
+      githubLogin,
+      canvas: topicCanvas,
+    });
     attachProjectRepository(bot, projectRepository, installation);
     attachInstallationRepositories(bot, installation);
     const redrawTaskCanvas = {
