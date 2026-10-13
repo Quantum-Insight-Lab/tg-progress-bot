@@ -66,7 +66,6 @@ function page(body: string): string {
     .pct{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:1.875rem;font-weight:700;line-height:1;color:#5BD68C}
     .muted{color:#9AA8A0;font-size:0.75rem}
     .track{display:flex;gap:0.1875rem;height:1rem}
-    .track.empty{border-radius:0.125rem;background:#1C2620}
     .fill{border-radius:0.125rem;background:#5BD68C}
     .rest{min-width:1.5rem;display:flex;align-items:center;justify-content:center;border-radius:0.1875rem;box-sizing:border-box;border:0.09rem solid #F2B04A;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.6875rem;font-weight:700;line-height:1;color:#F2B04A}
     .label{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.6875rem;color:#9AA8A0}
@@ -91,7 +90,7 @@ function percent(project: TopicProjectView): number | null {
 }
 
 function shareBar(value: number | null, remaining: number | null): string {
-  if (value === null || remaining === null) return '<div class="track empty"></div>';
+  if (value === null || remaining === null) return '';
   if (remaining <= 0) return '<div class="track"><div class="fill" style="flex:1"></div></div>';
   const fill = value <= 0 ? 0 : value;
   const rest = Math.max(100 - fill, 1);
