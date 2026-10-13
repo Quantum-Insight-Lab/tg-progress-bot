@@ -25,6 +25,7 @@ export interface TaskMarkPress {
   topicId: number | null;
   messageId?: number;
   taskNumber: number;
+  projectId?: string;
   idempotencyKey: string;
 }
 
@@ -47,6 +48,7 @@ export interface TaskMarkDraft {
   topicId: number | null;
   messageId?: number;
   taskNumber: number;
+  projectId?: string;
   idempotencyKey: string;
 }
 
@@ -109,7 +111,13 @@ export async function pressTaskMark(
   const absent = new DomainError(DOMAIN_ERROR.TASK_MARK_ABSENT, 'задачи с этим номером в топике нет');
   const task = await taskOfCanvasButton(
     store,
-    { telegramChatId: input.telegramChatId, topicId, messageId: input.messageId, taskNumber: input.taskNumber },
+    {
+      telegramChatId: input.telegramChatId,
+      topicId,
+      messageId: input.messageId,
+      taskNumber: input.taskNumber,
+      ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+    },
     absent,
   );
   if (task.assigneeId !== sender.id) {
@@ -127,7 +135,13 @@ export async function pressTaskMark(
   if (published.status === 'duplicate') {
     const current = await taskOfCanvasButton(
       store,
-      { telegramChatId: input.telegramChatId, topicId, messageId: input.messageId, taskNumber: input.taskNumber },
+      {
+        telegramChatId: input.telegramChatId,
+        topicId,
+        messageId: input.messageId,
+        taskNumber: input.taskNumber,
+        ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+      },
       absent,
     );
     return { task: current, eventId: published.row.id, applied: false, closesBlocker: false };

@@ -174,6 +174,10 @@ describe('кнопка канваса', () => {
     const alphaPlace = place(alphaMessage);
     const betaPlace = place(betaMessage);
 
+    expect((await replyToTaskMark(alphaPlace, borisAccount, 'cb-by-project', 1, mark, beta.project.id))?.task.projectId).toBe(beta.project.id);
+    await replyToTaskMark(alphaPlace, borisAccount, 'cb-by-project-back', 1, mark, beta.project.id);
+    expect((await rowsOf(handle.db)).find((row) => row.projectId === beta.project.id)?.status).toBe(TASK_STATUS_IN_PROGRESS);
+
     expect((await replyToTaskMark(alphaPlace, borisAccount, 'cb-mark', 1, mark))?.task.projectId).toBe(alpha.project.id);
     const marked = await rowsOf(handle.db);
     expect(marked.find((row) => row.projectId === alpha.project.id)).toEqual({

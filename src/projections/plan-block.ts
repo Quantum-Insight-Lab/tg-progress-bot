@@ -30,7 +30,7 @@ export function planSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
     {
       kind: 'action',
       label: TASK_RESUME_LABEL,
-      callbackData: taskCanvasActionData(TASK_RESUME_ACTION, task.number),
+      callbackData: taskCanvasActionData(TASK_RESUME_ACTION, task.number, task.projectId),
     },
   ];
 }

@@ -143,6 +143,7 @@ export async function replyToTaskCommand(
   title: string,
   actions: TaskCreation,
   canvas?: CanvasRedraw,
+  canvasMessageId?: number,
 ): Promise<string | TaskProjectScreen | null> {
   if (from === undefined || from.is_bot) return null;
   try {
@@ -155,7 +156,7 @@ export async function replyToTaskCommand(
       idempotencyKey,
     });
     if (opened.kind === 'choose') return screenOf(opened);
-    return finishCreated({ task: opened.task, eventId: opened.eventId }, idempotencyKey, canvas);
+    return finishCreated({ task: opened.task, eventId: opened.eventId }, idempotencyKey, canvas, canvasMessageId);
   } catch (error) {
     if (error instanceof DomainError) await noteCommandRejection(error, idempotencyKey, String(from.id));
     if (!(error instanceof DomainError)) throw error;
@@ -229,7 +230,9 @@ export function attachTaskCommand(bot: Bot, actions: TaskCreation, canvas?: Canv
     const message = ctx.callbackQuery.message;
     const quoted = message !== undefined && 'reply_to_message' in message ? message.reply_to_message : undefined;
     const quotedText = quoted !== undefined && 'text' in quoted ? quoted.text : undefined;
-    const title = quotedText === undefined ? null : parseTaskCommand(quotedText);
+    const commandTitle = quotedText === undefined ? null : parseTaskCommand(quotedText);
+    const plain = quotedText?.trim() ?? '';
+    const title = commandTitle !== null ? commandTitle : plain.startsWith('/') || plain.length === 0 ? null : plain;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
     let notice: { text: string } | undefined;
     try {

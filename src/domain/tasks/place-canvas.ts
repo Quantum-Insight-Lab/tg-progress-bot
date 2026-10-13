@@ -62,9 +62,9 @@ export interface FullCanvas {
   occurredAt: Date;
 }
 
-/** Ключ `canvas.posted`: проект, исполнитель и дата. Повтор не создаёт второе сообщение. */
-export function postedCanvasKey(projectId: string, assigneeId: string, canvasDate: string): string {
-  return `${projectId}+${assigneeId}+${canvasDate}`;
+/** Ключ `canvas.posted`: топик, исполнитель и дата. Повтор не создаёт второе сообщение. */
+export function postedCanvasKey(topicId: number, assigneeId: string, canvasDate: string): string {
+  return `${String(topicId)}+${assigneeId}+${canvasDate}`;
 }
 
 /** Ключ `canvas.edited`: канвас и причина правки. */
@@ -152,11 +152,12 @@ export async function recordPostedCanvas(
   const published = await emit(journal, {
     type: EVENT_TYPES.CANVAS_POSTED,
     source: CANVAS_SOURCE,
-    idempotencyKey: postedCanvasKey(canvas.projectId, canvas.assigneeId, canvas.canvasDate),
+    idempotencyKey: postedCanvasKey(canvas.topicId, canvas.assigneeId, canvas.canvasDate),
     payload: {
       canvas_id: canvas.id,
       project_id: canvas.projectId,
       assignee_id: canvas.assigneeId,
+      topic_id: canvas.topicId,
       canvas_date: canvas.canvasDate,
       message_id: canvas.messageId,
     },

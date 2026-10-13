@@ -39,6 +39,7 @@ src/config         ничего не импортирует из src
 | Трасса атома | `npm run tz:trace -- R-xxx`: атом → элементы PDA → issues → тесты | есть |
 | Публикация backlog | `npm run backlog:publish`: сухой прогон по умолчанию, `--apply` — запись в GitHub, `--preview I-xx` — тело issue | есть |
 | Проверка после сборки | `npm run smoke`: `src/smoke-main.ts` и `src/infrastructure/smoke.ts`; сервис `smoke` в профиле `tools` | есть |
+| Картинка канваса | `src/infrastructure/canvas-picture.ts`: Playwright, пороги C-19…C-21 | есть |
 
 ## Запреты
 

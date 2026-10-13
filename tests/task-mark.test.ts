@@ -499,7 +499,7 @@ describe('галочка задачи', () => {
   });
 
   it('parseTaskMarkData читает номер только у кружка', () => {
-    expect(parseTaskMarkData('task:mark:7')).toBe(7);
+    expect(parseTaskMarkData('task:mark:7')).toEqual({ taskNumber: 7 });
     expect(parseTaskMarkData('task:plan:7')).toBeNull();
     expect(parseTaskMarkData('task:mark:0')).toBeNull();
     expect(parseTaskMarkData('task:mark:01')).toBeNull();
@@ -591,7 +591,7 @@ describe('бот ставит галочку по callback', () => {
     expect(taskStatusCode).toBe(200);
     const posted = calls.find((call) => call.method === 'sendRichMessage');
     expect(JSON.stringify(posted?.payload)).toContain('⚪️');
-    expect(JSON.stringify(posted?.payload)).toContain('task:mark:1');
+    expect(JSON.stringify(posted?.payload)).toMatch(/task:mark:(?:[0-9a-f-]{36}:)?1/);
     expect(JSON.stringify(posted?.payload)).not.toContain('на подтверждении');
 
     const checked = await httpStatus(
@@ -608,7 +608,7 @@ describe('бот ставит галочку по callback', () => {
     expect(JSON.stringify(edited[0]?.payload)).toContain('🟢');
     expect(JSON.stringify(edited[0]?.payload)).not.toContain('на подтверждении');
     expect(JSON.stringify(edited[0]?.payload)).not.toContain('task:mark:1');
-    expect(JSON.stringify(edited[0]?.payload)).toContain('task:return:1');
+    expect(JSON.stringify(edited[0]?.payload)).toMatch(/task:return:(?:[0-9a-f-]{36}:)?1/);
     expect(calls.some((call) => call.method === 'answerCallbackQuery')).toBe(true);
 
     const foreign = await httpStatus(

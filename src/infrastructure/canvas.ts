@@ -42,6 +42,21 @@ export interface CanvasTaskLine {
   status: string;
   day: number;
   priority: string;
+  projectId?: string;
+}
+
+/** Проект внутри общего канваса топика. */
+export interface CanvasTopicProject {
+  projectId: string;
+  projectName: string;
+  share: BacklogShare | null;
+  tasks: readonly CanvasTaskLine[];
+  plan: readonly CanvasTaskLine[];
+  reasons: readonly string[];
+  github: GithubCanvasLine | null;
+  divergence: boolean;
+  defaultBranchCiRed: boolean;
+  stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
 }
 
 export interface CanvasHome {
@@ -63,8 +78,11 @@ export interface CanvasHome {
   blockers: CanvasBlockers;
   /** Сигнал расхождения за закрытые сутки перед датой канваса. Строка — только когда горит. */
   divergence: boolean;
-  /** Точки динамики. Пропущенного снимка в списке нет. */
+  /** Точки динамики. Пропущенного снимка в списке нет. На канвасе v3 не печатаются. */
   dynamics: readonly RecordedSnapshot[];
+  /** Все проекты топика. Пусто — рисуется только текущий проект, как раньше. */
+  topicProjects?: readonly CanvasTopicProject[];
+  tempo?: number;
 }
 
 export interface ShownCanvas {
@@ -155,6 +173,7 @@ function taskLine(
   task: { number: number; title: string; status: string; priority: string; createdAt: string },
   canvasDate: string,
   timezone: string,
+  projectId: string,
 ): CanvasTaskLine {
   return {
     number: task.number,
@@ -162,6 +181,7 @@ function taskLine(
     status: task.status,
     day: taskCanvasDay(projectCalendarDate(instant(task.createdAt), timezone), canvasDate),
     priority: task.priority,
+    projectId,
   };
 }
 
@@ -211,8 +231,8 @@ async function assigneeCanvasLines(
     })),
   );
   return {
-    tasks: tasksStandingInBlock(visible).map((task) => taskLine(task, canvasDate, timezone)),
-    plan: orderPlan(visible).map((task) => taskLine(task, canvasDate, timezone)),
+    tasks: tasksStandingInBlock(visible).map((task) => taskLine(task, canvasDate, timezone, projectId)),
+    plan: orderPlan(visible).map((task) => taskLine(task, canvasDate, timezone, projectId)),
   };
 }
 
@@ -229,9 +249,10 @@ function canvasOf(row: CanvasRow, projectId: string, assigneeId: string): Canvas
 
 async function readCanvas(
   db: Kysely<Database> | Transaction<Database>,
-  projectId: string,
+  topicId: number,
   assigneeId: string,
   canvasDate: string,
+  projectId: string,
 ): Promise<Canvas | null> {
   const found = await sql<CanvasRow>`
     SELECT id::text AS id,
@@ -239,7 +260,7 @@ async function readCanvas(
            message_id::text AS message_id,
            canvas_date::text AS canvas_date
     FROM canvases
-    WHERE project_id = ${projectId}::uuid
+    WHERE topic_id = ${topicId}
       AND assignee_id = ${assigneeId}::uuid
       AND canvas_date = ${canvasDate}::date
   `.execute(db);
@@ -260,8 +281,7 @@ async function readPressedCanvas(
            message_id::text AS message_id,
            canvas_date::text AS canvas_date
     FROM canvases
-    WHERE project_id = ${projectId}::uuid
-      AND assignee_id = ${assigneeId}::uuid
+    WHERE assignee_id = ${assigneeId}::uuid
       AND message_id = ${messageId}
   `.execute(db);
   const row = found.rows[0];
@@ -296,7 +316,10 @@ async function slotFor(
     bound: telegramChatId !== null && telegramChatId.trim().length > 0,
     telegramChatId,
     topicId: row.topic_id === null ? null : whole(row.topic_id, 'topic_id'),
-    existing: await readCanvas(db, projectId, assigneeId, canvasDate),
+    existing:
+      row.topic_id === null
+        ? null
+        : await readCanvas(db, whole(row.topic_id, 'topic_id'), assigneeId, canvasDate, projectId),
   };
 }
 
@@ -360,6 +383,55 @@ async function canvasFacts(
   };
 }
 
+async function topicPaint(
+  db: Kysely<Database>,
+  topicId: number,
+  assigneeId: string,
+  canvasDate: string,
+  telegramChatId: string,
+  now: Date,
+): Promise<Pick<CanvasHome, 'topicProjects' | 'tempo'>> {
+  const found = await sql<{ project_id: string; name: string; timezone: string }>`
+    SELECT projects.id::text AS project_id, projects.name, projects.timezone
+    FROM project_members
+    JOIN projects ON projects.id = project_members.project_id
+    WHERE project_members.user_id = ${assigneeId}::uuid
+      AND project_members.topic_id = ${topicId}
+    ORDER BY projects.name
+  `.execute(db);
+  const topicProjects: CanvasTopicProject[] = [];
+  for (const row of found.rows) {
+    const facts = await canvasFacts(db, row.project_id, assigneeId, canvasDate, row.timezone, now);
+    topicProjects.push({
+      projectId: row.project_id,
+      projectName: row.name,
+      share: facts.backlogShare,
+      tasks: facts.tasks,
+      plan: facts.plan,
+      reasons: facts.blockers.reasons.flatMap((item) => (item.reason === null || item.reason.trim().length === 0 ? [] : [item.reason])),
+      github: facts.github,
+      divergence: facts.divergence,
+      defaultBranchCiRed: facts.blockers.defaultBranchCiRed,
+      stalledPullRequests: facts.blockers.pullRequests,
+    });
+  }
+  return { topicProjects, tempo: await tempoOf(db, telegramChatId, topicId) };
+}
+
+async function tempoOf(db: Kysely<Database>, telegramChatId: string, topicId: number): Promise<number> {
+  try {
+    const found = await sql<{ speech_count: number }>`
+      SELECT speech_count
+      FROM topic_speech
+      WHERE telegram_chat_id = ${telegramChatId}::bigint
+        AND topic_id = ${topicId}
+    `.execute(db);
+    return found.rows[0]?.speech_count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 function rejectedFull(recorded: 'applied' | 'duplicate'): never {
   if (recorded === 'duplicate') throw new DomainError(DOMAIN_ERROR.CANVAS_DUPLICATE, 'canvas.full уже записан');
   throw new DomainError(DOMAIN_ERROR.CANVAS_FULL, 'канвас заполнен');
@@ -408,6 +480,7 @@ export async function showCanvas(db: Kysely<Database>, logger: Logger, input: Sh
           projectName: project.name,
           canvasDate: move.canvas.canvasDate,
           ...facts,
+          ...(await topicPaint(db, move.canvas.topicId, input.assigneeId, move.canvas.canvasDate, telegramChatId, input.now)),
         },
         move.canvas.messageId,
       ),
@@ -441,6 +514,7 @@ export async function showCanvas(db: Kysely<Database>, logger: Logger, input: Sh
       projectName: project.name,
       canvasDate: move.canvasDate,
       ...facts,
+      ...(await topicPaint(db, move.topicId, input.assigneeId, move.canvasDate, move.telegramChatId, input.now)),
     }),
   );
   if (sent.status === 'full') {
@@ -485,7 +559,7 @@ export async function showCanvas(db: Kysely<Database>, logger: Logger, input: Sh
       },
     ),
   );
-  await dropEarlierCanvases(db, input.drop, move.telegramChatId, input.projectId, input.assigneeId, move.canvasDate);
+  await dropEarlierCanvases(db, input.drop, move.telegramChatId, move.topicId, input.assigneeId, move.canvasDate);
   return finish(db, logger, input.projectId, input.assigneeId, input.now, { action: 'post', canvas });
 }
 
@@ -494,7 +568,7 @@ async function dropEarlierCanvases(
   db: Kysely<Database>,
   drop: ShowCanvasInput['drop'],
   telegramChatId: string,
-  projectId: string,
+  topicId: number,
   assigneeId: string,
   canvasDate: string,
 ): Promise<void> {
@@ -502,7 +576,7 @@ async function dropEarlierCanvases(
   const found = await sql<{ message_id: string }>`
     SELECT message_id::text AS message_id
     FROM canvases
-    WHERE project_id = ${projectId}::uuid
+    WHERE topic_id = ${topicId}
       AND assignee_id = ${assigneeId}::uuid
       AND canvas_date < ${canvasDate}::date
   `.execute(db);
@@ -534,11 +608,8 @@ export async function showCanvasForTopic(
     WHERE users.telegram_user_id = ${input.telegramUserId}::bigint
       AND project_members.topic_id = ${input.topicId}
   `.execute(db);
-  if (found.rows.length !== 1) {
-    throw new DomainError(
-      found.rows.length === 0 ? DOMAIN_ERROR.CANVAS_NO_TOPIC : DOMAIN_ERROR.CANVAS_AMBIGUOUS,
-      found.rows.length === 0 ? 'канвас живёт в топике исполнителя' : 'топик совпал у нескольких проектов',
-    );
+  if (found.rows.length === 0) {
+    throw new DomainError(DOMAIN_ERROR.CANVAS_NO_TOPIC, 'канвас живёт в топике исполнителя');
   }
   const row = found.rows[0];
   if (row === undefined) throw new DomainError(DOMAIN_ERROR.CANVAS_NO_TOPIC, 'канвас живёт в топике исполнителя');
@@ -583,13 +654,13 @@ export async function ensureTodayCanvases(
   for (const member of members.rows) {
     try {
       const canvasDate = projectCalendarDate(now, member.timezone);
-      const existing = await readCanvas(db, member.project_id, member.user_id, canvasDate);
-      if (existing !== null) continue;
       const topicId = whole(member.topic_id, 'topic_id');
+      const existing = await readCanvas(db, topicId, member.user_id, canvasDate, member.project_id);
+      if (existing !== null) continue;
       const earlier = await sql<{ canvas_date: string }>`
         SELECT canvas_date::text AS canvas_date
         FROM canvases
-        WHERE project_id = ${member.project_id}::uuid
+        WHERE topic_id = ${topicId}
           AND assignee_id = ${member.user_id}::uuid
           AND canvas_date < ${canvasDate}::date
         ORDER BY canvas_date DESC
@@ -609,6 +680,7 @@ export async function ensureTodayCanvases(
           projectName: member.project_name,
           canvasDate,
           ...facts,
+          ...(await topicPaint(db, topicId, member.user_id, canvasDate, member.telegram_chat_id, now)),
         }),
       );
       if (sent.status === 'full') {
@@ -652,7 +724,7 @@ export async function ensureTodayCanvases(
           },
         ),
       );
-      await dropEarlierCanvases(db, drop, member.telegram_chat_id, member.project_id, member.user_id, canvasDate);
+      await dropEarlierCanvases(db, drop, member.telegram_chat_id, topicId, member.user_id, canvasDate);
       await carryAssigneeDay(db, logger, member.project_id, member.user_id, now);
     } catch (error) {
       failures.push(error);

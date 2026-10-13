@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -41,6 +43,7 @@ async function openCanvases(): Promise<{ db: Kysely<Database>; close: () => Prom
   await pglite.exec(readUsersMigration());
   await pglite.exec(readProjectsMigration());
   await pglite.exec(readCanvasesMigration());
+  await pglite.exec(readFileSync(join(process.cwd(), 'migrations/029_canvas_topic_day.sql'), 'utf8'));
   const db = new Kysely<Database>({
     dialect: new PGliteDialect({ pglite, onCreateConnection: assumeJournalRole }),
   });
@@ -237,32 +240,46 @@ describe('E-7 канвас — таблица canvases', () => {
   });
 });
 
-describe('INV-23 одно сообщение на проект, исполнителя и дату', () => {
+describe('INV-23 одно сообщение на топик, исполнителя и дату', () => {
   const opened: { close: () => Promise<void> }[] = [];
 
   afterEach(async () => {
     await Promise.all(opened.splice(0).map((db) => db.close()));
   });
 
-  it('INV-23 пара «проект + исполнитель + дата» — не больше одного сообщения; у другого исполнителя канвас свой', async () => {
+  it('INV-23 пара «топик + исполнитель + дата» — не больше одного сообщения; у другого исполнителя канвас свой', async () => {
     const secondMessage: Canvas = { ...today, id: otherDay.id, messageId: 901 };
     expect(sameCanvasMessage(today, secondMessage)).toBe(true);
     expect(sameCanvasMessage(today, otherDay)).toBe(false);
     expect(sameCanvasMessage(today, { ...today, assigneeId: otherUserId })).toBe(false);
-    expect(sameCanvasMessage(today, { ...today, projectId: otherProjectId })).toBe(false);
+    const otherProject: Canvas = { ...today, projectId: otherProjectId };
+    expect(sameCanvasMessage(today, otherProject)).toBe(true);
+    expect(sameCanvasMessage(today, { ...today, topicId: 43 })).toBe(false);
 
     const handle = await openCanvases();
     opened.push(handle);
     await seed(handle.db);
     await insertCanvas(handle.db, defineCanvas(today));
     await expect(insertCanvas(handle.db, defineCanvas(secondMessage))).rejects.toThrow(
-      /canvases_project_assignee_date_unique|duplicate key|23505/,
+      /canvases_topic_assignee_date_unique|duplicate key|23505/,
     );
     await insertCanvas(handle.db, defineCanvas(otherDay));
     await insertCanvas(handle.db, defineCanvas({ ...today, id: '00000000-0000-4000-8000-0000000000c3', assigneeId: otherUserId, messageId: 902 }));
+    await expect(
+      insertCanvas(
+        handle.db,
+        defineCanvas({ ...today, id: '00000000-0000-4000-8000-0000000000c4', projectId: otherProjectId, messageId: 903 }),
+      ),
+    ).rejects.toThrow(/canvases_topic_assignee_date_unique|duplicate key|23505/);
     await insertCanvas(
       handle.db,
-      defineCanvas({ ...today, id: '00000000-0000-4000-8000-0000000000c4', projectId: otherProjectId, messageId: 903 }),
+      defineCanvas({
+        ...today,
+        id: '00000000-0000-4000-8000-0000000000c5',
+        projectId: otherProjectId,
+        topicId: 43,
+        messageId: 904,
+      }),
     );
 
     const rows = await sql<{ project_id: string; assignee_id: string; canvas_date: string; message_id: string }>`
@@ -278,7 +295,7 @@ describe('INV-23 одно сообщение на проект, исполнит
       { project_id: projectId, assignee_id: userId, canvas_date: today.canvasDate, message_id: '900' },
       { project_id: projectId, assignee_id: userId, canvas_date: otherDay.canvasDate, message_id: '901' },
       { project_id: projectId, assignee_id: otherUserId, canvas_date: today.canvasDate, message_id: '902' },
-      { project_id: otherProjectId, assignee_id: userId, canvas_date: today.canvasDate, message_id: '903' },
+      { project_id: otherProjectId, assignee_id: userId, canvas_date: today.canvasDate, message_id: '904' },
     ]);
   });
 });

@@ -213,7 +213,7 @@ events:
     owner: max
 
   - type: canvas.posted
-    version: 1
+    version: 2
     context: tasks
     actor: system
     subject: Canvas
@@ -221,9 +221,10 @@ events:
       canvas_id: string
       project_id: string
       assignee_id: string
+      topic_id: int
       canvas_date: date
       message_id: int
-    idempotency_key: project_id + assignee_id + canvas_date
+    idempotency_key: topic_id + assignee_id + canvas_date
     invariants: [INV-23, INV-24]
     realizes: [R-627, R-571]
     projections: [P-1]

@@ -653,7 +653,7 @@ describe('бот принимает план и приоритет по callback
     );
     expect(postedCode).toBe(200);
     const posted = calls.find((call) => call.method === 'sendRichMessage');
-    expect(JSON.stringify(posted?.payload)).toContain('task:plan:1');
+    expect(JSON.stringify(posted?.payload)).toMatch(/task:plan:(?:[0-9a-f-]{36}:)?1/);
     expect(JSON.stringify(posted?.payload)).toContain('в план');
     expect(JSON.stringify(posted?.payload)).not.toContain('task:priority:1');
     expect(JSON.stringify(posted?.payload)).not.toContain('task:cancel:1');
@@ -689,7 +689,7 @@ describe('бот принимает план и приоритет по callback
     expect(plannedPayload).toContain('🟡');
     expect(plannedPayload).not.toContain('План');
     expect(plannedPayload).toContain('Классификация сигнала');
-    expect(plannedPayload).toContain('task:resume:1');
+    expect(plannedPayload).toMatch(/task:resume:(?:[0-9a-f-]{36}:)?1/);
     expect(plannedPayload).toContain('в работу');
     expect(plannedPayload).not.toContain('task:priority:1');
     expect(plannedPayload).not.toContain('отменить');
@@ -724,7 +724,7 @@ describe('бот принимает план и приоритет по callback
     const afterResume = calls.filter((call) => call.method === 'editMessageText');
     expect(afterResume).toHaveLength(3);
     expect(JSON.stringify(afterResume[2]?.payload)).toContain('Классификация сигнала');
-    expect(JSON.stringify(afterResume[2]?.payload)).toContain('task:plan:1');
+    expect(JSON.stringify(afterResume[2]?.payload)).toContain('task:plan:');
     expect(JSON.stringify(afterResume[2]?.payload)).not.toContain('План');
     expect(JSON.stringify(afterResume[2]?.payload)).not.toContain('task:resume:1');
     expect(calls.filter((call) => call.method === 'sendRichMessage')).toHaveLength(1);

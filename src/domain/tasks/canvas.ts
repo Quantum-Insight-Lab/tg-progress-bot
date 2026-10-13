@@ -2,7 +2,7 @@ import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 
 /**
  * Канвас — одно rich-сообщение в топике исполнителя на дату.
- * Свой у каждого исполнителя: пара «проект + исполнитель + дата» — не больше одного сообщения.
+ * Свой у каждого исполнителя: на топик и дату — одно сообщение.
  * Ключ — id.
  */
 export interface Canvas {
@@ -62,15 +62,15 @@ export function defineCanvas(input: {
   };
 }
 
-/** Слот сообщения: проект, исполнитель и дата. Второго сообщения в том же слоте нет. */
-export function canvasSlot(canvas: Pick<Canvas, 'projectId' | 'assigneeId' | 'canvasDate'>): string {
-  return `${canvas.projectId}\n${canvas.assigneeId}\n${canvas.canvasDate}`;
+/** Слот сообщения: топик, исполнитель и дата. Второго сообщения в том же слоте нет. */
+export function canvasSlot(canvas: Pick<Canvas, 'topicId' | 'assigneeId' | 'canvasDate'>): string {
+  return `${String(canvas.topicId)}\n${canvas.assigneeId}\n${canvas.canvasDate}`;
 }
 
-/** Одна пара «проект + исполнитель + дата» — одно сообщение, даже если номера сообщений различаются. */
+/** Один топик, исполнитель и дата — одно сообщение, даже если проекты и номера сообщений различаются. */
 export function sameCanvasMessage(
-  left: Pick<Canvas, 'projectId' | 'assigneeId' | 'canvasDate'>,
-  right: Pick<Canvas, 'projectId' | 'assigneeId' | 'canvasDate'>,
+  left: Pick<Canvas, 'topicId' | 'assigneeId' | 'canvasDate'>,
+  right: Pick<Canvas, 'topicId' | 'assigneeId' | 'canvasDate'>,
 ): boolean {
   return canvasSlot(left) === canvasSlot(right);
 }

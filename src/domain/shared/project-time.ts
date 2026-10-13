@@ -156,3 +156,10 @@ export function projectDaysBetween(earlier: Date, later: Date, timezone: string)
 export function staleByProjectZone(lastMark: Date, now: Date, timezone: string): boolean {
   return projectDaysBetween(lastMark, now, timezone) >= STALE_DAYS;
 }
+
+/** Сутки канваса и темпа: таймзона чата, а если её нет — таймзона первого проекта топика. */
+export function canvasDayTimezone(chatTimezone: string | null, firstProjectTimezone: string): string {
+  const chat = chatTimezone?.trim() ?? '';
+  if (chat.length > 0) return chat;
+  return firstProjectTimezone;
+}

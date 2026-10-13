@@ -8,18 +8,21 @@ import { TASK_PRIORITY_ACTION } from '../projections/tasks-block.ts';
 import { callbackMessageId, canvasRedrawFailure, CANVAS_FULL_REPLY, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 
 const STEER_DATA = new RegExp(
-  `^task:(${TASK_TRANSITION_PLAN}|${TASK_TRANSITION_RESUME}|${TASK_PRIORITY_ACTION}):([1-9]\\d*)$`,
+  `^task:(${TASK_TRANSITION_PLAN}|${TASK_TRANSITION_RESUME}|${TASK_PRIORITY_ACTION}):(?:([0-9a-f-]{36}):)?([1-9]\\d*)$`,
+  'i',
 );
 
-/** Номер задачи и акт из callback «в план», «в работу» или слова приоритета. */
-export function parseTaskPlanData(data: string): { act: string; taskNumber: number } | null {
+/** Номер задачи и акт из callback «в план», «в работу» или слова приоритета. Проект — если кнопка его назвала. */
+export function parseTaskPlanData(data: string): { act: string; taskNumber: number; projectId?: string } | null {
   const match = STEER_DATA.exec(data);
   const act = match?.[1];
-  const raw = match?.[2];
+  const projectId = match?.[2];
+  const raw = match?.[3];
   if (act === undefined || raw === undefined) return null;
   const taskNumber = Number(raw);
   if (!Number.isSafeInteger(taskNumber)) return null;
-  return { act, taskNumber };
+  if (projectId === undefined) return { act, taskNumber };
+  return { act, taskNumber, projectId };
 }
 
 function refusal(error: DomainError): boolean {
@@ -53,6 +56,7 @@ export async function replyToTaskPlan(
   taskNumber: number,
   act: string,
   actions: TaskPlanning,
+  projectId?: string,
 ): Promise<TaskPlanResult | null> {
   if (from === undefined || from.is_bot) return null;
   try {
@@ -63,6 +67,7 @@ export async function replyToTaskPlan(
       topicId: place.topicId ?? null,
       ...(place.messageId === undefined ? {} : { messageId: place.messageId }),
       taskNumber,
+      ...(projectId === undefined ? {} : { projectId }),
       act,
       idempotencyKey,
     });
@@ -101,6 +106,7 @@ export function attachTaskPlan(bot: Bot, actions: TaskPlanning, canvas?: CanvasR
           parsed.taskNumber,
           parsed.act,
           actions,
+          parsed.projectId,
         );
         if (steered !== null && canvas !== undefined) {
           try {

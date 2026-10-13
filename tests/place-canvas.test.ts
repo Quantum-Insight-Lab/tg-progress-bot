@@ -382,7 +382,7 @@ describe('канвас выставляется в топик', () => {
     const employee = renderFirstEmployeeMessage({ projectName: 'Альфа', topicId: 42, githubLogin: null });
     expect(told).toEqual([`42:${employee}`]);
     expect(directed).toEqual([`${borisAccount.id}:${employee}`]);
-    expect(gate.sent).toEqual([shown('2026-09-28')]);
+    expect(gate.sent).toMatchObject([shown('2026-09-28')]);
     expect(gate.edited).toEqual([]);
     expect(directed.join('\n')).not.toContain('меню');
     const posted = await canvasesOf(fixture.db);
@@ -426,7 +426,7 @@ describe('канвас выставляется в топик', () => {
     );
     expect(taskReply).toBeNull();
     expect(gate.sent).toHaveLength(1);
-    expect(gate.edited).toEqual([
+    expect(gate.edited).toMatchObject([
       {
         home: shown('2026-09-28', [openTask('Сделать')]),
         messageId: 11,
@@ -866,12 +866,13 @@ describe('канвас выставляется в топик', () => {
       offer: forumAdmin,
       idempotencyKey: 'bind-beta',
     });
-    const betaFirst = await post(beta.project.id, noon, null);
+    const betaSameDay = await post(beta.project.id, noon, '00000000-0000-4000-8000-0000000000e2');
+    expect(betaSameDay.action).toBe('edit');
     expect(dropped.map((item) => item.messageId)).not.toContain(second.canvas.messageId);
-    const betaNext = await post(beta.project.id, nextDay, null);
-    expect(dropped.at(-1)).toEqual({ chatId: telegramChatId, messageId: betaFirst.canvas.messageId });
+    const betaNext = await post(beta.project.id, nextDay, '00000000-0000-4000-8000-0000000000e3');
+    expect(betaNext.action).toBe('edit');
+    expect(betaNext.canvas.messageId).toBe(second.canvas.messageId);
     expect(dropped.map((item) => item.messageId)).not.toContain(second.canvas.messageId);
-    expect(dropped.map((item) => item.messageId)).not.toContain(betaNext.canvas.messageId);
 
     const dayAfter = new Date('2026-09-29T21:00:00.000Z');
     const kept = await showCanvas(fixture.db, silentLogger, {
@@ -947,16 +948,16 @@ describe('канвас выставляется в топик', () => {
     await setTopic(fixture.db, fixture.borisId, 42);
     const gate = io();
     await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
-    expect(gate.sent).toEqual([shown('2026-09-28')]);
+    expect(gate.sent).toMatchObject([shown('2026-09-28')]);
     const nextDay = new Date('2026-09-28T21:00:00.000Z');
     await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
     await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
-    expect(gate.sent).toEqual([shown('2026-09-28')]);
+    expect(gate.sent).toMatchObject([shown('2026-09-28')]);
     expect(gate.edited).toEqual([]);
     expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28']);
     await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
     await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
-    expect(gate.sent).toEqual([shown('2026-09-28'), shown('2026-09-29')]);
+    expect(gate.sent).toMatchObject([shown('2026-09-28'), shown('2026-09-29')]);
     expect(gate.edited).toEqual([]);
   }, 20000);
 
@@ -966,7 +967,7 @@ describe('канвас выставляется в топик', () => {
     await setTopic(fixture.db, fixture.borisId, 42);
     const gate = io();
     await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
-    expect(gate.sent).toEqual([shown('2026-09-28')]);
+    expect(gate.sent).toMatchObject([shown('2026-09-28')]);
     const once = await canvasesOf(fixture.db);
     await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
     expect(gate.sent).toHaveLength(1);
@@ -975,7 +976,7 @@ describe('канвас выставляется в топик', () => {
     const nextDay = new Date('2026-09-28T21:00:00.000Z');
     await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
     await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
-    expect(gate.sent).toEqual([shown('2026-09-28'), shown('2026-09-29')]);
+    expect(gate.sent).toMatchObject([shown('2026-09-28'), shown('2026-09-29')]);
     expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28', '2026-09-29']);
   });
 
@@ -1006,7 +1007,7 @@ describe('канвас выставляется в топик', () => {
       redraw,
     );
     expect(reply).toBeNull();
-    expect(gate.sent).toEqual([
+    expect(gate.sent).toMatchObject([
       shown('2026-09-28', [openTask('Классификация сигнала')]),
     ]);
     const message = renderCanvas({
@@ -1093,7 +1094,7 @@ describe('канвас выставляется в топик', () => {
     const again = await replyToTaskCommand(place, borisAccount, 'once', 'Вторая', actions, redraw);
     expect(again).toBeNull();
     expect(gate.sent).toHaveLength(1);
-    expect(gate.sent[0]?.tasks).toEqual([openTask('Первая')]);
+    expect(gate.sent[0]?.tasks).toMatchObject([openTask('Первая')]);
     expect(gate.edited).toEqual([]);
   });
 

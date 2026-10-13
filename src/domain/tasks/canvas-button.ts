@@ -19,6 +19,7 @@ export async function taskOfCanvasButton(
     topicId: number;
     messageId: number | undefined;
     taskNumber: number;
+    projectId?: string;
   },
   absent: DomainError,
 ): Promise<Task> {
@@ -26,10 +27,13 @@ export async function taskOfCanvasButton(
   if (messageId !== undefined && (!Number.isInteger(messageId) || messageId <= 0)) {
     throw new DomainError(DOMAIN_ERROR.TASK_PLACE, 'кнопка нажимается на канвасе');
   }
+  const inTopic = await store.tasksInTopic(input.telegramChatId, input.topicId, input.taskNumber);
   const found =
-    messageId === undefined
-      ? await store.tasksInTopic(input.telegramChatId, input.topicId, input.taskNumber)
-      : await store.taskOnCanvas(input.telegramChatId, input.topicId, messageId, input.taskNumber);
+    input.projectId !== undefined
+      ? inTopic.filter((task) => task.projectId === input.projectId)
+      : messageId === undefined
+        ? inTopic
+        : await store.taskOnCanvas(input.telegramChatId, input.topicId, messageId, input.taskNumber);
   if (found.length === 0) throw absent;
   if (found.length > 1) {
     throw new DomainError(DOMAIN_ERROR.TASK_AMBIGUOUS, 'топик совпал у нескольких проектов');

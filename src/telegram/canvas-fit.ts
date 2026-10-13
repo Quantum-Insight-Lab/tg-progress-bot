@@ -17,6 +17,7 @@ import {
   type CanvasRichMessage,
   type CanvasSectionId,
 } from '../projections/canvas-message.ts';
+import type { TopicCanvasRow } from '../projections/topic-canvas.ts';
 
 const SECTION_KIND: Record<CanvasSectionId, CanvasFitKind> = {
   header: CANVAS_FIT_KEEP,
@@ -62,6 +63,31 @@ export function prepareCanvasMessage(input: {
   const fit = fitCanvas(
     rows.map((row) => ({
       kind: row.kind,
+      chars: canvasParagraphChars(row.paragraph),
+      blocks: 1,
+    })),
+  );
+  if (fit.status === 'full') return { status: 'full' };
+  const paragraphs: CanvasParagraph[] = [];
+  for (const index of fit.kept) {
+    const row = rows[index];
+    if (row !== undefined) paragraphs.push(row.paragraph);
+  }
+  return { status: 'ready', shrunk: fit.shrunk, message: renderCanvasMessage(paragraphs) };
+}
+
+const TOPIC_KIND: Record<TopicCanvasRow['kind'], CanvasFitKind> = {
+  board: CANVAS_FIT_KEEP,
+  blockers: CANVAS_FIT_BLOCKERS,
+  tasks: CANVAS_FIT_TASKS,
+  github: CANVAS_FIT_KEEP,
+};
+
+/** Канвас топика в лимит rich message. Задачи не выкидываются. */
+export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCanvas {
+  const fit = fitCanvas(
+    rows.map((row) => ({
+      kind: TOPIC_KIND[row.kind],
       chars: canvasParagraphChars(row.paragraph),
       blocks: 1,
     })),
