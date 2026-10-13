@@ -72,7 +72,7 @@ export const EVENT_VERSIONS = {
   'blocker.declared': 1,
   'blocker.dismissed': 1,
   'review.reminded': 1,
-  'canvas.posted': 1,
+  'canvas.posted': 2,
   'canvas.edited': 1,
   'canvas.full': 2,
   'canvas.carried_over': 1,
@@ -203,6 +203,7 @@ export interface CanvasPostedPayload {
   canvas_id: string;
   project_id: string;
   assignee_id: string;
+  topic_id: number;
   canvas_date: string;
   message_id: number;
 }
@@ -596,6 +597,7 @@ export const CanvasPostedPayloadSchema = z.strictObject({
   canvas_id: z.string(),
   project_id: z.string(),
   assignee_id: z.string(),
+  topic_id: z.number().int(),
   canvas_date: z.string(),
   message_id: z.number().int(),
 });

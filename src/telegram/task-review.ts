@@ -6,17 +6,22 @@ import { noteCommandRejection } from './rejection.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
 import { callbackMessageId, canvasRedrawFailure, CANVAS_FULL_REPLY, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 
-const REVIEW_DATA = new RegExp(`^task:(${TASK_TRANSITION_CONFIRM}|${TASK_TRANSITION_RETURN}):([1-9]\\d*)$`);
+const REVIEW_DATA = new RegExp(
+  `^task:(${TASK_TRANSITION_CONFIRM}|${TASK_TRANSITION_RETURN}):(?:([0-9a-f-]{36}):)?([1-9]\\d*)$`,
+  'i',
+);
 
-/** Номер задачи и акт из callback «подтвердить» или «вернуть». Чужой callback сюда не попадает. */
-export function parseTaskReviewData(data: string): { act: string; taskNumber: number } | null {
+/** Номер задачи и акт из callback «подтвердить» или «вернуть». Проект — если кнопка его назвала. */
+export function parseTaskReviewData(data: string): { act: string; taskNumber: number; projectId?: string } | null {
   const match = REVIEW_DATA.exec(data);
   const act = match?.[1];
-  const raw = match?.[2];
+  const projectId = match?.[2];
+  const raw = match?.[3];
   if (act === undefined || raw === undefined) return null;
   const taskNumber = Number(raw);
   if (!Number.isSafeInteger(taskNumber)) return null;
-  return { act, taskNumber };
+  if (projectId === undefined) return { act, taskNumber };
+  return { act, taskNumber, projectId };
 }
 
 function refusal(error: DomainError): boolean {
@@ -51,6 +56,7 @@ export async function replyToTaskReview(
   taskNumber: number,
   act: string,
   actions: TaskReviewing,
+  projectId?: string,
 ): Promise<TaskReviewResult | null> {
   if (from === undefined || from.is_bot) return null;
   try {
@@ -61,6 +67,7 @@ export async function replyToTaskReview(
       topicId: place.topicId ?? null,
       ...(place.messageId === undefined ? {} : { messageId: place.messageId }),
       taskNumber,
+      ...(projectId === undefined ? {} : { projectId }),
       act,
       idempotencyKey,
     });
@@ -97,6 +104,7 @@ export function attachTaskReview(bot: Bot, actions: TaskReviewing, canvas?: Canv
         parsed.taskNumber,
         parsed.act,
         actions,
+        parsed.projectId,
       );
       if (reviewed !== null && canvas !== undefined) {
         try {

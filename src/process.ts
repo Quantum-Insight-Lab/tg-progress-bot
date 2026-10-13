@@ -75,7 +75,7 @@ import { attachGithubLogin, deliverGithubLoginPrompt } from './telegram/github-l
 import { attachParticipants } from './telegram/members.ts';
 import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
-import { editCanvasMessage, sendCanvasMessage } from './telegram/canvas-message.ts';
+import { canvasWithPictures, editCanvasMessage, postRichCanvas, sendCanvasMessage, type CanvasPictureFile } from './telegram/canvas-message.ts';
 import { backlogShareParagraphs } from './projections/backlog-line.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
 import { blockersBlockParagraphs } from './projections/blockers-block.ts';
@@ -86,7 +86,9 @@ import { doneSliceParagraphs, inProgressSliceParagraphs, nextSliceParagraphs } f
 import { personLineFromPlace, personLineParagraphs } from './projections/person-line.ts';
 import { planBlockParagraphs } from './projections/plan-block.ts';
 import { tasksBlockParagraphs } from './projections/tasks-block.ts';
-import { prepareCanvasMessage } from './telegram/canvas-fit.ts';
+import { prepareCanvasMessage, prepareTopicCanvas } from './telegram/canvas-fit.ts';
+import { canvasPictures } from './infrastructure/canvas-picture.ts';
+import { topicCanvasRows } from './projections/topic-canvas.ts';
 import { attachTaskAdd } from './telegram/task-add.ts';
 import { attachTaskCommand } from './telegram/task-command.ts';
 import { attachRebuild } from './telegram/rebuild.ts';
@@ -209,8 +211,25 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   const logger = config.logger;
   const bot = config.botInfo === undefined ? createTelegramBot(config.botToken) : createTelegramBot(config.botToken, config.botInfo);
   attachUpdateLog(bot, logger, config.clock);
-  const paint = (home: CanvasHome) =>
-    prepareCanvasMessage({
+  const paint = async (home: CanvasHome) => {
+    const projects = home.topicProjects;
+    if (projects !== undefined && projects.length > 0) {
+      const tempo = home.tempo ?? 0;
+      const pictures = await canvasPictures(
+        `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}`,
+        config.clock.now().getTime(),
+        projects,
+        tempo,
+      );
+      const prepared = prepareTopicCanvas(topicCanvasRows(projects, tempo, pictures !== null));
+      if (prepared.status === 'full' || pictures === null) return prepared;
+      const files: CanvasPictureFile[] = [
+        { field: 'board', data: pictures.board, name: 'board.png' },
+        { field: 'github', data: pictures.github, name: 'github.png' },
+      ];
+      return { ...prepared, files };
+    }
+    return prepareCanvasMessage({
       projectName: home.projectName,
       canvasDate: home.canvasDate,
       sections: {
@@ -227,6 +246,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         dynamics: dynamicsLineParagraphs(home.dynamics),
       },
     });
+  };
   async function callTelegram<T>(method: string, chatId: string, messageId: number | null, run: () => Promise<T>): Promise<T> {
     try {
       return await run();
@@ -239,16 +259,42 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   }
   const deliverCanvas = {
     async send(home: CanvasHome) {
-      const painted = paint(home);
+      const painted = await paint(home);
       if (painted.status === 'full') return { status: 'full' as const };
+      if ('files' in painted && painted.files !== undefined) {
+        const files = painted.files;
+        const messageId = await callTelegram('sendRichMessage', home.telegramChatId, null, () =>
+          postRichCanvas(
+            config.botToken,
+            'sendRichMessage',
+            { chat_id: home.telegramChatId, message_thread_id: String(home.topicId) },
+            canvasWithPictures(painted.message),
+            files,
+          ),
+        );
+        return { status: 'sent' as const, messageId, shrunk: painted.shrunk };
+      }
       const messageId = await callTelegram('sendRichMessage', home.telegramChatId, null, () =>
         sendCanvasMessage(bot.api, { chatId: home.telegramChatId, messageThreadId: home.topicId }, painted.message),
       );
       return { status: 'sent' as const, messageId, shrunk: painted.shrunk };
     },
     async edit(home: CanvasHome, messageId: number) {
-      const painted = paint(home);
+      const painted = await paint(home);
       if (painted.status === 'full') return { status: 'full' as const };
+      if ('files' in painted && painted.files !== undefined) {
+        const files = painted.files;
+        await callTelegram('editMessageText', home.telegramChatId, messageId, () =>
+          postRichCanvas(
+            config.botToken,
+            'editMessageText',
+            { chat_id: home.telegramChatId, message_id: String(messageId) },
+            canvasWithPictures(painted.message),
+            files,
+          ).then(() => undefined),
+        );
+        return { status: 'edited' as const, shrunk: painted.shrunk };
+      }
       await callTelegram('editMessageText', home.telegramChatId, messageId, () =>
         editCanvasMessage(
           bot.api,

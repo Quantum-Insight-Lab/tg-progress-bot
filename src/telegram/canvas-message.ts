@@ -2,6 +2,23 @@ import { InlineKeyboard, type Api } from 'grammy';
 import type { CanvasRichMessage } from '../projections/canvas-message.ts';
 import { ADD_TASK_DATA, ADD_TASK_LABEL } from '../projections/tasks-block.ts';
 
+export interface CanvasPictureFile {
+  field: string;
+  data: Buffer;
+  name: string;
+}
+
+/** Табло сверху, GitHub снизу, между ними текст. */
+export function canvasWithPictures(message: CanvasRichMessage): { blocks: unknown[] } {
+  return {
+    blocks: [
+      { type: 'photo', photo: { type: 'photo', media: 'attach://board' } },
+      ...message.blocks,
+      { type: 'photo', photo: { type: 'photo', media: 'attach://github' } },
+    ],
+  };
+}
+
 /** Куда уходит канвас: чат супергруппы и топик исполнителя. */
 export interface CanvasTopic {
   chatId: string;
@@ -49,4 +66,27 @@ export async function editCanvasMessage(
 ): Promise<void> {
   assertNoChecklist(message);
   await api.editMessageText(topic.chatId, messageId, message, { reply_markup: canvasAddTaskKeyboard() });
+}
+
+/** Картинки уходят файлами `attach://`. grammY из вложенного rich message их не достаёт. */
+export async function postRichCanvas(
+  token: string,
+  method: 'sendRichMessage' | 'editMessageText',
+  fields: Record<string, string>,
+  rich: { blocks: unknown[] },
+  files: readonly CanvasPictureFile[],
+): Promise<number> {
+  const form = new FormData();
+  const add = form.append.bind(form);
+  for (const [key, value] of Object.entries(fields)) add(key, value);
+  add('rich_message', JSON.stringify(rich));
+  add('reply_markup', JSON.stringify({ inline_keyboard: [[{ text: ADD_TASK_LABEL, callback_data: ADD_TASK_DATA }]] }));
+  for (const file of files) add(file.field, new Blob([new Uint8Array(file.data)]), file.name);
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
+  const body = (await response.json()) as { ok?: boolean; description?: string; result?: { message_id?: number } | boolean };
+  if (body.ok !== true) throw new Error(body.description ?? method);
+  if (typeof body.result === 'boolean') return 0;
+  const messageId = body.result?.message_id;
+  if (method === 'sendRichMessage' && messageId === undefined) throw new Error(method);
+  return messageId ?? 0;
 }

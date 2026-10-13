@@ -36,3 +36,9 @@ export const UTC_OFFSET_WEST_HOURS = 12;
 export const UTC_OFFSET_EAST_HOURS = 14;
 /** C-18, клеток в полоске доли на канвасе. */
 export const CANVAS_SHARE_CELLS = 10;
+/** C-19, ширина картинки канваса, пиксели. */
+export const CANVAS_PICTURE_WIDTH = 1080;
+/** C-20, потолок высоты картинки канваса, пиксели. */
+export const CANVAS_PICTURE_MAX_HEIGHT = 1440;
+/** C-21, миллисекунды между пересборками картинки канваса. */
+export const CANVAS_PICTURE_INTERVAL_MS = 120_000;

@@ -877,8 +877,8 @@ describe('бот подтверждает и возвращает по callback'
     );
     expect(marked).toBe(200);
     const shown = calls.filter((call) => call.method === 'editMessageText');
-    expect(JSON.stringify(shown.at(-1)?.payload)).toContain('task:confirm:1');
-    expect(JSON.stringify(shown.at(-1)?.payload)).toContain('task:return:1');
+    expect(JSON.stringify(shown.at(-1)?.payload)).toMatch(/task:confirm:(?:[0-9a-f-]{36}:)?1/);
+    expect(JSON.stringify(shown.at(-1)?.payload)).toMatch(/task:return:(?:[0-9a-f-]{36}:)?1/);
 
     const member = await httpStatus(
       running.port,

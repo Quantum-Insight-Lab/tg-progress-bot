@@ -6,16 +6,18 @@ import { traceHandler, traceRefusal } from './update-log.ts';
 import { TASK_MARK_ACTION } from '../projections/tasks-block.ts';
 import { callbackMessageId, canvasRedrawFailure, CANVAS_FULL_REPLY, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 
-const MARK_DATA = new RegExp(`^task:${TASK_MARK_ACTION}:([1-9]\\d*)$`);
+const MARK_DATA = new RegExp(`^task:${TASK_MARK_ACTION}:(?:([0-9a-f-]{36}):)?([1-9]\\d*)$`, 'i');
 
-/** Номер задачи из callback кружка. Чужой callback сюда не попадает. */
-export function parseTaskMarkData(data: string): number | null {
+/** Номер задачи из callback кружка. Проект — если кнопка его назвала. */
+export function parseTaskMarkData(data: string): { taskNumber: number; projectId?: string } | null {
   const match = MARK_DATA.exec(data);
-  const raw = match?.[1];
+  const projectId = match?.[1];
+  const raw = match?.[2];
   if (raw === undefined) return null;
-  const number = Number(raw);
-  if (!Number.isSafeInteger(number)) return null;
-  return number;
+  const taskNumber = Number(raw);
+  if (!Number.isSafeInteger(taskNumber)) return null;
+  if (projectId === undefined) return { taskNumber };
+  return { taskNumber, projectId };
 }
 
 function refusal(error: DomainError): boolean {
@@ -48,6 +50,7 @@ export async function replyToTaskMark(
   idempotencyKey: string,
   taskNumber: number,
   actions: TaskMarking,
+  projectId?: string,
 ): Promise<TaskMarkResult | null> {
   if (from === undefined || from.is_bot) return null;
   try {
@@ -58,6 +61,7 @@ export async function replyToTaskMark(
       topicId: place.topicId ?? null,
       ...(place.messageId === undefined ? {} : { messageId: place.messageId }),
       taskNumber,
+      ...(projectId === undefined ? {} : { projectId }),
       idempotencyKey,
     });
   } catch (error) {
@@ -73,14 +77,14 @@ export async function replyToTaskMark(
 export function attachTaskMark(bot: Bot, actions: TaskMarking, canvas?: CanvasRedraw): void {
   bot.callbackQuery(new RegExp(`^task:${TASK_MARK_ACTION}:`), async (ctx) => {
     traceHandler('task-mark');
-    const number = parseTaskMarkData(ctx.callbackQuery.data);
+    const parsed = parseTaskMarkData(ctx.callbackQuery.data);
     const from = ctx.from;
     const message = ctx.callbackQuery.message;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
     const messageId = callbackMessageId(message);
     let notice: { text: string } | undefined;
     try {
-      if (number === null || from.is_bot) return;
+      if (parsed === null || from.is_bot) return;
       const marked = await replyToTaskMark(
         {
           type: ctx.chat?.type,
@@ -90,8 +94,9 @@ export function attachTaskMark(bot: Bot, actions: TaskMarking, canvas?: CanvasRe
         },
         from,
         ctx.callbackQuery.id,
-        number,
+        parsed.taskNumber,
         actions,
+        parsed.projectId,
       );
       if (marked !== null && canvas !== undefined) {
         try {

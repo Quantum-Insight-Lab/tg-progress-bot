@@ -31,6 +31,7 @@ export interface TaskReviewPress {
   topicId: number | null;
   messageId?: number;
   taskNumber: number;
+  projectId?: string;
   act: string;
   idempotencyKey: string;
 }
@@ -130,6 +131,7 @@ export async function pressTaskReview(
     topicId,
     messageId: input.messageId,
     taskNumber: input.taskNumber,
+    ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
   };
   const task = await taskOfCanvasButton(store, located, absent);
   const prior = await store.seen(idempotencyKey);

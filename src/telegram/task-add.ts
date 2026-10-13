@@ -10,7 +10,16 @@ import {
 } from '../infrastructure/task-add-prompt.ts';
 import { ADD_TASK_DATA, ADD_TASK_PROMPT } from '../projections/tasks-block.ts';
 import { rememberTopicSpeech } from '../infrastructure/topic-speech.ts';
-import { callbackMessageId, CANVAS_FULL_REPLY, replyToTaskProject, TASK_NEEDS_TITLE, TASK_OWN_TOPIC, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
+import {
+  callbackMessageId,
+  CANVAS_FULL_REPLY,
+  replyToTaskCommand,
+  TASK_NEEDS_TITLE,
+  TASK_OWN_TOPIC,
+  taskProjectKeyboard,
+  type CanvasRedraw,
+  type TaskCommandPlace,
+} from './task-command.ts';
 import type { TaskCreation } from '../domain/tasks/create-task.ts';
 import { traceHandler } from './update-log.ts';
 
@@ -105,17 +114,25 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
     traceHandler('task');
     let erased = false;
     try {
-      const reply = await replyToTaskProject(
+      const reply = await replyToTaskCommand(
         placeOf(chat, topicId),
         ctx.from,
         String(ctx.update.update_id),
         text,
-        prompt.projectId,
         actions,
         canvas,
         prompt.canvasMessageId ?? undefined,
       );
       if (message === undefined) return;
+      if (typeof reply === 'object' && reply !== null) {
+        await forgetTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
+        await ctx.reply(reply.text, {
+          message_thread_id: topicId,
+          reply_markup: taskProjectKeyboard(reply.projects),
+          reply_parameters: { message_id: message.message_id },
+        });
+        return;
+      }
       if (taskAddKeepsMessages(reply)) {
         if (reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE) await ctx.reply(reply);
         if (reply === TASK_OWN_TOPIC) await next();

@@ -25,6 +25,8 @@ export interface TaskFirstLine {
   status: string;
   day: number;
   priority: string;
+  /** Проект строки. В callback, чтобы номер не перепутал соседний проект того же топика. */
+  projectId?: string;
 }
 
 /** «в план» — задача ещё не на подтверждении. */
@@ -68,7 +70,8 @@ export const TASK_RESUME_ACTION = 'resume';
 type TaskCanvasCallback = TaskCanvasAction | 'cancel' | typeof TASK_PRIORITY_ACTION | typeof TASK_MARK_ACTION | typeof TASK_RESUME_ACTION;
 
 /** Callback кнопки второй строки: акт разберёт нажатие, здесь только адрес задачи на канвасе. */
-export function taskCanvasActionData(action: TaskCanvasCallback, taskNumber: number): string {
+export function taskCanvasActionData(action: TaskCanvasCallback, taskNumber: number, projectId?: string): string {
+  if (projectId !== undefined && projectId.length > 0) return `task:${action}:${projectId}:${String(taskNumber)}`;
   return `task:${action}:${String(taskNumber)}`;
 }
 
@@ -97,8 +100,8 @@ export function taskFirstLine(task: TaskFirstLine): string {
   return `${taskStatusMark(task.status)} ${task.title}`;
 }
 
-function taskAction(action: TaskCanvasAction, taskNumber: number): CanvasPiece {
-  return { kind: 'action', label: TASK_CANVAS_ACTIONS[action], callbackData: taskCanvasActionData(action, taskNumber) };
+function taskAction(action: TaskCanvasAction, taskNumber: number, projectId?: string): CanvasPiece {
+  return { kind: 'action', label: TASK_CANVAS_ACTIONS[action], callbackData: taskCanvasActionData(action, taskNumber, projectId) };
 }
 
 /**
@@ -109,12 +112,12 @@ function taskAction(action: TaskCanvasAction, taskNumber: number): CanvasPiece {
 export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
   if (task.status === REVIEW) {
     return [
-      taskAction('confirm', task.number),
+      taskAction('confirm', task.number, task.projectId),
       { kind: 'text', text: TASK_LINE_GAP },
-      taskAction('return', task.number),
+      taskAction('return', task.number, task.projectId),
     ];
   }
-  return [taskAction('plan', task.number)];
+  return [taskAction('plan', task.number, task.projectId)];
 }
 
 /**
@@ -127,7 +130,7 @@ export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const tail = review ? ` ${task.title}\n` : ` ${task.title}${canvasDayGap()}`;
   const pieces: CanvasPiece[] = [];
   if (review) pieces.push({ kind: 'text', text: mark });
-  else pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number) });
+  else pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId) });
   pieces.push({ kind: 'text', text: tail });
   pieces.push(...taskSecondLinePieces(task));
   return pieces;

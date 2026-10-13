@@ -31,6 +31,7 @@ export interface TaskPlanPress {
   topicId: number | null;
   messageId?: number;
   taskNumber: number;
+  projectId?: string;
   act: string;
   idempotencyKey: string;
 }
@@ -135,6 +136,7 @@ export async function pressTaskPlan(
     topicId,
     messageId: input.messageId,
     taskNumber: input.taskNumber,
+    ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
   };
   const task = await taskOfCanvasButton(store, located, absentTask());
   assigneeOnly(sender.id, task.assigneeId);
