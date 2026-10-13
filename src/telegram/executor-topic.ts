@@ -1,5 +1,5 @@
 import { InlineKeyboard, type Bot } from 'grammy';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
+import { inSettingsPlace, PRIVATE_CHAT } from '../domain/projects/create-project.ts';
 import { canvasHome, type AssignedTopic, type ExecutorTopicActions, type TopicBoard } from '../domain/projects/executor-topic.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { REPORTS_TOPIC_COLLIDES } from './reports-topic.ts';
@@ -193,7 +193,7 @@ function replyOf(error: unknown): ScreenReply | null {
 }
 
 function inPrivate(chatType: string | undefined, from: TelegramAccount | undefined): chatType is typeof PRIVATE_CHAT {
-  return chatType === PRIVATE_CHAT && from !== undefined && !from.is_bot;
+  return inSettingsPlace(chatType) && from !== undefined && !from.is_bot;
 }
 
 /** После топика канвас уходит в него отдельным сообщением. Первое сообщение сотруднику остаётся. */

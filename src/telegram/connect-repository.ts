@@ -8,7 +8,7 @@ import type {
   RepositoryStepView,
   SkipResult,
 } from '../domain/projects/connect-repository.ts';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
+import { inSettingsPlace, PRIVATE_CHAT } from '../domain/projects/create-project.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { REPOSITORIES_APP, REPOSITORIES_UNAVAILABLE } from './installation-repositories.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
@@ -264,7 +264,7 @@ export async function openProjectRepositoryStep(
   actions: ProjectRepositoryActions,
   installation: InstallationRepositories,
 ): Promise<ScreenReply | null> {
-  if (chatType !== PRIVATE_CHAT || from === undefined || from.is_bot) return null;
+  if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   try {
     const project = await actions.open({ telegramUserId: String(from.id), projectName, chat: chatType });
     if (project.repository !== null) {
@@ -349,7 +349,7 @@ export async function replyToConnectRepository(
   repositoryId: string,
   actions: ProjectRepositoryActions,
 ): Promise<string | null> {
-  if (chatType !== PRIVATE_CHAT || from === undefined || from.is_bot) return null;
+  if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   try {
     const result = await actions.connect({
       telegramUserId: String(from.id),
@@ -372,7 +372,7 @@ export async function replyToChangeRepository(
   repositoryId: string,
   actions: ProjectRepositoryActions,
 ): Promise<string | null> {
-  if (chatType !== PRIVATE_CHAT || from === undefined || from.is_bot) return null;
+  if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   try {
     const result = await actions.change({
       telegramUserId: String(from.id),
@@ -394,7 +394,7 @@ export async function replyToSkipRepository(
   projectId: string,
   actions: ProjectRepositoryActions,
 ): Promise<string | null> {
-  if (chatType !== PRIVATE_CHAT || from === undefined || from.is_bot) return null;
+  if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   try {
     const result = await actions.skip({
       telegramUserId: String(from.id),

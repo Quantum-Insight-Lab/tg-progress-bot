@@ -1,5 +1,5 @@
 import { InlineKeyboard, type Bot } from 'grammy';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
+import { inSettingsPlace, PRIVATE_CHAT } from '../domain/projects/create-project.ts';
 import type { MembershipActions, ParticipantsView } from '../domain/projects/membership.ts';
 import { withExecutorTopicStep } from '../projections/onboarding-next.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
@@ -180,7 +180,7 @@ function replyOf(error: unknown): ScreenReply | null {
 }
 
 function inPrivate(chatType: string | undefined, from: TelegramAccount | undefined): chatType is typeof PRIVATE_CHAT {
-  return chatType === PRIVATE_CHAT && from !== undefined && !from.is_bot;
+  return inSettingsPlace(chatType) && from !== undefined && !from.is_bot;
 }
 
 /** Экран участников в личке корня. Вне лички молчит. */

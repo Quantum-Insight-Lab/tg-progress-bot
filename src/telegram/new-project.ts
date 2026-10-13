@@ -1,5 +1,5 @@
 import type { Bot } from 'grammy';
-import { PRIVATE_CHAT, type ProjectCreation, type ProjectDraft } from '../domain/projects/create-project.ts';
+import { inSettingsPlace, type ProjectCreation, type ProjectDraft } from '../domain/projects/create-project.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { isLocalHour } from '../domain/shared/utc-offset.ts';
 import type { SupergroupReply } from './chat-binding.ts';
@@ -53,7 +53,7 @@ export async function replyToNewProject(
   fields: NewProjectFields,
   creation: ProjectCreation,
 ): Promise<string | null> {
-  if (chatType !== PRIVATE_CHAT || from === undefined || from.is_bot) return null;
+  if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   if (!isLocalHour(fields.timezone)) return NEW_PROJECT_FIELDS;
   const draft: ProjectDraft = {
     telegramUserId: String(from.id),

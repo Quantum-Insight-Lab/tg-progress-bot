@@ -1,5 +1,5 @@
 import { InlineKeyboard, type Bot } from 'grammy';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
+import { inSettingsPlace } from '../domain/projects/create-project.ts';
 import type { GithubLoginActions } from '../domain/projects/github-login.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
@@ -97,7 +97,7 @@ export async function replyToGithubLogin(
   login: string,
   actions: GithubLoginActions,
 ): Promise<string | null> {
-  if (chatType !== PRIVATE_CHAT || from === undefined || from.is_bot) return null;
+  if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   const skip = login.trim().length === 0;
   try {
     const user = await actions.set({

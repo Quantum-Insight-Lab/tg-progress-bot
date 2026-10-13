@@ -188,7 +188,7 @@ describe('INV-19 свой логин GitHub человек меняет сам',
     expect(await loginOf(fixture.db, fixture.borisId)).toBe('grace');
     expect(await loginOf(fixture.db, fixture.rootId)).toBeNull();
 
-    const outside = await replyToGithubLogin('supergroup', borisAccount, 'boris-group', 'octo', actions);
+    const outside = await replyToGithubLogin('group', borisAccount, 'boris-group', 'octo', actions);
     expect(outside).toBeNull();
     expect(await loginOf(fixture.db, fixture.borisId)).toBe('grace');
 

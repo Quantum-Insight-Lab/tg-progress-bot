@@ -1,5 +1,5 @@
 import type { Bot } from 'grammy';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
+import { inSettingsPlace } from '../domain/projects/create-project.ts';
 import type { InstallationRepositories, Repository } from '../domain/github/repository.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
@@ -63,7 +63,7 @@ export async function replyToRepositories(
   idempotencyKey: string,
   actions: InstallationRepositories,
 ): Promise<string | null> {
-  if (chatType !== PRIVATE_CHAT || from === undefined || from.is_bot) return null;
+  if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   try {
     const repositories = await actions.show({
       telegramUserId: String(from.id),

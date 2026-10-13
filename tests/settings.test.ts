@@ -282,7 +282,7 @@ describe('INV-19 настройки меняет только корень в л
     expect(shown).toContain(`Вера — ${LEAD_ROLE}`);
 
     const outside = await replyToSettings(
-      'supergroup',
+      'group',
       rootAccount,
       { kind: 'change', projectName: 'Альфа', update: { field: 'name', value: 'Гамма' } },
       'group',

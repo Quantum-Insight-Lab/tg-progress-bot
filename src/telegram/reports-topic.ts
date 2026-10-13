@@ -1,5 +1,5 @@
 import { InlineKeyboard, type Bot } from 'grammy';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
+import { inSettingsPlace, PRIVATE_CHAT } from '../domain/projects/create-project.ts';
 import {
   REPORTS_TOPIC_NAME,
   type ReportsBoard,
@@ -160,7 +160,7 @@ function replyOf(error: unknown): ScreenReply | null {
 }
 
 function inPrivate(chatType: string | undefined, from: TelegramAccount | undefined): chatType is typeof PRIVATE_CHAT {
-  return chatType === PRIVATE_CHAT && from !== undefined && !from.is_bot;
+  return inSettingsPlace(chatType) && from !== undefined && !from.is_bot;
 }
 
 /** Экран командного топика в личке. Вне лички молчит. */

@@ -1,7 +1,7 @@
 import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import type { Clock } from '../shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { PRIVATE_CHAT } from './create-project.ts';
+import { inSettingsPlace } from './create-project.ts';
 import type { ProjectRole } from './member.ts';
 import { distinctReportsTopic } from './reports-topic.ts';
 import type { User } from './user.ts';
@@ -128,8 +128,8 @@ export interface ExecutorTopicActions {
 }
 
 async function requireRoot(store: ExecutorTopicStore, actor: User | null, chat: string): Promise<User> {
-  if (chat !== PRIVATE_CHAT) {
-    throw new DomainError(DOMAIN_ERROR.TOPIC_CHAT, 'топик указывается в личке');
+  if (!inSettingsPlace(chat)) {
+    throw new DomainError(DOMAIN_ERROR.TOPIC_CHAT, 'топик указывается в личке или в топике исполнителя');
   }
   if (actor === null || !actor.isRoot) {
     const member = actor !== null && (await store.hasMembership(actor.id));

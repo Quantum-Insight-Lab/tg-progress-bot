@@ -7,7 +7,7 @@ import {
   CANVAS_PICTURE_MAX_HEIGHT,
   CANVAS_PICTURE_WIDTH,
 } from '../config/constants.ts';
-import { topicProjectHeading, type TopicProjectView } from '../projections/topic-canvas.ts';
+import { topicDivergenceShown, topicProjectHeading, type TopicProjectView } from '../projections/topic-canvas.ts';
 import { BLOCKER_DEFAULT_BRANCH_CI, blockerPullRequestText } from '../projections/blockers-block.ts';
 import { DIVERGENCE_LINE } from '../projections/divergence-line.ts';
 import { GITHUB_LINE_DISCONNECTED, GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
@@ -136,7 +136,7 @@ export function githubHtml(projects: readonly TopicProjectView[]): string {
         reds.push(`<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(blockerPullRequestText(pullRequest))}</div></div>`);
       }
     }
-    if (project.divergence) yellows.push(`<div class="yellow" data-row>${escapeHtml(`${project.projectName.trim()}: ${DIVERGENCE_LINE}`)}</div>`);
+    if (topicDivergenceShown(project)) yellows.push(`<div class="yellow" data-row>${escapeHtml(`${project.projectName.trim()}: ${DIVERGENCE_LINE}`)}</div>`);
   }
   const grid = rows.length === 0 ? `<div data-row>${escapeHtml(GITHUB_LINE_DISCONNECTED)}</div>` : `<div class="grid" data-row>${rows.join('')}</div>`;
   const notes = `${reds.length === 0 ? '' : `<div class="plaque">${reds.join('')}</div>`}${yellows.join('')}`;

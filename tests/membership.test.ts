@@ -469,7 +469,7 @@ describe('INV-19 участников меняет корень в личке', 
     expect(screen?.text).toContain('Аня — lead');
     expect(screen?.markup).toBeDefined();
 
-    const outside = await replyToParticipantsMessage('supergroup', rootAccount, { projectName: 'Альфа' }, membership);
+    const outside = await replyToParticipantsMessage('group', rootAccount, { projectName: 'Альфа' }, membership);
     expect(outside).toBeNull();
     expectMembership(fixture, await membersOf(fixture.db));
 

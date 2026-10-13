@@ -9,8 +9,16 @@ import type { User } from './user.ts';
 /** В проекте, который заводит корень, он `lead`. */
 export const PROJECT_CREATOR_ROLE = 'lead';
 
-/** Личка — единственный вход, где заводят проект. */
+/** Личка — первый проект, пока топика нет. */
 export const PRIVATE_CHAT = 'private';
+
+/** Топик супергруппы: ход настроек с кнопки канваса. */
+export const SETTINGS_TOPIC_CHAT = 'supergroup';
+
+/** Личка или топик исполнителя. Обычная группа настройкам не место. */
+export function inSettingsPlace(chat: string | undefined): chat is typeof PRIVATE_CHAT | typeof SETTINGS_TOPIC_CHAT {
+  return chat === PRIVATE_CHAT || chat === SETTINGS_TOPIC_CHAT;
+}
 
 /** Порт таблиц `projects` и `project_members` внутри уже открытой транзакции. */
 export interface ProjectStore {
@@ -60,8 +68,8 @@ export async function createProject(
   clock: Clock,
   input: NewProject,
 ): Promise<CreatedProject> {
-  if (input.chat !== PRIVATE_CHAT) {
-    throw new DomainError(DOMAIN_ERROR.PROJECT_CHAT, 'проект заводится в личке');
+  if (!inSettingsPlace(input.chat)) {
+    throw new DomainError(DOMAIN_ERROR.PROJECT_CHAT, 'проект заводится в личке или в топике исполнителя');
   }
   const creator = input.creator;
   if (creator === null || !creator.isRoot) {
