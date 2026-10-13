@@ -53,8 +53,9 @@ function escapeHtml(value: string): string {
 function page(body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     ${FONTS}
+    html{font-size:${String(CANVAS_PICTURE_WIDTH / 390 * 16)}px}
     html,body{margin:0;height:auto;min-height:0;background:#101613;color:#EAF0EC}
-    body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.875rem 1rem 1rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:44.3077px;line-height:1.35}
+    body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.875rem 1rem 1rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:1rem;line-height:1.35}
     .top{display:flex;justify-content:space-between;align-items:baseline}
     .kicker{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;color:#9AA8A0}
     .tempo{display:flex;align-items:baseline;gap:0.375rem;color:#9AA8A0;font-size:0.75rem}
