@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import {
   CANVAS_PICTURE_INTERVAL_MS,
   CANVAS_PICTURE_MAX_HEIGHT,
   CANVAS_PICTURE_WIDTH,
 } from '../config/constants.ts';
-import { topicProjectHeading, topicTempoLine, type TopicProjectView } from '../projections/topic-canvas.ts';
+import { topicProjectHeading, type TopicProjectView } from '../projections/topic-canvas.ts';
 import { BLOCKER_DEFAULT_BRANCH_CI, blockerPullRequestText } from '../projections/blockers-block.ts';
 import { DIVERGENCE_LINE } from '../projections/divergence-line.ts';
 import { GITHUB_LINE_DISCONNECTED, GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
@@ -21,27 +24,63 @@ export function canvasPictureFresh(nowMs: number, paintedAt: number): boolean {
   return nowMs - paintedAt < CANVAS_PICTURE_INTERVAL_MS;
 }
 
+const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fonts');
+
+function fontFace(family: string, weight: number, file: string): string {
+  const data = readFileSync(join(FONT_DIR, file)).toString('base64');
+  return `@font-face{font-family:'${family}';font-style:normal;font-weight:${String(weight)};font-display:block;src:url(data:font/ttf;base64,${data}) format('truetype');}`;
+}
+
+const FONTS = [
+  fontFace('Golos Text', 400, 'golos-400.ttf'),
+  fontFace('Golos Text', 700, 'golos-700.ttf'),
+  fontFace('JetBrains Mono', 500, 'jet-500.ttf'),
+  fontFace('JetBrains Mono', 700, 'jet-700.ttf'),
+].join('');
+
+/** Чётная высота: у нечётного кадра Telegram дорисовывает чёрные поля. Отношение сторон не больше 20. */
+export function evenPictureHeight(height: number, width: number, max: number): number {
+  const floor = Math.ceil(width / 20);
+  let shot = Math.min(Math.max(height, floor), max);
+  if (shot % 2 !== 0) shot = shot + 1 <= max ? shot + 1 : shot - 1;
+  return shot;
+}
+
 function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
 function page(body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-    html,body{margin:0;height:auto;min-height:0;background:#101613;color:#f4f1ea;font-family:"Golos Text","DejaVu Sans",sans-serif}
-    body{width:${String(CANVAS_PICTURE_WIDTH)}px;padding:28px;box-sizing:border-box}
-    .head{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:28px;letter-spacing:.08em}
-    .row{display:flex;gap:16px;align-items:center;margin-top:14px;font-size:22px}
-    .name{width:280px}
-    .track{flex:1;display:flex;height:28px;border-radius:8px;overflow:hidden;background:#243028}
-    .fill{background:#5bd68c;height:100%}
-    .rest{flex:1;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace}
-    .muted{color:#9aa59a}
-    .repo{margin-top:16px;font-size:22px}
-    .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:8px}
-    .ok{background:#5bd68c}.bad{background:#ff8a7a}
-    .plaque{margin-top:10px;background:#2a1917;color:#ffb0a4;padding:8px 12px;border-radius:8px}
-    .yellow{margin-top:10px;background:#2b2414;color:#f2d48a;padding:8px 12px;border-radius:8px}
-    .foot{margin-top:12px;color:#9aa59a}
+    ${FONTS}
+    html,body{margin:0;height:auto;min-height:0;background:#101613;color:#EAF0EC}
+    body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.875rem 1rem 1rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:44.3077px;line-height:1.35}
+    .top{display:flex;justify-content:space-between;align-items:baseline}
+    .kicker{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;color:#9AA8A0}
+    .tempo{display:flex;align-items:baseline;gap:0.375rem;color:#9AA8A0;font-size:0.75rem}
+    .tempo b{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:1rem;font-weight:700;color:#EAF0EC}
+    .project{display:flex;flex-direction:column;gap:0.375rem;margin-top:0.875rem}
+    .titleline{display:flex;justify-content:space-between;align-items:baseline;gap:0.75rem}
+    .titleline b{font-size:0.9375rem;font-weight:700}
+    .pct{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:1.875rem;font-weight:700;line-height:1;color:#5BD68C}
+    .muted{color:#9AA8A0;font-size:0.75rem}
+    .track{display:flex;gap:0.1875rem;height:1rem}
+    .track.empty{border-radius:0.125rem;background:#1C2620}
+    .fill{border-radius:0.125rem;background:#5BD68C}
+    .rest{min-width:1.5rem;display:flex;align-items:center;justify-content:center;border-radius:0.1875rem;box-sizing:border-box;border:0.09rem solid #F2B04A;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.6875rem;font-weight:700;line-height:1;color:#F2B04A}
+    .label{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.6875rem;color:#9AA8A0}
+    .grid{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;column-gap:0.75rem;row-gap:0.625rem;align-items:center;margin-top:0.625rem;font-size:0.8125rem}
+    .reponame{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ci{display:flex;align-items:center;gap:0.3125rem;font-weight:600}
+    .ci.ok{color:#5BD68C}.ci.bad{color:#FF8A7A}
+    .dot{width:0.5rem;height:0.5rem;border-radius:50%}
+    .dot.ok{background:#5BD68C}.dot.bad{background:#FF8A7A}
+    .count b{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-weight:700}
+    .plaque,.yellow{display:flex;flex-direction:column;gap:0.375rem;margin-top:0.625rem;padding:0.625rem 0.75rem;border-radius:0.5rem;font-size:0.8125rem}
+    .plaque{background:#2A1917}
+    .yellow{background:#2B2414;color:#F2D48A}
+    .line{display:flex;align-items:baseline;gap:0.5rem}
+    .foot{margin-top:0.75rem;color:#9AA8A0;font-size:0.75rem}
   </style></head><body>${body}</body></html>`;
 }
 
@@ -50,52 +89,58 @@ function percent(project: TopicProjectView): number | null {
   return Math.round(project.share.ratio * 100);
 }
 
+function shareBar(value: number | null, remaining: number | null): string {
+  if (value === null || remaining === null) return '<div class="track empty"></div>';
+  if (remaining <= 0) return '<div class="track"><div class="fill" style="flex:1"></div></div>';
+  const fill = value <= 0 ? 0 : value;
+  const rest = Math.max(100 - fill, 1);
+  const filled = fill > 0 ? `<div class="fill" style="flex:${String(fill)}"></div>` : '';
+  return `<div class="track">${filled}<div class="rest" style="flex:${String(rest)}">${String(remaining)}</div></div>`;
+}
+
 export function boardHtml(projects: readonly TopicProjectView[], tempo: number): string {
   const rows = projects
     .map((project) => {
       const value = percent(project);
       const remaining = project.share === null || project.share.ratio === null ? null : project.share.remaining;
-      if (value === null || remaining === null) {
-        return `<div class="row" data-row><div class="name">${escapeHtml(project.projectName)}</div><div class="track"></div><div class="muted">${GITHUB_LINE_NO_DATA}</div></div>`;
-      }
-      const width = Math.max(0, Math.min(100, value));
-      const rest = remaining > 0 ? String(remaining) : '';
-      return `<div class="row" data-row><div class="name">${escapeHtml(project.projectName)}</div><div class="track"><div class="fill" style="width:${String(width)}%"></div><div class="rest">${escapeHtml(rest)}</div></div><div>${String(value)}%</div></div>`;
+      const mark = value === null ? `<span class="muted">${GITHUB_LINE_NO_DATA}</span>` : `<span class="pct">${String(value)}%</span>`;
+      return `<div class="project" data-row><div class="titleline"><b>${escapeHtml(project.projectName)}</b>${mark}</div>${shareBar(value, remaining)}</div>`;
     })
     .join('');
-  return page(`<div class="head" data-row>${escapeHtml(topicProjectHeading(projects.length))} · ${escapeHtml(topicTempoLine(tempo))}</div>${rows}`);
+  return page(
+    `<div class="top" data-row><div class="kicker">${escapeHtml(topicProjectHeading(projects.length))}</div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}`,
+  );
 }
 
-function ciDot(ci: string | null): string {
-  if (ci === 'success') return '<span class="dot ok"></span>';
-  if (ci === 'failure') return '<span class="dot bad"></span>';
-  return '';
+function ciCell(ci: string | null): string {
+  if (ci === 'success') return '<div class="ci ok"><span class="dot ok"></span>CI</div>';
+  if (ci === 'failure') return '<div class="ci bad"><span class="dot bad"></span>CI</div>';
+  return `<div class="muted">${GITHUB_LINE_NO_DATA}</div>`;
 }
 
 export function githubHtml(projects: readonly TopicProjectView[]): string {
-  const blocks: string[] = ['<div class="head" data-row>GITHUB</div>'];
-  let connected = false;
+  const rows: string[] = [];
+  const reds: string[] = [];
+  const yellows: string[] = [];
   for (const project of projects) {
     const line = project.github;
-    if (line === null) continue;
-    connected = true;
-    const word = line.ci === 'success' || line.ci === 'failure' ? 'CI' : GITHUB_LINE_NO_DATA;
-    blocks.push(
-      `<div class="repo" data-row>${escapeHtml(`${line.owner}/${line.name}`)} ${word}${ciDot(line.ci)} · ${String(line.openPullRequests)} PR · ${String(line.commitsOnDay)} комм.</div>`,
-    );
-    const repo = `${line.owner}/${line.name}`;
-    if (project.defaultBranchCiRed) {
-      blocks.push(`<div class="plaque" data-row>${escapeHtml(`${repo}: ${BLOCKER_DEFAULT_BRANCH_CI}`)}</div>`);
+    if (line !== null) {
+      rows.push(
+        `<div class="reponame">${escapeHtml(line.name)}</div>${ciCell(line.ci)}<div class="count"><b>${String(line.openPullRequests)}</b> <span class="muted">PR</span></div><div class="count"><b>${String(line.commitsOnDay)}</b> <span class="muted">комм.</span></div>`,
+      );
+      const repo = `${line.owner}/${line.name}`;
+      if (project.defaultBranchCiRed) {
+        reds.push(`<div class="line" data-row><span class="dot bad"></span><div><b>${escapeHtml(repo)}:</b> ${escapeHtml(BLOCKER_DEFAULT_BRANCH_CI)}</div></div>`);
+      }
+      for (const pullRequest of project.stalledPullRequests) {
+        reds.push(`<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(blockerPullRequestText(pullRequest))}</div></div>`);
+      }
     }
-    for (const pullRequest of project.stalledPullRequests) {
-      blocks.push(`<div class="plaque" data-row>${escapeHtml(blockerPullRequestText(pullRequest))}</div>`);
-    }
-    if (project.divergence) {
-      blocks.push(`<div class="yellow" data-row>${escapeHtml(`${project.projectName.trim()}: ${DIVERGENCE_LINE}`)}</div>`);
-    }
+    if (project.divergence) yellows.push(`<div class="yellow" data-row>${escapeHtml(`${project.projectName.trim()}: ${DIVERGENCE_LINE}`)}</div>`);
   }
-  if (!connected) blocks.push(`<div class="repo" data-row>${escapeHtml(GITHUB_LINE_DISCONNECTED)}</div>`);
-  return page(blocks.join(''));
+  const grid = rows.length === 0 ? `<div data-row>${escapeHtml(GITHUB_LINE_DISCONNECTED)}</div>` : `<div class="grid" data-row>${rows.join('')}</div>`;
+  const notes = `${reds.length === 0 ? '' : `<div class="plaque">${reds.join('')}</div>`}${yellows.join('')}`;
+  return page(`<div class="label" data-row>GITHUB</div>${grid}${notes}`);
 }
 
 async function paint(html: string): Promise<Buffer | null> {
@@ -139,7 +184,7 @@ async function paint(html: string): Promise<Buffer | null> {
         );
         height = await contentHeight();
       }
-      const shot = Math.min(height, CANVAS_PICTURE_MAX_HEIGHT);
+      const shot = evenPictureHeight(height, CANVAS_PICTURE_WIDTH, CANVAS_PICTURE_MAX_HEIGHT);
       if (shot < 1) return null;
       await page.setViewportSize({ width: CANVAS_PICTURE_WIDTH, height: shot });
       return await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: CANVAS_PICTURE_WIDTH, height: shot } });

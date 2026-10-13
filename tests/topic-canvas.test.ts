@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_INTERVAL_MS, CANVAS_PICTURE_MAX_HEIGHT, CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { canvasDayTimezone } from '../src/domain/shared/project-time.ts';
-import { boardHtml, canvasPictureFresh, githubHtml } from '../src/infrastructure/canvas-picture.ts';
+import { boardHtml, canvasPictureFresh, evenPictureHeight, githubHtml } from '../src/infrastructure/canvas-picture.ts';
 import { topicCanvasRows, topicProjectHeading, topicShareBar, topicTempoLine, type TopicProjectView } from '../src/projections/topic-canvas.ts';
 import { TASK_STATUS_BLOCKED, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED } from '../src/domain/tasks/status.ts';
 
@@ -91,6 +91,8 @@ describe('канвас топика', () => {
     expect(CANVAS_PICTURE_WIDTH).toBe(1080);
     expect(CANVAS_PICTURE_MAX_HEIGHT).toBe(1440);
     expect(CANVAS_PICTURE_INTERVAL_MS).toBe(120000);
+    expect(evenPictureHeight(173, 1080, 1440)).toBe(174);
+    expect(evenPictureHeight(40, 1080, 1440)).toBe(54);
     expect(canvasPictureFresh(120_000, 0)).toBe(false);
     expect(canvasPictureFresh(119_999, 0)).toBe(true);
     expect(boardHtml(projects, 8)).toContain('data-row');
