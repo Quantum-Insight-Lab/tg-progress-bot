@@ -218,6 +218,51 @@ export function attachCanvasSettingsGate(bot: Bot): void {
       api: ctx.api,
     });
   });
+
+  bot.use(async (ctx, next) => {
+    const query = ctx.callbackQuery;
+    const message = query?.message;
+    const chat = ctx.chat;
+    const from = ctx.from;
+    if (
+      query === undefined ||
+      message === undefined ||
+      !('message_id' in message) ||
+      !('message_thread_id' in message) ||
+      message.message_thread_id === undefined ||
+      chat?.type !== 'supergroup' ||
+      from === undefined ||
+      from.is_bot
+    ) {
+      await next();
+      return;
+    }
+    const key = sessionKey(chat.id, message.message_thread_id, from.id);
+    if (prompts.get(key) !== message.message_id) {
+      await next();
+      return;
+    }
+    const reply = ctx.reply.bind(ctx);
+    const messageId = message.message_id;
+    ctx.reply = (async (...args: Parameters<typeof ctx.reply>) => {
+      const sent = await reply(...args);
+      const extra = args[1];
+      const keep = extra !== undefined && 'reply_markup' in extra && extra.reply_markup !== undefined;
+      await ctx.api.deleteMessage(chat.id, messageId).catch(() => undefined);
+      if (!keep) {
+        prompts.delete(key);
+        flows.delete(key);
+        await ctx.api.deleteMessage(chat.id, sent.message_id).catch(() => undefined);
+      } else prompts.set(key, sent.message_id);
+      return sent;
+    }) as typeof ctx.reply;
+    await next();
+  });
+}
+
+/** Проекты этого топика. Чужой топик и проект без топика в список не входят. */
+export function projectsInTopic<T extends { topicId: number | null }>(rows: readonly T[], topicId: number): T[] {
+  return rows.filter((row) => row.topicId === topicId);
 }
 
 async function isRoot(db: Kysely<Database>, telegramUserId: string): Promise<boolean> {
@@ -227,11 +272,27 @@ async function isRoot(db: Kysely<Database>, telegramUserId: string): Promise<boo
   return found.rows[0]?.is_root === true;
 }
 
-async function projectsOf(db: Kysely<Database>): Promise<{ id: string; name: string }[]> {
-  const found = await sql<{ id: string; name: string }>`
-    SELECT id::text AS id, btrim(name) AS name FROM projects ORDER BY btrim(name)
+async function projectsOf(
+  db: Kysely<Database>,
+  telegramUserId: string,
+  topicId: number,
+): Promise<{ id: string; name: string }[]> {
+  const found = await sql<{ id: string; name: string; topic_id: string | null }>`
+    SELECT p.id::text AS id, btrim(p.name) AS name, pm.topic_id::text AS topic_id
+    FROM project_members AS pm
+    JOIN projects AS p ON p.id = pm.project_id
+    JOIN users AS u ON u.id = pm.user_id
+    WHERE u.telegram_user_id = ${telegramUserId}::bigint
+    ORDER BY btrim(p.name)
   `.execute(db);
-  return found.rows;
+  return projectsInTopic(
+    found.rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      topicId: row.topic_id === null ? null : Number(row.topic_id),
+    })),
+    topicId,
+  ).map((row) => ({ id: row.id, name: row.name }));
 }
 
 async function membersOf(db: Kysely<Database>, projectId: string): Promise<{ name: string; telegramUserId: string }[]> {
@@ -335,7 +396,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   }
 
   async function projectButtons(slot: Slot, next: PickNext): Promise<void> {
-    const projects = await projectsOf(deps.db);
+    const projects = await projectsOf(deps.db, String(slot.from.id), slot.topicId);
     if (projects.length === 0) {
       await done(slot, 'Проектов нет.');
       return;
@@ -535,7 +596,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
       const flow = flows.get(slot.key);
       if (flow?.kind !== 'pick-project') return;
-      const project = (await projectsOf(deps.db)).find((item) => item.id === projectId);
+      const project = (await projectsOf(deps.db, String(slot.from.id), slot.topicId)).find((item) => item.id === projectId);
       if (project === undefined) return;
       if (flow.next === 'executor' || flow.next === 'rest') {
         const forRole = flow.next === 'rest';
@@ -666,7 +727,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         return;
       }
       if (data === TURN_OFF && flow?.kind === 'field-text' && flow.field === 'time') {
-        const projects = await projectsOf(deps.db);
+        const projects = await projectsOf(deps.db, String(slot.from.id), slot.topicId);
         const project = projects.find((item) => item.name === flow.projectName);
         if (project === undefined) return;
         const reply = await replyToClearSchedule('supergroup', slot.from, project.id, String(slot.updateId), deps.schedule);
@@ -692,7 +753,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         return;
       }
       if (data === FIELD.role) {
-        const project = (await projectsOf(deps.db)).find((item) => item.name === flow.projectName);
+        const project = (await projectsOf(deps.db, String(slot.from.id), slot.topicId)).find((item) => item.name === flow.projectName);
         if (project === undefined) return;
         const members = await membersOf(deps.db, project.id);
         await ask(
