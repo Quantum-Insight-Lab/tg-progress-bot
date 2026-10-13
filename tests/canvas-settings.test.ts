@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { inSettingsPlace } from '../src/domain/projects/create-project.ts';
-import { canvasSettingsDecision } from '../src/telegram/canvas-settings.ts';
+import {
+  CREATE_REPORTS_LABEL,
+  NEW_PROJECT_DESCRIPTION_QUESTION,
+  NEW_PROJECT_HOUR_QUESTION,
+  NEW_PROJECT_NAME_QUESTION,
+  NO_DESCRIPTION_LABEL,
+  REPORTS_NUMBER_QUESTION,
+  SETTINGS_CHAT_QUESTION,
+  SETTINGS_EXAMPLE,
+  SETTINGS_LOGIN_QUESTION,
+  SETTINGS_NAME_QUESTION,
+  SETTINGS_TIME_QUESTION,
+  TOPIC_NUMBER_QUESTION,
+  canvasSettingsDecision,
+  chatPickData,
+  memberPickData,
+  projectPickData,
+  roleData,
+  settingsQuestion,
+} from '../src/telegram/canvas-settings.ts';
 
 describe('настройки с канваса', () => {
   it('R-1125 чужое нажатие молчит, корень открывает меню', () => {
@@ -12,5 +31,44 @@ describe('настройки с канваса', () => {
     expect(inSettingsPlace('private')).toBe(true);
     expect(inSettingsPlace('supergroup')).toBe(true);
     expect(inSettingsPlace('group')).toBe(false);
+  });
+
+  it('R-1131 текст спрашивается двумя строками: чего ждут и пример', () => {
+    expect(settingsQuestion('Как назвать проект?', 'conveyor')).toBe('Как назвать проект?\nНапример: conveyor');
+    expect(NEW_PROJECT_NAME_QUESTION).toContain(SETTINGS_EXAMPLE);
+  });
+
+  it('R-1130 известный выбор — короткая кнопка, заголовок команды не просится', () => {
+    expect(projectPickData('a70e4217-0000-4000-8000-000000000001')).toMatch(/^csp:/);
+    expect(memberPickData('457051957')).toMatch(/^csm:/);
+    expect(roleData('lead')).toBe('csrole:lead');
+    expect(chatPickData('-1002757819468')).toMatch(/^cscg:/);
+    expect(NEW_PROJECT_NAME_QUESTION).not.toContain('Новый проект');
+  });
+
+  it('R-1132 новый проект — три вопроса и кнопка без описания', () => {
+    expect(NEW_PROJECT_NAME_QUESTION).toContain('Как назвать проект?');
+    expect(NEW_PROJECT_DESCRIPTION_QUESTION).toContain('Опишите проект одной строкой');
+    expect(NEW_PROJECT_DESCRIPTION_QUESTION).toContain('лента задач');
+    expect(NO_DESCRIPTION_LABEL).toBe('Без описания');
+    expect(NEW_PROJECT_HOUR_QUESTION).toContain('от 0 до 23');
+    expect(NEW_PROJECT_HOUR_QUESTION).toContain('16');
+  });
+
+  it('R-1133 топик исполнителя: номер — целое больше нуля, пример 58', () => {
+    expect(TOPIC_NUMBER_QUESTION).toContain('целое число больше нуля');
+    expect(TOPIC_NUMBER_QUESTION).toContain('58');
+  });
+
+  it('R-1134 командный топик: создать «Отчёты» или номер, пример 12', () => {
+    expect(CREATE_REPORTS_LABEL).toBe('Создать „Отчёты“');
+    expect(REPORTS_NUMBER_QUESTION).toContain('12');
+  });
+
+  it('R-1136 остальные поля спрашивают, чего ждут, и дают пример', () => {
+    expect(SETTINGS_NAME_QUESTION).toContain('Новое имя проекта');
+    expect(SETTINGS_CHAT_QUESTION).toContain('-1002757819468');
+    expect(SETTINGS_LOGIN_QUESTION).toContain('drost-dev');
+    expect(SETTINGS_TIME_QUESTION).toContain('19:00');
   });
 });
