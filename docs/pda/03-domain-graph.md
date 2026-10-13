@@ -24,7 +24,7 @@
 | E-4 | Участник проекта | пользователь в проекте с ролью и своим топиком | `project_members` | `id`, `project_id`, `user_id`, `role`, `topic_id` | `id`; уникально `project_id + user_id` | `projects` | корень добавляет | R-295, R-297, R-102, R-621, R-828, R-806, R-570, R-830 |
 | E-5 | Задача | шаг, который человек ведёт в Telegram | `tasks` | `id`, `project_id`, `number`, `title`, `status`, `priority`, `assignee_id`, `created_at`, `updated_at`, `completed_at` | `id`; `number` уникален в проекте | `tasks` | `/task` в топике | R-067, R-201, R-202, R-205, R-206, R-207, R-208, R-209, R-210, R-211, R-217, R-219, R-220, R-222, R-224, R-225, R-233, R-234, R-235, R-841, R-215, R-216 |
 | E-6 | Блокер | причина, по которой задача стоит | `blockers` | `id`, `task_id`, `reason`, `asked_at`, `resolved_at`, `message_id` | `id` | `tasks` | вопрос бота и reply исполнителя | R-263, R-850, R-851, R-1015 |
-| E-7 | Канвас | одно rich-сообщение в топике исполнителя на дату | `canvases` | `id`, `project_id`, `assignee_id`, `topic_id`, `message_id`, `canvas_date` | `id`; уникально `project_id + assignee_id + canvas_date` | `tasks` | бот, первое событие дня | R-859, R-618 |
+| E-7 | Канвас | одно rich-сообщение в топике исполнителя на дату | `canvases` | `id`, `project_id`, `assignee_id`, `topic_id`, `message_id`, `canvas_date` | `id`; уникально топик исполнителя, исполнитель и дата | `tasks` | бот, первое событие дня | R-859, R-618, R-1094, R-1095 |
 | E-8 | Пункт канваса | задача, нарисованная на канвасе, и её место | `canvas_items` | `id`, `canvas_id`, `task_id`, `position`, `carried_from_canvas_id` | `id` | `tasks` | бот | R-866, R-867, R-868 |
 | E-9 | Репозиторий | репозиторий установки GitHub App и состояние CI основной git-ветки | `repositories` | `id`, `owner`, `name`, `default_branch_ci` | `id` | `github` | установка GitHub App | R-367, R-172, R-354 |
 | E-10 | Issue | единица бэклога, из которой считается доля | `issues` | `id`, `repository_id`, `issue_number`, `title`, `state`, `state_reason`, `closed_by_login`, `updated_at`, `closed_at` | `id`; природный `repository_id + issue_number` | `github` | webhook `issues`, сверка | R-371, R-883, R-879 |
@@ -49,7 +49,7 @@
 | L-5 | `belongs_to` | Задача | Проект | N:1 | задачи, роли и канвасы у проектов одного репозитория свои | `task.created` | R-167, R-168, R-169 |
 | L-6 | `assigned_to` | Задача | Пользователь | N:1 | исполнитель — хозяин топика и участник этого проекта | `task.created` | R-227, R-232 |
 | L-7 | `raised_on` | Блокер | Задача | N:1 | блокеры есть только у задач | `blocker.detected`, `blocker.declared` | R-850 |
-| L-8 | `drawn_for` | Канвас | Проект и исполнитель | N:1 | канвас свой у каждого исполнителя, один на проект и дату | `canvas.posted` | R-617, R-618 |
+| L-8 | `drawn_for` | Канвас | Проект и исполнитель | N:1 | канвас свой у каждого исполнителя, один на топик и дату | `canvas.posted` | R-617, R-618, R-1094 |
 | L-9 | `shows` | Пункт канваса | Задача | N:1 | какие задачи на канвасе и в каком порядке; перенос ссылается на канвас прошлого дня | `canvas.carried_over` | R-866 |
 | L-10 | `in_repo` | Issue | Репозиторий | N:1 | природный ключ — репозиторий и номер, не проект | `github.*` | R-883, R-884 |
 | L-11 | `assigned` | Assignee issue | Issue | N:1 | у issue может быть несколько assignees | `github.*` | R-888, R-889 |
