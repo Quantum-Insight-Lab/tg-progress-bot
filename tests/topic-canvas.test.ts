@@ -95,6 +95,7 @@ describe('канвас топика', () => {
     expect(canvasPictureFresh(119_999, 0)).toBe(true);
     expect(boardHtml(projects, 8)).toContain('data-row');
     expect(boardHtml(projects, 8)).toContain('1080px');
+    expect(boardHtml(projects, 8)).toContain('height:auto');
   });
 
   it('R-1108 R-1109 темп ноль — это ноль, сутки чата важнее проекта', () => {
