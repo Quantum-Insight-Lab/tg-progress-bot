@@ -14,6 +14,7 @@ import {
   SETTINGS_TIME_QUESTION,
   TOPIC_NUMBER_QUESTION,
   canvasSettingsDecision,
+  projectsInTopic,
   chatPickData,
   memberPickData,
   projectPickData,
@@ -36,6 +37,17 @@ describe('настройки с канваса', () => {
   it('R-1131 текст спрашивается двумя строками: чего ждут и пример', () => {
     expect(settingsQuestion('Как назвать проект?', 'conveyor')).toBe('Как назвать проект?\nНапример: conveyor');
     expect(NEW_PROJECT_NAME_QUESTION).toContain(SETTINGS_EXAMPLE);
+  });
+
+  it('кнопки проектов — только проекты этого топика', () => {
+    const rows = [
+      { name: 'conveyor', topicId: 58 },
+      { name: 'fast-money-med', topicId: 58 },
+      { name: 'progress-bot', topicId: 58 },
+      { name: 'Archecode layer', topicId: null },
+      { name: 'Rhythm layer', topicId: 1553 },
+    ];
+    expect(projectsInTopic(rows, 58).map((row) => row.name)).toEqual(['conveyor', 'fast-money-med', 'progress-bot']);
   });
 
   it('R-1130 известный выбор — короткая кнопка, заголовок команды не просится', () => {
