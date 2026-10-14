@@ -13,6 +13,8 @@ import type { Database } from '../infrastructure/database.ts';
 import { CANVAS_SETTINGS_DATA } from '../projections/tasks-block.ts';
 import { openProjectRepositoryStep } from './connect-repository.ts';
 import {
+  EXECUTOR_TOPIC_CREATED,
+  EXECUTOR_TOPIC_SET,
   replyToCreateTopic,
   replyToExecutorTopicMessage,
   type CanvasNotice,
@@ -22,6 +24,8 @@ import { replyToGithubLogin } from './github-login.ts';
 import { replyToParticipantsMessage } from './members.ts';
 import { replyToNewProject } from './new-project.ts';
 import {
+  REPORTS_TOPIC_CREATED,
+  REPORTS_TOPIC_SET,
   replyToCreateReportsTopic,
   replyToReportsTopicMessage,
   type ReportsChannel,
@@ -62,6 +66,7 @@ export const NO_DESCRIPTION_LABEL = 'Без описания';
 export const CREATE_TOPIC_LABEL = 'Создать';
 export const HAS_TOPIC_LABEL = 'Есть';
 export const CREATE_REPORTS_LABEL = 'Создать „Отчёты“';
+export const SETTINGS_OVERVIEW_LABEL = 'Обзор';
 export const TURN_OFF_LABEL = 'Выключить';
 export const SKIP_LOGIN_LABEL = 'Пропустить';
 
@@ -71,6 +76,7 @@ const MENU = {
   reports: 'canvas:settings:reports',
   github: 'canvas:settings:github',
   rest: 'canvas:settings:rest',
+  overview: 'canvas:settings:overview',
 } as const;
 
 const FIELD = {
@@ -98,6 +104,7 @@ type TextField = 'name' | 'description' | 'timezone' | 'chat' | 'time';
 
 type Flow =
   | { kind: 'menu' }
+  | { kind: 'overview' }
   | { kind: 'new-name' }
   | { kind: 'new-description'; name: string }
   | { kind: 'new-hour'; name: string; description: string }
@@ -152,6 +159,57 @@ export function canvasSettingsDecision(isRoot: boolean): 'menu' | 'silent' {
   return isRoot ? 'menu' : 'silent';
 }
 
+/** Вопрос топика. Записанный номер виден, кнопки смены остаются. */
+export function topicChoiceText(name: string, topicId: number | null): string {
+  if (topicId === null) return name;
+  return `${name}\nСейчас топик ${String(topicId)}`;
+}
+
+export function reportsChoiceText(projectName: string, topicId: number | null): string {
+  return topicChoiceText(projectName, topicId);
+}
+
+export function executorChoiceText(memberName: string, topicId: number | null): string {
+  return topicChoiceText(memberName, topicId);
+}
+
+export interface SettingsOverviewRow {
+  name: string;
+  executorTopicId: number | null;
+  reportsTopicId: number | null;
+  repository: string | null;
+  timezone: string;
+  dailyTime: string | null;
+  telegramChatId: string | null;
+}
+
+function overviewValue(value: string | number | null): string {
+  return value === null || String(value).trim().length === 0 ? 'нет' : String(value);
+}
+
+/** Проекты топика и что у них записано. Пустое поле — «нет». */
+export function renderSettingsOverview(rows: readonly SettingsOverviewRow[]): string {
+  if (rows.length === 0) return 'Проектов нет.';
+  return rows
+    .map((row) =>
+      [
+        row.name,
+        `Топик исполнителя: ${overviewValue(row.executorTopicId)}`,
+        `Командный топик: ${overviewValue(row.reportsTopicId)}`,
+        `Репозиторий: ${overviewValue(row.repository)}`,
+        `Таймзона: ${overviewValue(row.timezone)}`,
+        `Время отчёта: ${overviewValue(row.dailyTime)}`,
+        `Супергруппа: ${overviewValue(row.telegramChatId)}`,
+      ].join('\n'),
+    )
+    .join('\n\n');
+}
+
+/** Подтверждение шага. Отдельного сообщения нет. */
+export function settingsAck(wording: string): string {
+  return `ОК: ${wording.trim()}`;
+}
+
 function menuKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
     .text('Добавить проект', MENU.project)
@@ -160,7 +218,9 @@ function menuKeyboard(): InlineKeyboard {
     .text('Командный топик', MENU.reports)
     .text('Репозиторий', MENU.github)
     .row()
-    .text('Остальное', MENU.rest);
+    .text('Остальное', MENU.rest)
+    .row()
+    .text(SETTINGS_OVERVIEW_LABEL, MENU.overview);
 }
 
 function namedKeyboard(rows: readonly { label: string; data: string }[]): InlineKeyboard {
@@ -188,7 +248,13 @@ function sessionKey(chatId: number, topicId: number, userId: number): string {
 }
 
 const prompts = new Map<string, number>();
+const sentIds = new Map<string, number[]>();
 const flows = new Map<string, Flow>();
+const SETTINGS_ACK_MS = 1000;
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 const owned = new WeakSet<object>();
 
 /** Этот апдейт — ответ на вопрос хода настроек. «Добавить задачу» его не забирает. */
@@ -203,6 +269,7 @@ interface GuideText {
   text: string;
   updateId: number;
   api: Api;
+  messageId: number;
 }
 
 let onGuideText: ((input: GuideText) => Promise<void>) | undefined;
@@ -232,6 +299,7 @@ export function attachCanvasSettingsGate(bot: Bot): void {
       text: message.text,
       updateId: ctx.update.update_id,
       api: ctx.api,
+      messageId: message.message_id,
     });
   });
 
@@ -311,15 +379,76 @@ async function projectsOf(
   ).map((row) => ({ id: row.id, name: row.name }));
 }
 
-async function membersOf(db: Kysely<Database>, projectId: string): Promise<{ name: string; telegramUserId: string }[]> {
-  const found = await sql<{ name: string; telegram_user_id: string }>`
-    SELECT btrim(u.name) AS name, u.telegram_user_id::text AS telegram_user_id
+async function membersOf(
+  db: Kysely<Database>,
+  projectId: string,
+): Promise<{ name: string; telegramUserId: string; topicId: number | null }[]> {
+  const found = await sql<{ name: string; telegram_user_id: string; topic_id: string | null }>`
+    SELECT btrim(u.name) AS name, u.telegram_user_id::text AS telegram_user_id, pm.topic_id::text AS topic_id
     FROM project_members AS pm
     JOIN users AS u ON u.id = pm.user_id
     WHERE pm.project_id = ${projectId}::uuid
     ORDER BY btrim(u.name)
   `.execute(db);
-  return found.rows.map((row) => ({ name: row.name, telegramUserId: row.telegram_user_id }));
+  return found.rows.map((row) => ({
+    name: row.name,
+    telegramUserId: row.telegram_user_id,
+    topicId: row.topic_id === null ? null : Number(row.topic_id),
+  }));
+}
+
+function topicButtons(): InlineKeyboard {
+  return new InlineKeyboard().text(CREATE_TOPIC_LABEL, CREATE_TOPIC).text(HAS_TOPIC_LABEL, HAS_TOPIC);
+}
+
+async function reportsTopicIdOf(db: Kysely<Database>, projectId: string): Promise<number | null> {
+  const found = await sql<{ reports_topic_id: string | null }>`
+    SELECT chats.reports_topic_id::text AS reports_topic_id
+    FROM projects
+    LEFT JOIN chats ON chats.id = projects.chat_id
+    WHERE projects.id = ${projectId}::uuid
+  `.execute(db);
+  const value = found.rows[0]?.reports_topic_id;
+  if (value === undefined || value === null) return null;
+  const topicId = Number(value);
+  return Number.isSafeInteger(topicId) ? topicId : null;
+}
+
+async function overviewOf(db: Kysely<Database>, telegramUserId: string, topicId: number): Promise<SettingsOverviewRow[]> {
+  const found = await sql<{
+    name: string;
+    timezone: string;
+    topic_id: string | null;
+    reports_topic_id: string | null;
+    daily_cron: string | null;
+    telegram_chat_id: string | null;
+    repo: string | null;
+  }>`
+    SELECT btrim(p.name) AS name,
+           p.timezone,
+           pm.topic_id::text AS topic_id,
+           c.reports_topic_id::text AS reports_topic_id,
+           c.daily_cron,
+           c.telegram_chat_id,
+           CASE WHEN r.owner IS NULL THEN NULL ELSE r.owner || '/' || r.name END AS repo
+    FROM project_members AS pm
+    JOIN projects AS p ON p.id = pm.project_id
+    JOIN users AS u ON u.id = pm.user_id
+    LEFT JOIN chats AS c ON c.id = p.chat_id
+    LEFT JOIN repositories AS r ON r.id = p.repository_id
+    WHERE u.telegram_user_id = ${telegramUserId}::bigint
+      AND pm.topic_id = ${topicId}
+    ORDER BY btrim(p.name)
+  `.execute(db);
+  return found.rows.map((row) => ({
+    name: row.name,
+    timezone: row.timezone,
+    executorTopicId: row.topic_id === null ? null : Number(row.topic_id),
+    reportsTopicId: row.reports_topic_id === null ? null : Number(row.reports_topic_id),
+    repository: row.repo,
+    dailyTime: row.daily_cron,
+    telegramChatId: row.telegram_chat_id,
+  }));
 }
 
 async function chatsOf(db: Kysely<Database>): Promise<string[]> {
@@ -373,22 +502,41 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     },
   };
 
-  async function forget(slot: Slot): Promise<void> {
-    const previous = prompts.get(slot.key);
+  async function dropSent(slot: Slot): Promise<void> {
+    const ids = sentIds.get(slot.key) ?? [];
+    sentIds.delete(slot.key);
     prompts.delete(slot.key);
+    for (const id of [...ids].reverse()) await slot.api.deleteMessage(slot.chatId, id).catch(() => undefined);
+  }
+
+  async function forget(slot: Slot): Promise<void> {
     flows.delete(slot.key);
-    if (previous !== undefined) await slot.api.deleteMessage(slot.chatId, previous).catch(() => undefined);
+    await dropSent(slot);
   }
 
   async function ask(slot: Slot, flow: Flow, text: string, markup?: InlineKeyboard): Promise<void> {
-    const previous = prompts.get(slot.key);
-    if (previous !== undefined) await slot.api.deleteMessage(slot.chatId, previous).catch(() => undefined);
+    await dropSent(slot);
     const sent = await slot.api.sendMessage(slot.chatId, text, {
       message_thread_id: slot.topicId,
       reply_markup: withBack(markup),
     });
+    sentIds.set(slot.key, [sent.message_id]);
     prompts.set(slot.key, sent.message_id);
     flows.set(slot.key, flow);
+  }
+
+  /** Вопрос становится «ОК» или «ОК: …», секунду виден, затем стирается вместе с остальным ходом. */
+  async function quietClose(slot: Slot, label: string): Promise<void> {
+    const promptId = prompts.get(slot.key);
+    flows.delete(slot.key);
+    prompts.delete(slot.key);
+    const rest = (sentIds.get(slot.key) ?? []).filter((id) => id !== promptId);
+    sentIds.delete(slot.key);
+    for (const id of [...rest].reverse()) await slot.api.deleteMessage(slot.chatId, id).catch(() => undefined);
+    if (promptId === undefined) return;
+    await slot.api.editMessageText(slot.chatId, promptId, label).catch(() => undefined);
+    await wait(SETTINGS_ACK_MS);
+    await slot.api.deleteMessage(slot.chatId, promptId).catch(() => undefined);
   }
 
   async function done(slot: Slot, text: string | null): Promise<void> {
@@ -399,14 +547,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   }
 
   async function show(slot: Slot, text: string, markup: InlineKeyboard | undefined, flow: Flow): Promise<void> {
-    const previous = prompts.get(slot.key);
-    if (previous !== undefined) await slot.api.deleteMessage(slot.chatId, previous).catch(() => undefined);
-    const sent = await slot.api.sendMessage(slot.chatId, text, {
-      message_thread_id: slot.topicId,
-      reply_markup: withBack(markup),
-    });
-    prompts.set(slot.key, sent.message_id);
-    flows.set(slot.key, flow);
+    await ask(slot, flow, text, markup);
   }
 
   async function showMenu(slot: Slot): Promise<void> {
@@ -450,6 +591,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       return;
     }
     if (flow.kind === 'topic-number') {
+      const member = (await membersOf(deps.db, flow.projectId)).find((item) => item.telegramUserId === flow.telegramUserId);
       await ask(
         slot,
         {
@@ -459,8 +601,8 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
           memberName: flow.memberName,
           telegramUserId: flow.telegramUserId,
         },
-        flow.memberName,
-        new InlineKeyboard().text(CREATE_TOPIC_LABEL, CREATE_TOPIC).text(HAS_TOPIC_LABEL, HAS_TOPIC),
+        executorChoiceText(flow.memberName, member?.topicId ?? null),
+        topicButtons(),
       );
       return;
     }
@@ -468,9 +610,13 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await ask(
         slot,
         { kind: 'reports-choice', projectId: flow.projectId, projectName: flow.projectName },
-        flow.projectName,
+        reportsChoiceText(flow.projectName, await reportsTopicIdOf(deps.db, flow.projectId)),
         new InlineKeyboard().text(HAS_TOPIC_LABEL, HAS_REPORTS).text(CREATE_REPORTS_LABEL, CREATE_REPORTS),
       );
+      return;
+    }
+    if (flow.kind === 'overview') {
+      await showMenu(slot);
       return;
     }
     if (flow.kind === 'field-text' || flow.kind === 'pick-chat' || flow.kind === 'people') {
@@ -527,6 +673,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     const slot: Slot = { ...input, key: sessionKey(input.chatId, input.topicId, input.from.id) };
     const flow = flows.get(slot.key);
     if (flow === undefined) return;
+    await slot.api.deleteMessage(slot.chatId, input.messageId).catch(() => undefined);
     const text = input.text.trim();
     if (flow.kind === 'new-name') {
       if (text.length === 0) {
@@ -563,7 +710,22 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         channel,
         deps.canvas,
       );
-      await done(slot, reply?.text ?? null);
+      if (reply === null || reply.text.startsWith(EXECUTOR_TOPIC_SET)) {
+        await quietClose(slot, settingsAck(text));
+        return;
+      }
+      await ask(
+        slot,
+        {
+          kind: 'topic-choice',
+          projectId: flow.projectId,
+          projectName: flow.projectName,
+          memberName: flow.memberName,
+          telegramUserId: flow.telegramUserId,
+        },
+        reply.text,
+        topicButtons(),
+      );
       return;
     }
     if (flow.kind === 'reports-number') {
@@ -578,7 +740,16 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         String(slot.updateId),
         deps.reports,
       );
-      await done(slot, reply?.text ?? null);
+      if (reply === null || reply.text.startsWith(REPORTS_TOPIC_SET)) {
+        await quietClose(slot, settingsAck(text));
+        return;
+      }
+      await ask(
+        slot,
+        { kind: 'reports-choice', projectId: flow.projectId, projectName: flow.projectName },
+        reply.text,
+        new InlineKeyboard().text(HAS_TOPIC_LABEL, HAS_REPORTS).text(CREATE_REPORTS_LABEL, CREATE_REPORTS),
+      );
       return;
     }
     if (flow.kind === 'repo-login') {
@@ -723,6 +894,10 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         );
         return;
       }
+      if (data === MENU.overview) {
+        await ask(slot, { kind: 'overview' }, renderSettingsOverview(await overviewOf(deps.db, String(slot.from.id), slot.topicId)));
+        return;
+      }
       const next = data === MENU.executor ? 'executor' : data === MENU.reports ? 'reports' : data === MENU.github ? 'github' : data === MENU.rest ? 'rest' : undefined;
       if (next === undefined) return;
       await projectButtons(slot, next);
@@ -760,7 +935,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         await ask(
           slot,
           { kind: 'reports-choice', projectId: project.id, projectName: project.name },
-          project.name,
+          reportsChoiceText(project.name, await reportsTopicIdOf(deps.db, project.id)),
           new InlineKeyboard().text(HAS_TOPIC_LABEL, HAS_REPORTS).text(CREATE_REPORTS_LABEL, CREATE_REPORTS),
         );
         return;
@@ -794,8 +969,8 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await ask(
         slot,
         { kind: 'topic-choice', projectId: flow.projectId, projectName: flow.projectName, memberName: member.name, telegramUserId },
-        member.name,
-        new InlineKeyboard().text(CREATE_TOPIC_LABEL, CREATE_TOPIC).text(HAS_TOPIC_LABEL, HAS_TOPIC),
+        executorChoiceText(member.name, member.topicId),
+        topicButtons(),
       );
     } finally {
       await ctx.answerCallbackQuery();
@@ -829,7 +1004,11 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
           channel,
           deps.canvas,
         );
-        await done(slot, reply?.text ?? null);
+        if (reply === null || reply.text.startsWith(EXECUTOR_TOPIC_CREATED) || reply.text.startsWith(EXECUTOR_TOPIC_SET)) {
+          await quietClose(slot, 'ОК');
+          return;
+        }
+        await ask(slot, flow, reply.text, topicButtons());
         return;
       }
       if (data === HAS_TOPIC && flow?.kind === 'topic-choice') {
@@ -855,7 +1034,16 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
           deps.reports,
           reportsChannel,
         );
-        await done(slot, reply?.text ?? null);
+        if (reply === null || reply.text.startsWith(REPORTS_TOPIC_CREATED) || reply.text.startsWith(REPORTS_TOPIC_SET)) {
+          await quietClose(slot, 'ОК');
+          return;
+        }
+        await ask(
+          slot,
+          flow,
+          reply.text,
+          new InlineKeyboard().text(HAS_TOPIC_LABEL, HAS_REPORTS).text(CREATE_REPORTS_LABEL, CREATE_REPORTS),
+        );
         return;
       }
       if (data === HAS_REPORTS && flow?.kind === 'reports-choice') {
