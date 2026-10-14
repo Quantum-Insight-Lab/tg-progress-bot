@@ -17,8 +17,8 @@ export interface CanvasParagraph {
   pieces: readonly CanvasPiece[];
   /** Строка человека и срезы issues: один раскрывающийся блок. */
   fold?: boolean;
-  /** Имя проекта в списке задач: строка справа. */
-  align?: 'right';
+  /** Шапка группы проекта или строка внутри неё. */
+  group?: 'start' | 'body';
 }
 
 /** Жирный заголовок блока. Размер строки не меняется. */
@@ -47,8 +47,8 @@ export type CanvasRichText = string | CanvasTextButton | CanvasBoldText | Canvas
 export interface CanvasParagraphBlock {
   type: 'paragraph';
   text: CanvasRichText;
-  /** Имя проекта: перед отправкой становится ячейкой таблицы справа. */
-  align?: 'right';
+  /** Шапка группы проекта или строка внутри неё. В Telegram уходит цитатой. */
+  group?: 'start' | 'body';
 }
 
 export interface CanvasExpandableBlock {
@@ -231,7 +231,13 @@ export function renderCanvasMessage(paragraphs: readonly CanvasParagraph[]): Can
     }
     flushFold();
     const text = paragraphText(paragraph.pieces);
-    blocks.push(paragraph.align === 'right' ? { type: 'paragraph', text, align: 'right' } : { type: 'paragraph', text });
+    if (paragraph.group === 'start') {
+      blocks.push({ type: 'paragraph', text, group: 'start' });
+    } else if (paragraph.group === 'body') {
+      blocks.push({ type: 'paragraph', text, group: 'body' });
+    } else {
+      blocks.push({ type: 'paragraph', text });
+    }
   }
   flushFold();
   return { blocks };

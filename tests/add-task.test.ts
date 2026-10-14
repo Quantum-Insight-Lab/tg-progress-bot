@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { defineCanvas } from '../src/domain/tasks/canvas.ts';
 import { pressedCanvasMove, topicHearsMessage } from '../src/domain/tasks/place-canvas.ts';
-import { ADD_TASK_ACK, ADD_TASK_ACK_MS, taskAddKeepsMessages, taskAddPromptId, taskAddWordingId } from '../src/telegram/task-add.ts';
+import {
+  ADD_TASK_ACK,
+  ADD_TASK_ACK_MS,
+  taskAddChoosingProject,
+  taskAddDeleteOrder,
+  taskAddKeepsMessages,
+  taskAddPromptId,
+  taskAddWordingId,
+} from '../src/telegram/task-add.ts';
 import { CANVAS_FULL_REPLY, TASK_NEEDS_TITLE, TASK_OWN_TOPIC } from '../src/telegram/task-command.ts';
 
 describe('кнопка «Добавить задачу»', () => {
@@ -24,6 +32,15 @@ describe('кнопка «Добавить задачу»', () => {
     expect(taskAddKeepsMessages(TASK_NEEDS_TITLE)).toBe(true);
     expect(taskAddKeepsMessages(TASK_OWN_TOPIC)).toBe(true);
     expect(taskAddKeepsMessages(null)).toBe(false);
+  });
+
+  it('R-1044 сообщения хода удаляются с последнего, канвас не входит', () => {
+    expect(taskAddDeleteOrder(30, 20, 10, 9)).toEqual([30, 20, 10]);
+    expect(taskAddDeleteOrder(9, 20, 10, 9)).toEqual([20, 10]);
+    expect(taskAddDeleteOrder(10, null, 10, null)).toEqual([10]);
+    expect(taskAddChoosingProject('Собрать')).toBe(true);
+    expect(taskAddChoosingProject(null)).toBe(false);
+    expect(taskAddChoosingProject('  ')).toBe(false);
   });
 
   it('R-1081 задача с кнопки дописывается в нажатое сообщение и следующие сутки не выставляет', () => {

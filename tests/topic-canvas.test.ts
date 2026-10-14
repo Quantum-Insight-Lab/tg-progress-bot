@@ -122,19 +122,25 @@ describe('канвас топика', () => {
     expect(githubHtml([busy])).not.toContain('репозитории есть движение');
   });
 
-  it('R-1121 имя проекта в списке задач справа, без стрелки, круги остаются', () => {
-    const rows = topicCanvasRows(projects, 0, false);
+  it('R-1121 задачи проекта лежат в цитате, пустой проект не показывается', () => {
+    const rows = topicCanvasRows(
+      [...projects, project({ projectName: 'conveyor' })],
+      0,
+      true,
+    );
     const text = textOf(rows);
     expect(text).toContain('progress-bot');
+    expect(text).not.toContain('conveyor');
     expect(text).not.toContain('⬇️');
-    const heading = rows.find((row) => row.kind === 'tasks' && row.paragraph.align === 'right');
-    expect(heading?.paragraph.pieces).toEqual([{ kind: 'bold', text: 'progress-bot' }]);
     const message = renderCanvasMessage(rows.map((row) => row.paragraph));
-    expect(canvasDeliveryBlocks(message).blocks).toContainEqual({
-      type: 'table',
-      is_compact: true,
-      cells: [[{ align: 'right', valign: 'middle', text: { type: 'bold', text: 'progress-bot' } }]],
+    const delivered = canvasDeliveryBlocks(message).blocks;
+    expect(delivered).toContainEqual({
+      type: 'blockquote',
+      blocks: expect.arrayContaining([
+        { type: 'paragraph', text: { type: 'bold', text: 'progress-bot' } },
+      ]) as unknown[],
     });
+    expect(delivered.some((block) => JSON.stringify(block).includes('conveyor'))).toBe(false);
     expect(text).toContain('⚪️ Собрать');
     expect(text).toContain('🟡 Потом');
   });

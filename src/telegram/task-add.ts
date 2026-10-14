@@ -6,6 +6,7 @@ import {
   findTaskAddPrompt,
   isProjectLead,
   forgetTaskAddPrompt,
+  rememberTaskAddChoice,
   rememberTaskAddPrompt,
 } from '../infrastructure/task-add-prompt.ts';
 import { ADD_TASK_DATA, ADD_TASK_PROMPT } from '../projections/tasks-block.ts';
@@ -47,8 +48,61 @@ export function taskAddKeepsMessages(reply: string | null): boolean {
   return reply === CANVAS_FULL_REPLY || reply === TASK_NEEDS_TITLE || reply === TASK_OWN_TOPIC;
 }
 
+/** С последнего: кнопки, формулировка, «ОК». Канвас в список не входит. */
+export function taskAddDeleteOrder(
+  pickerMessageId: number | null,
+  wordingMessageId: number | null,
+  promptMessageId: number | null,
+  canvasMessageId: number | null,
+): number[] {
+  const ids = [pickerMessageId, wordingMessageId, promptMessageId];
+  const order: number[] = [];
+  for (const id of ids) {
+    if (id === null || id === canvasMessageId || order.includes(id)) continue;
+    order.push(id);
+  }
+  return order;
+}
+
+/** Формулировка уже принята, человек выбирает проект. Следующий текст задачей не становится. */
+export function taskAddChoosingProject(title: string | null): boolean {
+  return (title ?? '').trim().length > 0;
+}
+
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** После выбора проекта: с последнего сообщения, пауза между удалениями. Канвас не трогается. */
+export async function eraseTaskAddTrail(
+  db: Kysely<Database>,
+  api: { deleteMessage(chatId: string | number, messageId: number): Promise<unknown> },
+  input: {
+    telegramChatId: string;
+    topicId: number | undefined;
+    telegramUserId: string;
+    pickerMessageId: number | undefined;
+  },
+): Promise<void> {
+  const prompt =
+    input.topicId === undefined
+      ? null
+      : await findTaskAddPrompt(db, input.telegramChatId, input.topicId, input.telegramUserId);
+  if (input.topicId !== undefined) {
+    await forgetTaskAddPrompt(db, input.telegramChatId, input.topicId, input.telegramUserId);
+  }
+  const ids = taskAddDeleteOrder(
+    input.pickerMessageId ?? null,
+    null,
+    prompt?.promptMessageId ?? null,
+    prompt?.canvasMessageId ?? null,
+  );
+  for (let index = 0; index < ids.length; index += 1) {
+    const id = ids[index];
+    if (id === undefined) continue;
+    if (index > 0) await wait(ADD_TASK_ACK_MS);
+    await api.deleteMessage(input.telegramChatId, id).catch(() => undefined);
+  }
 }
 
 function placeOf(chat: { type?: string; id?: number } | undefined, topicId: number | undefined): TaskCommandPlace {
@@ -108,7 +162,7 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       return;
     }
     const prompt = await findTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
-    if (prompt === null) {
+    if (prompt === null || taskAddChoosingProject(prompt.title)) {
       await next();
       return;
     }
@@ -126,12 +180,22 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       );
       if (message === undefined) return;
       if (typeof reply === 'object' && reply !== null) {
-        await forgetTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
-        await ctx.reply(reply.text, {
+        const promptId = taskAddPromptId(prompt.promptMessageId, prompt.canvasMessageId);
+        if (promptId !== null) await ctx.api.editMessageText(chat.id, promptId, ADD_TASK_ACK).catch(() => undefined);
+        const wordingId = taskAddWordingId(message.message_id, prompt.canvasMessageId);
+        if (wordingId !== null) await ctx.api.deleteMessage(chat.id, wordingId).catch(() => undefined);
+        const sent = await ctx.api.sendMessage(chat.id, reply.text, {
           message_thread_id: topicId,
           reply_markup: taskProjectKeyboard(reply.projects),
-          reply_parameters: { message_id: message.message_id },
         });
+        await rememberTaskAddChoice(db, {
+          telegramChatId: String(chat.id),
+          topicId,
+          telegramUserId: String(ctx.from.id),
+          title: text,
+          pickerMessageId: sent.message_id,
+        });
+        erased = true;
         return;
       }
       if (taskAddKeepsMessages(reply)) {

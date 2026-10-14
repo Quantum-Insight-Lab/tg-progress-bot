@@ -90,7 +90,8 @@ import { tasksBlockParagraphs } from './projections/tasks-block.ts';
 import { prepareCanvasMessage, prepareTopicCanvas } from './telegram/canvas-fit.ts';
 import { canvasPictures } from './infrastructure/canvas-picture.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
-import { attachTaskAdd } from './telegram/task-add.ts';
+import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
+import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
 import { attachTaskCommand } from './telegram/task-command.ts';
 import { attachRebuild } from './telegram/rebuild.ts';
 import { bindRejectionNote } from './telegram/rejection.ts';
@@ -417,7 +418,16 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     };
     const taskActions = createTaskActions(config.db, logger, config.clock);
     attachTaskAdd(bot, config.db, taskActions, redrawTaskCanvas);
-    attachTaskCommand(bot, taskActions, redrawTaskCanvas);
+    attachTaskCommand(bot, taskActions, redrawTaskCanvas, {
+      async pendingTitle(input) {
+        if (input.topicId === undefined) return null;
+        const prompt = await findTaskAddPrompt(database, input.telegramChatId, input.topicId, input.telegramUserId);
+        return prompt?.title ?? null;
+      },
+      afterCreated(input) {
+        return eraseTaskAddTrail(database, bot.api, input);
+      },
+    });
     attachTaskMark(bot, createTaskMarkActions(config.db, logger, config.clock), redrawTaskCanvas);
     attachTaskPlan(bot, createTaskPlanActions(config.db, logger, config.clock), redrawTaskCanvas);
     attachTaskReview(bot, createTaskReviewActions(config.db, logger, config.clock), redrawTaskCanvas);

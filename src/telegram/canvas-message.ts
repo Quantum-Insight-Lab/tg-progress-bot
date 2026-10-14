@@ -8,18 +8,35 @@ export interface CanvasPictureFile {
   name: string;
 }
 
-/** Имя проекта уходит ячейкой без рамки, прижатой вправо. Остальные абзацы не трогаются. */
+/** Группа проекта уходит цитатой: имя и строки задач в одном блоке. Пустая группа не пишется. */
 export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unknown[] } {
-  return {
-    blocks: message.blocks.map((block) => {
-      if (block.type !== 'paragraph' || block.align !== 'right') return block;
-      return {
-        type: 'table',
-        is_compact: true,
-        cells: [[{ align: 'right', valign: 'middle', text: block.text }]],
-      };
-    }),
+  const blocks: unknown[] = [];
+  let group: { name: unknown; blocks: unknown[] } | null = null;
+  const flush = (): void => {
+    if (group === null) return;
+    if (group.blocks.length > 0) {
+      blocks.push({
+        type: 'blockquote',
+        blocks: [{ type: 'paragraph', text: group.name }, ...group.blocks],
+      });
+    }
+    group = null;
   };
+  for (const block of message.blocks) {
+    if (block.type === 'paragraph' && block.group === 'start') {
+      flush();
+      group = { name: block.text, blocks: [] };
+      continue;
+    }
+    if (block.type === 'paragraph' && block.group === 'body' && group !== null) {
+      group.blocks.push({ type: 'paragraph', text: block.text });
+      continue;
+    }
+    flush();
+    blocks.push(block);
+  }
+  flush();
+  return { blocks };
 }
 
 /** Табло сверху, GitHub снизу, между ними текст. */

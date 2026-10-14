@@ -194,8 +194,24 @@ export async function replyToTaskProject(
   }
 }
 
+/** Формулировка, сохранённая до кнопок проекта, и уборка сообщений после создания. */
+export interface TaskProjectSession {
+  pendingTitle(input: { telegramChatId: string; topicId: number | undefined; telegramUserId: string }): Promise<string | null>;
+  afterCreated(input: {
+    telegramChatId: string;
+    topicId: number | undefined;
+    telegramUserId: string;
+    pickerMessageId: number | undefined;
+  }): Promise<void>;
+}
+
 /** Команда `/task` на единственном экземпляре grammY. */
-export function attachTaskCommand(bot: Bot, actions: TaskCreation, canvas?: CanvasRedraw): void {
+export function attachTaskCommand(
+  bot: Bot,
+  actions: TaskCreation,
+  canvas?: CanvasRedraw,
+  session?: TaskProjectSession,
+): void {
   bot.command('task', async (ctx) => {
     traceHandler('task');
     const title = typeof ctx.match === 'string' ? ctx.match.trim() : '';
@@ -232,8 +248,17 @@ export function attachTaskCommand(bot: Bot, actions: TaskCreation, canvas?: Canv
     const quotedText = quoted !== undefined && 'text' in quoted ? quoted.text : undefined;
     const commandTitle = quotedText === undefined ? null : parseTaskCommand(quotedText);
     const plain = quotedText?.trim() ?? '';
-    const title = commandTitle !== null ? commandTitle : plain.startsWith('/') || plain.length === 0 ? null : plain;
+    const quotedTitle = commandTitle !== null ? commandTitle : plain.startsWith('/') || plain.length === 0 ? null : plain;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
+    const stored =
+      session === undefined || ctx.chat === undefined
+        ? null
+        : await session.pendingTitle({
+            telegramChatId: String(ctx.chat.id),
+            topicId,
+            telegramUserId: String(from.id),
+          });
+    const title = stored !== null && stored.trim().length > 0 ? stored.trim() : quotedTitle;
     let notice: { text: string } | undefined;
     try {
       if (projectId === null || title === null || from.is_bot) return;
@@ -252,10 +277,26 @@ export function attachTaskCommand(bot: Bot, actions: TaskCreation, canvas?: Canv
       );
       if (reply === TASK_NEEDS_TITLE || reply === CANVAS_FULL_REPLY) notice = { text: reply };
       else if (typeof reply === 'string' && reply !== TASK_OWN_TOPIC) await ctx.reply(reply);
+      else if (reply === null && session !== undefined && ctx.chat !== undefined) {
+        await session.afterCreated({
+          telegramChatId: String(ctx.chat.id),
+          topicId,
+          telegramUserId: String(from.id),
+          pickerMessageId: callbackMessageId(message),
+        });
+      }
     } catch (error) {
       const failure = canvasRedrawFailure(error);
       if (failure === null) throw error;
       if (failure === 'full') notice = { text: CANVAS_FULL_REPLY };
+      else if (session !== undefined && ctx.chat !== undefined) {
+        await session.afterCreated({
+          telegramChatId: String(ctx.chat.id),
+          topicId,
+          telegramUserId: String(from.id),
+          pickerMessageId: callbackMessageId(message),
+        });
+      }
     } finally {
       await ctx.answerCallbackQuery(notice);
     }

@@ -130,11 +130,11 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
     const plan = planBlockParagraphs(project.plan);
     if (tasks.length === 0 && plan.length === 0) continue;
     rows.push({
-      paragraph: { pieces: [{ kind: 'bold', text: project.projectName.trim() }], align: 'right' },
+      paragraph: { pieces: [{ kind: 'bold', text: project.projectName.trim() }], group: 'start' },
       kind: 'tasks',
     });
-    for (const paragraph of tasks) rows.push({ paragraph, kind: 'tasks' });
-    for (const paragraph of plan) rows.push({ paragraph, kind: 'tasks' });
+    for (const paragraph of tasks) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
+    for (const paragraph of plan) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
   }
   if (!pictures) {
     rows.push({ paragraph: { pieces: [{ kind: 'bold', text: 'GITHUB' }] }, kind: 'github' });
