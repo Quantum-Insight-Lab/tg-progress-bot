@@ -464,19 +464,14 @@ interface TopicScheduleTarget {
   dailyTime: string | null;
 }
 
-async function topicScheduleOf(db: Kysely<Database>, telegramUserId: string, topicId: number): Promise<TopicScheduleTarget[]> {
+async function topicScheduleOf(db: Kysely<Database>, telegramChatId: string): Promise<TopicScheduleTarget[]> {
   const found = await sql<{ id: string; name: string; daily_cron: string | null }>`
-    SELECT DISTINCT ON (p.chat_id)
-           p.id::text AS id,
-           btrim(p.name) AS name,
-           c.daily_cron
-    FROM project_members AS pm
-    JOIN projects AS p ON p.id = pm.project_id
-    JOIN users AS u ON u.id = pm.user_id
-    LEFT JOIN chats AS c ON c.id = p.chat_id
-    WHERE u.telegram_user_id = ${telegramUserId}::bigint
-      AND pm.topic_id = ${topicId}
-    ORDER BY p.chat_id NULLS LAST, btrim(p.name)
+    SELECT p.id::text AS id, btrim(p.name) AS name, c.daily_cron
+    FROM chats AS c
+    JOIN projects AS p ON p.chat_id = c.id
+    WHERE c.telegram_chat_id = ${telegramChatId}
+    ORDER BY btrim(p.name)
+    LIMIT 1
   `.execute(db);
   return found.rows.map((row) => ({
     projectId: row.id,
@@ -849,18 +844,18 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   }
 
   async function askReportTime(slot: Slot): Promise<void> {
-    const targets = await topicScheduleOf(deps.db, String(slot.from.id), slot.topicId);
+    const targets = await topicScheduleOf(deps.db, String(slot.chatId));
     if (targets.length === 0) {
-      await done(slot, 'Проектов нет.');
+      await ask(slot, { kind: 'report-time' }, 'Проектов нет.');
       return;
     }
     await ask(slot, { kind: 'report-time' }, reportTimeText(sharedDailyTime(targets)), turnOffKeyboard());
   }
 
   async function applyReportTime(slot: Slot, dailyTime: string): Promise<void> {
-    const targets = await topicScheduleOf(deps.db, String(slot.from.id), slot.topicId);
+    const targets = await topicScheduleOf(deps.db, String(slot.chatId));
     if (targets.length === 0) {
-      await done(slot, 'Проектов нет.');
+      await ask(slot, { kind: 'report-time' }, 'Проектов нет.');
       return;
     }
     for (const [index, target] of targets.entries()) {
@@ -1132,7 +1127,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         return;
       }
       if (data === TURN_OFF && flow?.kind === 'report-time') {
-        const targets = await topicScheduleOf(deps.db, String(slot.from.id), slot.topicId);
+        const targets = await topicScheduleOf(deps.db, String(slot.chatId));
         for (const [index, target] of targets.entries()) {
           const reply = await replyToClearSchedule(
             'supergroup',
