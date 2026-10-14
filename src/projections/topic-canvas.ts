@@ -128,13 +128,20 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
   for (const project of projects) {
     const tasks = tasksBlockParagraphs(project.tasks);
     const plan = planBlockParagraphs(project.plan);
-    if (tasks.length === 0 && plan.length === 0) continue;
+    const count = tasks.length + plan.length;
     rows.push({
-      paragraph: { pieces: [{ kind: 'bold', text: project.projectName.trim() }], align: 'right' },
+      paragraph: {
+        pieces: [
+          { kind: 'bold', text: project.projectName.trim() },
+          { kind: 'text', text: ` · ${String(count)}` },
+        ],
+        group: 'start',
+        open: count > 0,
+      },
       kind: 'tasks',
     });
-    for (const paragraph of tasks) rows.push({ paragraph, kind: 'tasks' });
-    for (const paragraph of plan) rows.push({ paragraph, kind: 'tasks' });
+    for (const paragraph of tasks) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
+    for (const paragraph of plan) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
   }
   if (!pictures) {
     rows.push({ paragraph: { pieces: [{ kind: 'bold', text: 'GITHUB' }] }, kind: 'github' });

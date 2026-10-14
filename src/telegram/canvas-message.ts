@@ -8,18 +8,30 @@ export interface CanvasPictureFile {
   name: string;
 }
 
-/** Имя проекта уходит ячейкой без рамки, прижатой вправо. Остальные абзацы не трогаются. */
+/** Группа проекта уходит блоком details: шапка видна всегда, строки внутри. */
 export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unknown[] } {
-  return {
-    blocks: message.blocks.map((block) => {
-      if (block.type !== 'paragraph' || block.align !== 'right') return block;
-      return {
-        type: 'table',
-        is_compact: true,
-        cells: [[{ align: 'right', valign: 'middle', text: block.text }]],
-      };
-    }),
+  const blocks: unknown[] = [];
+  let group: { summary: unknown; open: boolean; blocks: unknown[] } | null = null;
+  const flush = (): void => {
+    if (group === null) return;
+    blocks.push({ type: 'details', summary: group.summary, is_open: group.open, blocks: group.blocks });
+    group = null;
   };
+  for (const block of message.blocks) {
+    if (block.type === 'paragraph' && block.group === 'start') {
+      flush();
+      group = { summary: block.text, open: block.open === true, blocks: [] };
+      continue;
+    }
+    if (block.type === 'paragraph' && block.group === 'body' && group !== null) {
+      group.blocks.push({ type: 'paragraph', text: block.text });
+      continue;
+    }
+    flush();
+    blocks.push(block);
+  }
+  flush();
+  return { blocks };
 }
 
 /** Табло сверху, GitHub снизу, между ними текст. */
