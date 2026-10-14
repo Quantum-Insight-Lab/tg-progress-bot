@@ -81,6 +81,12 @@ export function mirrorIsStale(elapsedMs: number, intervalMs: number): boolean {
   return elapsedMs > intervalMs * MIRROR_LAG_INTERVALS;
 }
 
+/** Оповещение о сверке: хода `github.reconciled` не было дольше того же порога. Тихий репозиторий молчит без хода. */
+export function reconcileIsSilent(lastRun: Date | null, now: Date, intervalMs: number): boolean {
+  if (lastRun === null) return true;
+  return mirrorIsStale(now.getTime() - lastRun.getTime(), intervalMs);
+}
+
 /** M-18: закрытые сутки без своего события. Сбой доставки пропуском не считается. */
 export function closedDayMissed(input: { dayClosed: boolean; recorded: boolean; failed: boolean }): boolean {
   if (!input.dayClosed) return false;

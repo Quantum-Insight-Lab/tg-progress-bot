@@ -3,7 +3,7 @@ import { RECONCILE_INTERVAL } from '../config/constants.ts';
 import { scheduledReportKey } from '../domain/projects/deliver-report.ts';
 import { previousCalendarDate } from '../domain/progress/divergence.ts';
 import {
-  mirrorIsStale,
+  reconcileIsSilent,
   noDataShareWarrantsAlert,
   rateBelowFloor,
   recordAlert,
@@ -18,7 +18,18 @@ import {
 } from '../domain/shared/observe.ts';
 import { projectCalendarDate } from '../domain/shared/project-time.ts';
 import { EVENT_TYPES } from '../events/index.ts';
-import { stabilityDashboard, type StabilityLine } from '../projections/stability.ts';
+import {
+  ROOT_NOT_ONE,
+  canvasesWithoutSharePhrase,
+  deliveryFailedPhrase,
+  reconcileSilencePhrase,
+  rateLowPhrase,
+  reportMissedPhrase,
+  snapshotMissedPhrase,
+  stabilityDashboard,
+  taskViolationPhrase,
+  type StabilityLine,
+} from '../projections/stability.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
@@ -194,6 +205,26 @@ async function rootOf(db: Kysely<Database>): Promise<RootRow | null> {
   return found.rows[0] ?? null;
 }
 
+async function projectName(db: Kysely<Database>, projectId: string): Promise<string | null> {
+  const found = await sql<{ name: string }>`SELECT name FROM projects WHERE id = ${projectId}::uuid`.execute(db);
+  return found.rows[0]?.name ?? null;
+}
+
+async function violationPhrase(db: Kysely<Database>, invariantId: string, subjectId: string): Promise<string> {
+  if (invariantId === 'INV-17') return ROOT_NOT_ONE;
+  if (invariantId !== 'INV-06' && invariantId !== 'INV-11') return 'Задача сделана без подтверждения.';
+  const found = await sql<{ number: number | string; title: string }>`
+    SELECT number, title FROM tasks WHERE id = ${subjectId}::uuid
+  `.execute(db);
+  const task = found.rows[0];
+  if (task === undefined) {
+    return invariantId === 'INV-11' ? 'Задача сделана, а блокер ещё открыт.' : 'Задача сделана без подтверждения.';
+  }
+  const taskNumber = Number(task.number);
+  const kind = invariantId === 'INV-11' ? 'open_blocker' : 'unconfirmed';
+  return taskViolationPhrase(kind, taskNumber, task.title);
+}
+
 async function alert(
   db: Kysely<Database>,
   logger: Logger,
@@ -244,15 +275,15 @@ export async function notifyRoot(
       logger,
       now,
       root,
-      { metric: METRIC_VIOLATION, text: `${row.invariant_id} #${row.subject_id}` },
+      { metric: METRIC_VIOLATION, text: await violationPhrase(db, row.invariant_id, row.subject_id) },
       `${row.invariant_id}:${row.subject_id}`,
       'day',
       day,
       send,
     );
   }
-  const missed = await sql<{ action: string; subject_id: string }>`
-    SELECT payload->>'action' AS action, payload->>'subject_id' AS subject_id
+  const missed = await sql<{ action: string; subject_id: string; date: string | null }>`
+    SELECT payload->>'action' AS action, payload->>'subject_id' AS subject_id, payload->>'date' AS date
     FROM events
     WHERE event_type = ${EVENT_TYPES.SCHEDULER_MISSED}
       AND created_at >= ${`${day}T00:00:00.000Z`}::timestamptz
@@ -260,7 +291,12 @@ export async function notifyRoot(
   `.execute(db);
   for (const row of missed.rows) {
     if (row.subject_id === null) continue;
-    await alert(db, logger, now, root, { metric: METRIC_MISSED, text: `${row.action ?? ''} #${row.subject_id}` }, row.subject_id, 'day', day, send);
+    const date = row.date ?? '';
+    const text =
+      row.action === 'A-33'
+        ? reportMissedPhrase(date)
+        : snapshotMissedPhrase((await projectName(db, row.subject_id)) ?? '', date);
+    await alert(db, logger, now, root, { metric: METRIC_MISSED, text }, row.subject_id, 'day', day, send);
   }
   const failed = await sql<{ target: string; chat_id: string }>`
     SELECT payload->>'target' AS target, payload->>'chat_id' AS chat_id
@@ -271,22 +307,28 @@ export async function notifyRoot(
   `.execute(db);
   for (const row of failed.rows) {
     if (row.chat_id === null) continue;
-    await alert(db, logger, now, root, { metric: METRIC_DELIVERY, text: `${row.target ?? ''} #${row.chat_id}` }, row.chat_id, 'day', day, send);
+    await alert(
+      db,
+      logger,
+      now,
+      root,
+      { metric: METRIC_DELIVERY, text: deliveryFailedPhrase(row.target ?? '') },
+      row.chat_id,
+      'day',
+      day,
+      send,
+    );
   }
-  const mirrors = await sql<{ id: string; freshest: Date | string | null }>`
-    SELECT r.id::text AS id,
-      GREATEST(
-        (SELECT max(updated_at) FROM issues WHERE repository_id = r.id),
-        (SELECT max(updated_at) FROM pull_requests WHERE repository_id = r.id),
-        (SELECT max(created_at) FROM commits WHERE repository_id = r.id)
-      ) AS freshest
+  const mirrors = await sql<{ id: string; name: string; last_run: Date | string | null }>`
+    SELECT r.id::text AS id, r.name,
+      (SELECT max(created_at) FROM events
+       WHERE event_type = ${EVENT_TYPES.GITHUB_RECONCILED} AND subject_id = r.id) AS last_run
     FROM repositories AS r
   `.execute(db);
   for (const row of mirrors.rows) {
-    if (row.freshest === null) continue;
-    const elapsed = now.getTime() - new Date(row.freshest).getTime();
-    if (!mirrorIsStale(elapsed, RECONCILE_INTERVAL * MILLISECONDS_PER_MINUTE)) continue;
-    await alert(db, logger, now, root, { metric: METRIC_LAG, text: `#${row.id}` }, row.id, 'day', day, send);
+    const lastRun = row.last_run === null ? null : new Date(row.last_run);
+    if (!reconcileIsSilent(lastRun, now, RECONCILE_INTERVAL * MILLISECONDS_PER_MINUTE)) continue;
+    await alert(db, logger, now, root, { metric: METRIC_LAG, text: reconcileSilencePhrase(row.name) }, row.id, 'day', day, send);
   }
   const rate = await sql<{ remaining_percent: number | string }>`
     SELECT payload->>'remaining_percent' AS remaining_percent
@@ -297,7 +339,7 @@ export async function notifyRoot(
   `.execute(db);
   const sample = rate.rows[0];
   if (sample !== undefined && rateBelowFloor(Number(sample.remaining_percent))) {
-    await alert(db, logger, now, root, { metric: METRIC_RATE, text: String(sample.remaining_percent) }, 'app', 'day', day, send);
+    await alert(db, logger, now, root, { metric: METRIC_RATE, text: rateLowPhrase(String(sample.remaining_percent)) }, 'app', 'day', day, send);
   }
   const canvases = await sql<{ project_id: string }>`SELECT project_id::text AS project_id FROM canvases`.execute(db);
   let withoutData = 0;
@@ -311,7 +353,7 @@ export async function notifyRoot(
     if (missing) withoutData += 1;
   }
   if (noDataShareWarrantsAlert(canvases.rows.length, withoutData)) {
-    await alert(db, logger, now, root, { metric: METRIC_NO_DATA, text: String(withoutData) }, 'canvases', 'week', utcWeek(now), send);
+    await alert(db, logger, now, root, { metric: METRIC_NO_DATA, text: canvasesWithoutSharePhrase(withoutData) }, 'canvases', 'week', utcWeek(now), send);
   }
 }
 
