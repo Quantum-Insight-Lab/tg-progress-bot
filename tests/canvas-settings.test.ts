@@ -22,6 +22,9 @@ import {
   projectPickData,
   roleData,
   settingsQuestion,
+  reportsChoiceText,
+  renderSettingsOverview,
+  settingsAck,
 } from '../src/telegram/canvas-settings.ts';
 
 describe('настройки с канваса', () => {
@@ -78,6 +81,35 @@ describe('настройки с канваса', () => {
   it('R-1134 командный топик: создать «Отчёты» или номер, пример 12', () => {
     expect(CREATE_REPORTS_LABEL).toBe('Создать „Отчёты“');
     expect(REPORTS_NUMBER_QUESTION).toContain('12');
+    expect(reportsChoiceText('conveyor', null)).toBe('conveyor');
+    expect(reportsChoiceText('conveyor', 108)).toBe('conveyor\nСейчас топик 108');
+    expect(settingsAck('108')).toBe('ОК: 108');
+  });
+
+  it('R-1130 обзор пишет, что записано, пустое поле — нет', () => {
+    expect(
+      renderSettingsOverview([
+        {
+          name: 'conveyor',
+          executorTopicId: 58,
+          reportsTopicId: 108,
+          repository: null,
+          timezone: '+420',
+          dailyTime: null,
+          telegramChatId: '-1002757819468',
+        },
+      ]),
+    ).toBe(
+      [
+        'conveyor',
+        'Топик исполнителя: 58',
+        'Командный топик: 108',
+        'Репозиторий: нет',
+        'Таймзона: +420',
+        'Время отчёта: нет',
+        'Супергруппа: -1002757819468',
+      ].join('\n'),
+    );
   });
 
   it('R-1135 логин GitHub спрашивается при репозитории, только если его ещё нет', () => {
