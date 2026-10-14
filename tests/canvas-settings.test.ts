@@ -22,6 +22,7 @@ import {
   projectPickData,
   roleData,
   settingsQuestion,
+  executorChoiceText,
   reportsChoiceText,
   renderSettingsOverview,
   settingsAck,
@@ -76,6 +77,9 @@ describe('настройки с канваса', () => {
   it('R-1133 топик исполнителя: номер — целое больше нуля, пример 58', () => {
     expect(TOPIC_NUMBER_QUESTION).toContain('целое число больше нуля');
     expect(TOPIC_NUMBER_QUESTION).toContain('58');
+    expect(executorChoiceText('Максим', null)).toBe('Максим');
+    expect(executorChoiceText('Максим', 58)).toBe('Максим\nСейчас топик 58');
+    expect(settingsAck('58')).toBe('ОК: 58');
   });
 
   it('R-1134 командный топик: создать «Отчёты» или номер, пример 12', () => {
