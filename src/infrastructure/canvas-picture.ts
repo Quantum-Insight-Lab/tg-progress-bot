@@ -7,7 +7,7 @@ import {
   CANVAS_PICTURE_MAX_HEIGHT,
   CANVAS_PICTURE_WIDTH,
 } from '../config/constants.ts';
-import { topicDivergenceShown, topicProjectHeading, type TopicProjectView } from '../projections/topic-canvas.ts';
+import { topicDivergenceShown, type TopicProjectView } from '../projections/topic-canvas.ts';
 import { BLOCKER_DEFAULT_BRANCH_CI, blockerPullRequestText } from '../projections/blockers-block.ts';
 import { DIVERGENCE_LINE } from '../projections/divergence-line.ts';
 import { GITHUB_LINE_DISCONNECTED, GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
@@ -23,6 +23,9 @@ const cache = new Map<string, { at: number; picture: CanvasPicture }>();
 export function canvasPictureFresh(nowMs: number, paintedAt: number): boolean {
   return nowMs - paintedAt < CANVAS_PICTURE_INTERVAL_MS;
 }
+
+/** Сторона аватара к кеглю имени. Угол — сторона / φ⁴, то есть кегль / φ³. */
+const GOLDEN = (1 + Math.sqrt(5)) / 2;
 
 const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fonts');
 
@@ -56,16 +59,19 @@ function page(body: string): string {
     html{font-size:${String(CANVAS_PICTURE_WIDTH / 390 * 16)}px}
     html,body{margin:0;height:auto;min-height:0;background:#101613;color:#EAF0EC}
     body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.875rem 1rem 1rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:1rem;line-height:1.35}
-    .top{display:flex;justify-content:space-between;align-items:baseline}
-    .kicker{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.6875rem;color:#9AA8A0}
-    .tempo{display:flex;align-items:baseline;gap:0.375rem;color:#9AA8A0;font-size:0.6875rem}
+    .top{display:flex;justify-content:space-between;align-items:center}
+    .who{display:flex;align-items:center;gap:calc(0.875rem / ${GOLDEN.toFixed(6)});min-width:0}
+    .avatar{width:calc(0.875rem * ${GOLDEN.toFixed(6)});height:calc(0.875rem * ${GOLDEN.toFixed(6)});border-radius:calc(0.875rem / ${(GOLDEN ** 3).toFixed(6)});object-fit:cover;flex:none;display:block}
+    .owner{font-size:0.875rem;font-weight:700;color:#EAF0EC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tempo{display:flex;align-items:baseline;gap:0.3125rem;color:#9AA8A0;font-size:0.625rem}
     .tempo b{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;font-weight:700;color:#EAF0EC}
-    .project{display:flex;flex-direction:column;gap:0.375rem;margin-top:0.875rem}
-    .titleline{display:flex;justify-content:space-between;align-items:baseline;gap:0.75rem}
-    .titleline b{font-size:0.9375rem;font-weight:700}
-    .pct{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:1.875rem;font-weight:700;line-height:1;color:#5BD68C}
+    .share{display:grid;grid-template-columns:6.5rem minmax(0,1fr) 2.75rem;column-gap:0.5rem;align-items:center;margin-top:0.5rem}
+    .pname{font-size:0.75rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .pct{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.875rem;font-weight:700;line-height:1;text-align:right;color:#5BD68C}
+    .nodata{font-size:0.625rem;line-height:0.75rem;text-align:right;color:#9AA8A0}
     .muted{color:#9AA8A0;font-size:0.75rem}
-    .track{display:flex;gap:0.1875rem;height:1rem}
+    .track{display:flex;gap:0.125rem;height:0.75rem}
+    .dashed{height:0.75rem;border-radius:0.125rem;box-sizing:border-box;border:1px dashed #3F4D45}
     .fill{border-radius:0.125rem;background:#5BD68C}
     .rest{min-width:1.5rem;display:flex;align-items:center;justify-content:center;border-radius:0.1875rem;box-sizing:border-box;border:0.09rem solid #F2B04A;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.6875rem;font-weight:700;line-height:1;color:#F2B04A}
     .label{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.6875rem;color:#9AA8A0}
@@ -90,7 +96,7 @@ function percent(project: TopicProjectView): number | null {
 }
 
 function shareBar(value: number | null, remaining: number | null): string {
-  if (value === null || remaining === null) return '';
+  if (value === null || remaining === null) return '<div class="dashed"></div>';
   if (remaining <= 0) return '<div class="track"><div class="fill" style="flex:1"></div></div>';
   const fill = value <= 0 ? 0 : value;
   const rest = Math.max(100 - fill, 1);
@@ -98,17 +104,27 @@ function shareBar(value: number | null, remaining: number | null): string {
   return `<div class="track">${filled}<div class="rest" style="flex:${String(rest)}">${String(remaining)}</div></div>`;
 }
 
-export function boardHtml(projects: readonly TopicProjectView[], tempo: number): string {
+function avatarImg(src: string | null): string {
+  if (src === null || !src.startsWith('data:image/')) return '';
+  return `<img class="avatar" alt="" src="${escapeHtml(src)}">`;
+}
+
+export function pictureDataUrl(bytes: Buffer): string {
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+  return `data:${png ? 'image/png' : 'image/jpeg'};base64,${bytes.toString('base64')}`;
+}
+
+export function boardHtml(projects: readonly TopicProjectView[], tempo: number, owner: string, avatar: string | null): string {
   const rows = projects
     .map((project) => {
       const value = percent(project);
       const remaining = project.share === null || project.share.ratio === null ? null : project.share.remaining;
-      const mark = value === null ? `<span class="muted">${GITHUB_LINE_NO_DATA}</span>` : `<span class="pct">${String(value)}%</span>`;
-      return `<div class="project" data-row><div class="titleline"><b>${escapeHtml(project.projectName)}</b>${mark}</div>${shareBar(value, remaining)}</div>`;
+      const mark = value === null ? `<div class="nodata">${GITHUB_LINE_NO_DATA}</div>` : `<div class="pct">${String(value)}%</div>`;
+      return `<div class="share" data-row><div class="pname">${escapeHtml(project.projectName.trim())}</div>${shareBar(value, remaining)}${mark}</div>`;
     })
     .join('');
   return page(
-    `<div class="top" data-row><div class="kicker">${escapeHtml(topicProjectHeading(projects.length))}</div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}`,
+    `<div class="top" data-row><div class="who">${avatarImg(avatar)}<div class="owner">${escapeHtml(owner.trim())}</div></div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}`,
   );
 }
 
@@ -140,7 +156,7 @@ export function githubHtml(projects: readonly TopicProjectView[]): string {
   }
   const grid = rows.length === 0 ? `<div data-row>${escapeHtml(GITHUB_LINE_DISCONNECTED)}</div>` : `<div class="grid" data-row>${rows.join('')}</div>`;
   const notes = `${reds.length === 0 ? '' : `<div class="plaque">${reds.join('')}</div>`}${yellows.join('')}`;
-  return page(`<div class="label" data-row>GITHUB</div>${grid}${notes}`);
+  return page(`${grid}${notes}`);
 }
 
 async function paint(html: string): Promise<Buffer | null> {
@@ -202,10 +218,13 @@ export async function canvasPictures(
   nowMs: number,
   projects: readonly TopicProjectView[],
   tempo: number,
+  owner: string,
+  avatar: () => Promise<Buffer | null>,
 ): Promise<CanvasPicture | null> {
   const hit = cache.get(key);
   if (hit !== undefined && canvasPictureFresh(nowMs, hit.at)) return hit.picture;
-  const board = await paint(boardHtml(projects, tempo));
+  const bytes = await avatar().catch(() => null);
+  const board = await paint(boardHtml(projects, tempo, owner, bytes === null ? null : pictureDataUrl(bytes)));
   const github = await paint(githubHtml(projects));
   if (board === null || github === null) return hit?.picture ?? null;
   const picture = { board, github };

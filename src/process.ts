@@ -77,6 +77,7 @@ import { attachParticipants } from './telegram/members.ts';
 import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
 import { canvasWithPictures, editCanvasMessage, postRichCanvas, sendCanvasMessage, type CanvasPictureFile } from './telegram/canvas-message.ts';
+import { telegramProfilePhoto } from './telegram/profile-photo.ts';
 import { backlogShareParagraphs } from './projections/backlog-line.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
 import { blockersBlockParagraphs } from './projections/blockers-block.ts';
@@ -222,8 +223,10 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         config.clock.now().getTime(),
         projects,
         tempo,
+        home.person.name,
+        () => telegramProfilePhoto(config.botToken, home.person.telegramUserId),
       );
-      const prepared = prepareTopicCanvas(topicCanvasRows(projects, tempo, pictures !== null));
+      const prepared = prepareTopicCanvas(topicCanvasRows(projects, tempo, pictures !== null, home.person.name));
       if (prepared.status === 'full' || pictures === null) return prepared;
       const files: CanvasPictureFile[] = [
         { field: 'board', data: pictures.board, name: 'board.png' },

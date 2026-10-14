@@ -7,7 +7,6 @@ import { canvasDeliveryBlocks } from '../src/telegram/canvas-message.ts';
 import {
   topicCanvasRows,
   topicDivergenceShown,
-  topicProjectHeading,
   topicShareBar,
   topicTempoLine,
   type TopicProjectView,
@@ -66,9 +65,10 @@ describe('канвас топика', () => {
   ];
 
   it('R-1103 R-1104 R-1105 R-1107 R-1110 R-1111 R-1112 R-1115 строка человека, срезы и динамика не печатаются', () => {
-    const rows = topicCanvasRows(projects, 0, false);
+    const rows = topicCanvasRows(projects, 0, false, 'Максим');
     const text = textOf(rows);
-    expect(text.startsWith(`${topicProjectHeading(2)} · ${topicTempoLine(0)}`)).toBe(true);
+    expect(text.startsWith(`Максим · ${topicTempoLine(0)}`)).toBe(true);
+    expect(text).not.toMatch(/\d+ ПРОЕКТ/);
     expect(text).not.toContain('ПРОЕКТ:');
     expect(text).not.toContain('2026-');
     expect(text).not.toContain('осталось');
@@ -93,7 +93,8 @@ describe('канвас топика', () => {
     const html = githubHtml(projects);
     expect(html).toContain('Нет данных');
     expect(html).not.toContain('milestone');
-    expect(html).toContain('GITHUB');
+    expect(html).not.toContain('GITHUB');
+    expect(html).toContain('CI основной ветки красный');
   });
 
   it('R-1117 R-1118 R-1119 картинка 1080 на не выше 1440 и не чаще двух минут', () => {
@@ -104,15 +105,27 @@ describe('канвас топика', () => {
     expect(evenPictureHeight(40, 1080, 1440)).toBe(54);
     expect(canvasPictureFresh(120_000, 0)).toBe(false);
     expect(canvasPictureFresh(119_999, 0)).toBe(true);
-    expect(boardHtml(projects, 8)).toContain('data-row');
-    expect(boardHtml(projects, 8)).toContain('1080px');
-    expect(boardHtml(projects, 8)).toContain('height:auto');
+    const board = boardHtml([...projects, project({ projectName: 'conveyor', share: null, tasks: [], plan: [] })], 8, 'Максим', null);
+    expect(board).toContain('data-row');
+    expect(board).not.toContain('<img');
+    const withAvatar = boardHtml(projects, 8, 'Максим', 'data:image/jpeg;base64,YQ==');
+    expect(withAvatar.indexOf('class="avatar"')).toBeLessThan(withAvatar.indexOf('Максим'));
+    expect(withAvatar).toContain('1.618034');
+    expect(board).toContain('1080px');
+    expect(board).toContain('height:auto');
+    expect(board).toContain('Максим');
+    expect(board).toContain('темп');
+    expect(board).not.toMatch(/\d+ ПРОЕКТ/);
+    expect(board).toContain('class="share"');
+    expect(board).toContain('conveyor');
+    expect(board).toContain('Нет данных');
+    expect(board).toContain('dashed');
   });
 
   it('R-1120 без задач на канвасе жёлтая строка пишется, событие сигнала не нужно', () => {
     const empty = project({ projectName: 'conveyor', share: null, github: null });
     expect(topicDivergenceShown(empty)).toBe(true);
-    expect(textOf(topicCanvasRows([empty], 0, false))).toContain(`conveyor: В репозитории есть движение, в задачах за сутки тишина`);
+    expect(textOf(topicCanvasRows([empty], 0, false, 'Максим'))).toContain(`conveyor: В репозитории есть движение, в задачах за сутки тишина`);
     expect(githubHtml([empty])).toContain('conveyor: В репозитории есть движение, в задачах за сутки тишина');
     const busy = project({
       projectName: 'progress-bot',
@@ -127,6 +140,7 @@ describe('канвас топика', () => {
       [...projects, project({ projectName: 'conveyor' })],
       0,
       true,
+      'Максим',
     );
     const text = textOf(rows);
     expect(text).toContain('progress-bot');

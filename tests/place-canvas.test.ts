@@ -126,7 +126,7 @@ function shown(canvasDate: string, tasks: readonly CanvasTaskLine[] = [], plan: 
     tasks,
     plan,
     backlogShare: null,
-    person: { name: 'Борис', githubLogin: null, place: { kind: 'absent' }, share: null },
+    person: { name: 'Борис', telegramUserId: '1002', githubLogin: null, place: { kind: 'absent' }, share: null },
     issueSlice: { done: [], inProgress: [], next: [] },
     github: null,
     blockers: { reasons: [], pullRequests: [], defaultBranchCiRed: false },
