@@ -5,6 +5,7 @@ import {
   closedDayMissed,
   commandRejectionReason,
   mirrorIsStale,
+  reconcileIsSilent,
   noDataShareWarrantsAlert,
   rateBelowFloor,
   telegramFailureKind,
@@ -47,6 +48,10 @@ describe('наблюдаемость', () => {
     const interval = RECONCILE_INTERVAL * MINUTE_MS;
     expect(mirrorIsStale(interval * MIRROR_LAG_INTERVALS, interval)).toBe(false);
     expect(mirrorIsStale(interval * MIRROR_LAG_INTERVALS + 1, interval)).toBe(true);
+    const now = new Date('2026-10-14T00:00:00.000Z');
+    expect(reconcileIsSilent(null, now, interval)).toBe(true);
+    expect(reconcileIsSilent(new Date(now.getTime() - interval * MIRROR_LAG_INTERVALS), now, interval)).toBe(false);
+    expect(reconcileIsSilent(new Date(now.getTime() - interval * MIRROR_LAG_INTERVALS - 1), now, interval)).toBe(true);
     expect(noDataShareWarrantsAlert(0, 0)).toBe(false);
     expect(noDataShareWarrantsAlert(2, 1)).toBe(true);
   });
@@ -68,6 +73,8 @@ describe('наблюдаемость', () => {
     expect(telegramFailureKind({ rateLimited: true, edit: true })).toBe('rate_limited');
     expect(telegramFailureKind({ rateLimited: false, edit: true })).toBe('edit_rejected');
     expect(telegramFailureKind({ rateLimited: false, edit: false })).toBe('other');
-    expect(stabilityDashboard([{ metric: 'M-19', text: 'group' }])).toBe('Устойчивость\nM-19 group');
+    expect(stabilityDashboard([{ metric: 'M-19', text: 'Отчёт в командный топик не доставился.' }])).toBe(
+      'Отчёт в командный топик не доставился.',
+    );
   });
 });
