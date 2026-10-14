@@ -12,6 +12,8 @@ import type { Database } from './database.ts';
 /** Человек канваса и его место в бэклоге. Считается на лету, в строку не записывается. */
 export interface CanvasPerson {
   name: string;
+  /** Telegram этого человека. По нему берётся аватар шапки. */
+  telegramUserId: string;
   githubLogin: string | null;
   place: PersonBacklogPlace;
   /** Полоска канваса. Без логина или без репозитория числа нет. */
@@ -96,7 +98,7 @@ async function loadAssigneeIssues(db: Kysely<Database>, repositoryId: string): P
 export async function loadCanvasPerson(db: Kysely<Database>, projectId: string, assigneeId: string): Promise<CanvasPerson> {
   const user = await db
     .selectFrom('users')
-    .select(['name', 'github_login'])
+    .select(['name', 'github_login', 'telegram_user_id'])
     .where('id', '=', assigneeId)
     .executeTakeFirst();
   if (user === undefined) throw new DomainError(DOMAIN_ERROR.USER_NOT_FOUND, 'исполнителя нет');
@@ -104,6 +106,7 @@ export async function loadCanvasPerson(db: Kysely<Database>, projectId: string, 
   const issues = repositoryId === null ? [] : await loadAssigneeIssues(db, repositoryId);
   return {
     name: user.name,
+    telegramUserId: user.telegram_user_id,
     githubLogin: user.github_login,
     place: personBacklogPlace(user.github_login, repositoryId, issues),
     share: repositoryId === null ? null : executorCanvasShare(user.github_login, issues),

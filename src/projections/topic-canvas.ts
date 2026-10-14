@@ -40,14 +40,6 @@ export function topicDivergenceShown(project: TopicProjectView): boolean {
   return project.divergence || (project.tasks.length === 0 && project.plan.length === 0);
 }
 
-/** «1 ПРОЕКТ», «2 ПРОЕКТА», «5 ПРОЕКТОВ». */
-export function topicProjectHeading(count: number): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  const word = mod10 === 1 && mod100 !== 11 ? 'ПРОЕКТ' : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'ПРОЕКТА' : 'ПРОЕКТОВ';
-  return `${String(count)} ${word}`;
-}
-
 export function topicTempoLine(tempo: number): string {
   return `темп ${String(tempo)}`;
 }
@@ -107,11 +99,11 @@ function plaqueLines(project: TopicProjectView): string[] {
  * Картинки заменяют текстовые табло и GitHub. Строки человека, срезов и динамики нет.
  * Подписи «осталось N из M» нет. Milestone на GitHub нет.
  */
-export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, pictures: boolean): TopicCanvasRow[] {
+export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, pictures: boolean, owner: string): TopicCanvasRow[] {
   const rows: TopicCanvasRow[] = [];
   if (!pictures) {
     rows.push({
-      paragraph: { pieces: [{ kind: 'bold', text: `${topicProjectHeading(projects.length)} · ${topicTempoLine(tempo)}` }] },
+      paragraph: { pieces: [{ kind: 'bold', text: `${owner.trim()} · ${topicTempoLine(tempo)}` }] },
       kind: 'board',
     });
     for (const project of projects) {
