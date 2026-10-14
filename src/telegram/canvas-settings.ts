@@ -32,6 +32,8 @@ import { traceHandler } from './update-log.ts';
 
 export const CANVAS_SETTINGS_MENU = 'Настройки';
 
+export const SETTINGS_BACK_LABEL = 'Назад';
+
 export const SETTINGS_EXAMPLE = 'Например:';
 
 /** Две строки: чего ждут, затем пример. */
@@ -88,25 +90,34 @@ const CREATE_REPORTS = 'cs:rmake';
 const HAS_REPORTS = 'cs:rhave';
 const SKIP_LOGIN = 'cs:skip';
 const TURN_OFF = 'cs:off';
+const BACK = 'cs:back';
 
 type PickNext = 'executor' | 'reports' | 'github' | 'rest';
 
 type TextField = 'name' | 'description' | 'timezone' | 'chat' | 'time';
 
 type Flow =
+  | { kind: 'menu' }
   | { kind: 'new-name' }
   | { kind: 'new-description'; name: string }
   | { kind: 'new-hour'; name: string; description: string }
   | { kind: 'pick-project'; next: PickNext }
   | { kind: 'pick-member'; projectId: string; projectName: string; forRole: boolean }
   | { kind: 'topic-choice'; projectId: string; projectName: string; memberName: string; telegramUserId: string }
-  | { kind: 'topic-number'; projectName: string; memberName: string }
+  | { kind: 'topic-number'; projectId: string; projectName: string; memberName: string; telegramUserId: string }
   | { kind: 'reports-choice'; projectId: string; projectName: string }
-  | { kind: 'reports-number'; projectName: string }
+  | { kind: 'reports-number'; projectId: string; projectName: string }
   | { kind: 'field-menu'; projectName: string }
   | { kind: 'field-text'; projectName: string; field: TextField }
+  | { kind: 'pick-chat'; projectName: string }
+  | { kind: 'people'; projectName: string }
+  | { kind: 'repos'; projectName: string }
   | { kind: 'repo-login'; projectName: string }
-  | { kind: 'role'; projectName: string; memberName: string };
+  | { kind: 'role'; projectId: string; projectName: string; memberName: string };
+
+function withBack(markup?: InlineKeyboard): InlineKeyboard {
+  return (markup ?? new InlineKeyboard()).row().text(SETTINGS_BACK_LABEL, BACK);
+}
 
 function expectsText(flow: Flow): boolean {
   return (
@@ -374,7 +385,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     if (previous !== undefined) await slot.api.deleteMessage(slot.chatId, previous).catch(() => undefined);
     const sent = await slot.api.sendMessage(slot.chatId, text, {
       message_thread_id: slot.topicId,
-      ...(markup === undefined ? {} : { reply_markup: markup }),
+      reply_markup: withBack(markup),
     });
     prompts.set(slot.key, sent.message_id);
     flows.set(slot.key, flow);
@@ -387,17 +398,96 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     await slot.api.deleteMessage(slot.chatId, sent.message_id).catch(() => undefined);
   }
 
-  async function show(slot: Slot, text: string, markup?: InlineKeyboard): Promise<void> {
-    await forget(slot);
+  async function show(slot: Slot, text: string, markup: InlineKeyboard | undefined, flow: Flow): Promise<void> {
+    const previous = prompts.get(slot.key);
+    if (previous !== undefined) await slot.api.deleteMessage(slot.chatId, previous).catch(() => undefined);
     const sent = await slot.api.sendMessage(slot.chatId, text, {
       message_thread_id: slot.topicId,
-      ...(markup === undefined ? {} : { reply_markup: markup }),
+      reply_markup: withBack(markup),
     });
-    if (markup === undefined) {
-      await slot.api.deleteMessage(slot.chatId, sent.message_id).catch(() => undefined);
+    prompts.set(slot.key, sent.message_id);
+    flows.set(slot.key, flow);
+  }
+
+  async function showMenu(slot: Slot): Promise<void> {
+    await ask(slot, { kind: 'menu' }, CANVAS_SETTINGS_MENU, menuKeyboard());
+  }
+
+  async function showFields(slot: Slot, projectName: string): Promise<void> {
+    await ask(slot, { kind: 'field-menu', projectName }, projectName, fieldKeyboard());
+  }
+
+  async function goBack(slot: Slot): Promise<void> {
+    const flow = flows.get(slot.key);
+    if (flow === undefined || flow.kind === 'menu') {
+      await forget(slot);
       return;
     }
-    prompts.set(slot.key, sent.message_id);
+    if (flow.kind === 'new-name' || flow.kind === 'pick-project') {
+      await showMenu(slot);
+      return;
+    }
+    if (flow.kind === 'new-description') {
+      await ask(slot, { kind: 'new-name' }, NEW_PROJECT_NAME_QUESTION);
+      return;
+    }
+    if (flow.kind === 'new-hour') {
+      await ask(
+        slot,
+        { kind: 'new-description', name: flow.name },
+        NEW_PROJECT_DESCRIPTION_QUESTION,
+        new InlineKeyboard().text(NO_DESCRIPTION_LABEL, NO_DESCRIPTION),
+      );
+      return;
+    }
+    if (flow.kind === 'pick-member' || flow.kind === 'reports-choice' || flow.kind === 'field-menu' || flow.kind === 'repo-login' || flow.kind === 'repos') {
+      const next = flow.kind === 'pick-member' ? (flow.forRole ? 'rest' : 'executor') : flow.kind === 'reports-choice' ? 'reports' : flow.kind === 'field-menu' ? 'rest' : 'github';
+      await projectButtons(slot, next);
+      return;
+    }
+    if (flow.kind === 'topic-choice') {
+      await showMembers(slot, flow.projectId, flow.projectName, false);
+      return;
+    }
+    if (flow.kind === 'topic-number') {
+      await ask(
+        slot,
+        {
+          kind: 'topic-choice',
+          projectId: flow.projectId,
+          projectName: flow.projectName,
+          memberName: flow.memberName,
+          telegramUserId: flow.telegramUserId,
+        },
+        flow.memberName,
+        new InlineKeyboard().text(CREATE_TOPIC_LABEL, CREATE_TOPIC).text(HAS_TOPIC_LABEL, HAS_TOPIC),
+      );
+      return;
+    }
+    if (flow.kind === 'reports-number') {
+      await ask(
+        slot,
+        { kind: 'reports-choice', projectId: flow.projectId, projectName: flow.projectName },
+        flow.projectName,
+        new InlineKeyboard().text(HAS_TOPIC_LABEL, HAS_REPORTS).text(CREATE_REPORTS_LABEL, CREATE_REPORTS),
+      );
+      return;
+    }
+    if (flow.kind === 'field-text' || flow.kind === 'pick-chat' || flow.kind === 'people') {
+      await showFields(slot, flow.projectName);
+      return;
+    }
+    await showMembers(slot, flow.projectId, flow.projectName, true);
+  }
+
+  async function showMembers(slot: Slot, projectId: string, projectName: string, forRole: boolean): Promise<void> {
+    const members = await membersOf(deps.db, projectId);
+    await ask(
+      slot,
+      { kind: 'pick-member', projectId, projectName, forRole },
+      forRole ? 'Чью роль меняем?' : 'Кто?',
+      namedKeyboard(members.map((member) => ({ label: member.name, data: memberPickData(member.telegramUserId) }))),
+    );
   }
 
   async function projectButtons(slot: Slot, next: PickNext): Promise<void> {
@@ -527,7 +617,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       deps.repository,
       deps.installation,
     );
-    await show(slot, screen?.text ?? projectName, screen?.markup);
+    await show(slot, screen?.text ?? projectName, screen?.markup, { kind: 'repos', projectName });
   }
 
   async function repositoryAfterProject(slot: Slot, projectName: string): Promise<void> {
@@ -600,8 +690,19 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       const slot = slotOf(ctx);
       if (slot === undefined || ctx.from.is_bot) return;
       if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
-      await ask(slot, { kind: 'pick-project', next: 'rest' }, CANVAS_SETTINGS_MENU, menuKeyboard());
-      flows.delete(slot.key);
+      await showMenu(slot);
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
+
+  bot.callbackQuery(BACK, async (ctx) => {
+    traceHandler('settings');
+    try {
+      const slot = slotOf(ctx);
+      if (slot === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      await goBack(slot);
     } finally {
       await ctx.answerCallbackQuery();
     }
@@ -645,19 +746,14 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         const forRole = flow.next === 'rest';
         const members = await membersOf(deps.db, project.id);
         if (flow.next === 'rest') {
-          await ask(slot, { kind: 'field-menu', projectName: project.name }, project.name, fieldKeyboard());
+          await showFields(slot, project.name);
           return;
         }
         if (members.length === 0) {
           await done(slot, 'В проекте никого нет.');
           return;
         }
-        await ask(
-          slot,
-          { kind: 'pick-member', projectId: project.id, projectName: project.name, forRole },
-          'Кто?',
-          namedKeyboard(members.map((member) => ({ label: member.name, data: memberPickData(member.telegramUserId) }))),
-        );
+        await showMembers(slot, project.id, project.name, forRole);
         return;
       }
       if (flow.next === 'reports') {
@@ -689,7 +785,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       if (flow.forRole) {
         await ask(
           slot,
-          { kind: 'role', projectName: flow.projectName, memberName: member.name },
+          { kind: 'role', projectId: flow.projectId, projectName: flow.projectName, memberName: member.name },
           member.name,
           new InlineKeyboard().text('member', roleData('member')).text('lead', roleData('lead')),
         );
@@ -737,7 +833,17 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         return;
       }
       if (data === HAS_TOPIC && flow?.kind === 'topic-choice') {
-        await ask(slot, { kind: 'topic-number', projectName: flow.projectName, memberName: flow.memberName }, TOPIC_NUMBER_QUESTION);
+        await ask(
+          slot,
+          {
+            kind: 'topic-number',
+            projectId: flow.projectId,
+            projectName: flow.projectName,
+            memberName: flow.memberName,
+            telegramUserId: flow.telegramUserId,
+          },
+          TOPIC_NUMBER_QUESTION,
+        );
         return;
       }
       if (data === CREATE_REPORTS && flow?.kind === 'reports-choice') {
@@ -753,7 +859,11 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         return;
       }
       if (data === HAS_REPORTS && flow?.kind === 'reports-choice') {
-        await ask(slot, { kind: 'reports-number', projectName: flow.projectName }, REPORTS_NUMBER_QUESTION);
+        await ask(
+          slot,
+          { kind: 'reports-number', projectId: flow.projectId, projectName: flow.projectName },
+          REPORTS_NUMBER_QUESTION,
+        );
         return;
       }
       if (data === SKIP_LOGIN && flow?.kind === 'repo-login') {
@@ -784,19 +894,13 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       const data = ctx.callbackQuery.data;
       if (data === FIELD.people) {
         const screen = await replyToParticipantsMessage('supergroup', slot.from, { projectName: flow.projectName }, deps.membership);
-        await show(slot, screen?.text ?? flow.projectName, screen?.markup);
+        await show(slot, screen?.text ?? flow.projectName, screen?.markup, { kind: 'people', projectName: flow.projectName });
         return;
       }
       if (data === FIELD.role) {
         const project = (await projectsOf(deps.db, String(slot.from.id), slot.topicId)).find((item) => item.name === flow.projectName);
         if (project === undefined) return;
-        const members = await membersOf(deps.db, project.id);
-        await ask(
-          slot,
-          { kind: 'pick-member', projectId: project.id, projectName: project.name, forRole: true },
-          'Чью роль меняем?',
-          namedKeyboard(members.map((member) => ({ label: member.name, data: memberPickData(member.telegramUserId) }))),
-        );
+        await showMembers(slot, project.id, project.name, true);
         return;
       }
       if (data === FIELD.chat) {
@@ -804,7 +908,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         if (chats.length > 0) {
           await ask(
             slot,
-            { kind: 'field-menu', projectName: flow.projectName },
+            { kind: 'pick-chat', projectName: flow.projectName },
             'Какая супергруппа?',
             namedKeyboard(chats.map((chatId) => ({ label: chatId, data: chatPickData(chatId) }))),
           );
@@ -859,7 +963,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       if (slot === undefined || telegramChatId === undefined || ctx.from.is_bot) return;
       if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
       const flow = flows.get(slot.key);
-      if (flow?.kind !== 'field-menu') return;
+      if (flow?.kind !== 'pick-chat') return;
       await applyField(slot, flow.projectName, 'chat', telegramChatId);
     } finally {
       await ctx.answerCallbackQuery();

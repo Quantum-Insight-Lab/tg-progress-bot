@@ -17,6 +17,8 @@ export interface CanvasParagraph {
   pieces: readonly CanvasPiece[];
   /** Строка человека и срезы issues: один раскрывающийся блок. */
   fold?: boolean;
+  /** Имя проекта в списке задач: строка справа. */
+  align?: 'right';
 }
 
 /** Жирный заголовок блока. Размер строки не меняется. */
@@ -45,6 +47,8 @@ export type CanvasRichText = string | CanvasTextButton | CanvasBoldText | Canvas
 export interface CanvasParagraphBlock {
   type: 'paragraph';
   text: CanvasRichText;
+  /** Имя проекта: перед отправкой становится ячейкой таблицы справа. */
+  align?: 'right';
 }
 
 export interface CanvasExpandableBlock {
@@ -226,7 +230,8 @@ export function renderCanvasMessage(paragraphs: readonly CanvasParagraph[]): Can
       continue;
     }
     flushFold();
-    blocks.push({ type: 'paragraph', text: paragraphText(paragraph.pieces) });
+    const text = paragraphText(paragraph.pieces);
+    blocks.push(paragraph.align === 'right' ? { type: 'paragraph', text, align: 'right' } : { type: 'paragraph', text });
   }
   flushFold();
   return { blocks };

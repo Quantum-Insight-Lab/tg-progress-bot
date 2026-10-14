@@ -35,9 +35,6 @@ export interface TopicCanvasRow {
 
 const PERCENT_SCALE = 100;
 
-/** Стрелка перед жирным именем проекта. Круги задач не трогает. */
-export const TOPIC_PROJECT_MARK = '⬇️';
-
 /** Жёлтая строка: сигнал 3.3 или на канвасе нет ни одной задачи проекта. */
 export function topicDivergenceShown(project: TopicProjectView): boolean {
   return project.divergence || (project.tasks.length === 0 && project.plan.length === 0);
@@ -133,7 +130,7 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
     const plan = planBlockParagraphs(project.plan);
     if (tasks.length === 0 && plan.length === 0) continue;
     rows.push({
-      paragraph: { pieces: [{ kind: 'bold', text: `${TOPIC_PROJECT_MARK} ${project.projectName.trim()}` }] },
+      paragraph: { pieces: [{ kind: 'bold', text: project.projectName.trim() }], align: 'right' },
       kind: 'tasks',
     });
     for (const paragraph of tasks) rows.push({ paragraph, kind: 'tasks' });
