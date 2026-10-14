@@ -7,7 +7,7 @@ export const TASK_STATUS_PLANNED = 'PLANNED';
 /** `IN_PROGRESS` — стоит в «Задачах» на канвасе исполнителя. */
 export const TASK_STATUS_IN_PROGRESS = 'IN_PROGRESS';
 
-/** `BLOCKED` — два дня в списке без галочки, причина выясняется. */
+/** `BLOCKED` — два рабочих дня в списке без галочки, причина выясняется. */
 export const TASK_STATUS_BLOCKED = 'BLOCKED';
 
 /** `REVIEW` — исполнитель поставил галочку, ждёт подтверждения руководителя. */
@@ -153,7 +153,7 @@ export function orderPlan<T extends { status: TaskStatus; priority: TaskPriority
 }
 
 /**
- * `BLOCKED`: задача стоит в списке без галочки не меньше `STALE_DAYS` суток проекта.
+ * `BLOCKED`: задача стоит в списке без галочки не меньше `STALE_DAYS` рабочих суток проекта.
  * Переход статуса и вопрос исполнителю — отдельные акты.
  */
 export function blockedByListSilence(lastMark: Date, now: Date, timezone: string): boolean {

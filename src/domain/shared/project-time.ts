@@ -1,4 +1,4 @@
-import { HOURS_PER_DAY, STALE_DAYS } from '../../config/constants.ts';
+import { DAYS_PER_WEEK, HOURS_PER_DAY, STALE_DAYS, STALE_SKIP_WEEKDAYS, UNIX_EPOCH_WEEKDAY } from '../../config/constants.ts';
 import { DOMAIN_ERROR, DomainError } from './errors.ts';
 import { zoneForClock } from './utc-offset.ts';
 
@@ -149,12 +149,60 @@ export function projectDaysBetween(earlier: Date, later: Date, timezone: string)
   return (end - start) / millisecondsInDay();
 }
 
+function weekdayNumber(isoDate: string): number {
+  const index = UNIX_EPOCH_WEEKDAY + utcMidnight(isoDate) / millisecondsInDay();
+  return index - Math.floor(index / DAYS_PER_WEEK) * DAYS_PER_WEEK;
+}
+
+function skippedWeekday(isoDate: string): boolean {
+  const weekday = weekdayNumber(isoDate);
+  for (const skip of STALE_SKIP_WEEKDAYS) {
+    if (skip === weekday) return true;
+  }
+  return false;
+}
+
+function isoFromEpoch(epochMs: number): string {
+  const bag = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(epochMs);
+  const year = bag.find((part) => part.type === 'year')?.value;
+  const month = bag.find((part) => part.type === 'month')?.value;
+  const day = bag.find((part) => part.type === 'day')?.value;
+  if (year === undefined || month === undefined || day === undefined) {
+    throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'Дата канваса — календарный день');
+  }
+  return `${year}-${month}-${day}`;
+}
+
+function calendarDateAfter(isoDate: string, days: number): string {
+  return isoFromEpoch(utcMidnight(isoDate) + days * millisecondsInDay());
+}
+
 /**
- * Застой считается по таймзоне проекта: календарных суток без отметки не меньше `STALE_DAYS`.
+ * Рабочие сутки между двумя моментами в таймзоне проекта.
+ * Суббота и воскресенье не входят. Отрицательное — второй момент раньше, как у календарного счёта.
+ */
+export function workingDaysBetween(earlier: Date, later: Date, timezone: string): number {
+  const span = projectDaysBetween(earlier, later, timezone);
+  if (span <= 0) return span;
+  const start = projectCalendarDate(earlier, timezone);
+  let counted = 0;
+  for (let step = 1; step <= span; step += 1) {
+    if (!skippedWeekday(calendarDateAfter(start, step))) counted += 1;
+  }
+  return counted;
+}
+
+/**
+ * Застой считается по таймзоне проекта: рабочих суток без отметки не меньше `STALE_DAYS`.
  * Смена зоны меняет этот счёт, не переписывая уже отправленный канвас.
  */
 export function staleByProjectZone(lastMark: Date, now: Date, timezone: string): boolean {
-  return projectDaysBetween(lastMark, now, timezone) >= STALE_DAYS;
+  return workingDaysBetween(lastMark, now, timezone) >= STALE_DAYS;
 }
 
 /** Сутки канваса и темпа: таймзона чата, а если её нет — таймзона первого проекта топика. */
