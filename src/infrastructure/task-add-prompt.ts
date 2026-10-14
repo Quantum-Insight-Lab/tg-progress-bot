@@ -7,6 +7,8 @@ export interface TaskAddPrompt {
   projectId: string;
   promptMessageId: number;
   canvasMessageId: number | null;
+  title: string | null;
+  pickerMessageId: number | null;
 }
 
 /**
@@ -90,10 +92,18 @@ export async function findTaskAddPrompt(
   topicId: number,
   telegramUserId: string,
 ): Promise<TaskAddPrompt | null> {
-  const found = await sql<{ project_id: string; prompt_message_id: string; canvas_message_id: string | null }>`
+  const found = await sql<{
+    project_id: string;
+    prompt_message_id: string;
+    canvas_message_id: string | null;
+    title: string | null;
+    picker_message_id: string | null;
+  }>`
     SELECT project_id::text AS project_id,
            prompt_message_id::text AS prompt_message_id,
-           canvas_message_id::text AS canvas_message_id
+           canvas_message_id::text AS canvas_message_id,
+           title,
+           picker_message_id::text AS picker_message_id
     FROM task_add_prompts
     WHERE telegram_chat_id = ${telegramChatId}
       AND topic_id = ${topicId}
@@ -102,7 +112,34 @@ export async function findTaskAddPrompt(
   const row = found.rows[0];
   if (row === undefined) return null;
   const canvasMessageId = row.canvas_message_id === null ? null : Number(row.canvas_message_id);
-  return { projectId: row.project_id, promptMessageId: Number(row.prompt_message_id), canvasMessageId };
+  const pickerMessageId = row.picker_message_id === null ? null : Number(row.picker_message_id);
+  return {
+    projectId: row.project_id,
+    promptMessageId: Number(row.prompt_message_id),
+    canvasMessageId,
+    title: row.title,
+    pickerMessageId,
+  };
+}
+
+/** Формулировка уже есть: кнопки проекта ещё в топике. */
+export async function rememberTaskAddChoice(
+  db: Kysely<Database>,
+  input: {
+    telegramChatId: string;
+    topicId: number;
+    telegramUserId: string;
+    title: string;
+    pickerMessageId: number;
+  },
+): Promise<void> {
+  await sql`
+    UPDATE task_add_prompts
+    SET title = ${input.title}, picker_message_id = ${input.pickerMessageId}
+    WHERE telegram_chat_id = ${input.telegramChatId}
+      AND topic_id = ${input.topicId}
+      AND telegram_user_id = ${input.telegramUserId}
+  `.execute(db);
 }
 
 /** Запрос исполнен: строка уходит, чтобы следующее сообщение задачей не стало. */

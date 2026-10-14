@@ -221,6 +221,8 @@ export interface TaskAddPromptsTable {
   project_id: string;
   prompt_message_id: string;
   canvas_message_id: string | null;
+  title: string | null;
+  picker_message_id: string | null;
 }
 
 export interface Database {
