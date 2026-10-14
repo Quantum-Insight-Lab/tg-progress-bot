@@ -8,12 +8,26 @@ export interface CanvasPictureFile {
   name: string;
 }
 
+/** Имя проекта уходит ячейкой без рамки, прижатой вправо. Остальные абзацы не трогаются. */
+export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unknown[] } {
+  return {
+    blocks: message.blocks.map((block) => {
+      if (block.type !== 'paragraph' || block.align !== 'right') return block;
+      return {
+        type: 'table',
+        is_compact: true,
+        cells: [[{ align: 'right', valign: 'middle', text: block.text }]],
+      };
+    }),
+  };
+}
+
 /** Табло сверху, GitHub снизу, между ними текст. */
 export function canvasWithPictures(message: CanvasRichMessage): { blocks: unknown[] } {
   return {
     blocks: [
       { type: 'photo', photo: { type: 'photo', media: 'attach://board' } },
-      ...message.blocks,
+      ...canvasDeliveryBlocks(message).blocks,
       { type: 'photo', photo: { type: 'photo', media: 'attach://github' } },
     ],
   };
@@ -47,7 +61,7 @@ export async function sendCanvasMessage(
   message: CanvasRichMessage,
 ): Promise<number> {
   assertNoChecklist(message);
-  const sent = await api.sendRichMessage(topic.chatId, message, {
+  const sent = await api.sendRichMessage(topic.chatId, canvasDeliveryBlocks(message) as CanvasRichMessage, {
     message_thread_id: topic.messageThreadId,
     reply_markup: canvasAddTaskKeyboard(),
   });
@@ -65,7 +79,7 @@ export async function editCanvasMessage(
   message: CanvasRichMessage,
 ): Promise<void> {
   assertNoChecklist(message);
-  await api.editMessageText(topic.chatId, messageId, message, { reply_markup: canvasAddTaskKeyboard() });
+  await api.editMessageText(topic.chatId, messageId, canvasDeliveryBlocks(message) as CanvasRichMessage, { reply_markup: canvasAddTaskKeyboard() });
 }
 
 /** Картинки уходят файлами `attach://`. grammY из вложенного rich message их не достаёт. */

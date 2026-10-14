@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_INTERVAL_MS, CANVAS_PICTURE_MAX_HEIGHT, CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { canvasDayTimezone } from '../src/domain/shared/project-time.ts';
 import { boardHtml, canvasPictureFresh, evenPictureHeight, githubHtml } from '../src/infrastructure/canvas-picture.ts';
+import { renderCanvasMessage } from '../src/projections/canvas-message.ts';
+import { canvasDeliveryBlocks } from '../src/telegram/canvas-message.ts';
 import {
-  TOPIC_PROJECT_MARK,
   topicCanvasRows,
   topicDivergenceShown,
   topicProjectHeading,
@@ -121,10 +122,19 @@ describe('канвас топика', () => {
     expect(githubHtml([busy])).not.toContain('репозитории есть движение');
   });
 
-  it('R-1121 перед именем проекта стрелка вниз, круги остаются', () => {
+  it('R-1121 имя проекта в списке задач справа, без стрелки, круги остаются', () => {
     const rows = topicCanvasRows(projects, 0, false);
     const text = textOf(rows);
-    expect(text).toContain(`${TOPIC_PROJECT_MARK} progress-bot`);
+    expect(text).toContain('progress-bot');
+    expect(text).not.toContain('⬇️');
+    const heading = rows.find((row) => row.kind === 'tasks' && row.paragraph.align === 'right');
+    expect(heading?.paragraph.pieces).toEqual([{ kind: 'bold', text: 'progress-bot' }]);
+    const message = renderCanvasMessage(rows.map((row) => row.paragraph));
+    expect(canvasDeliveryBlocks(message).blocks).toContainEqual({
+      type: 'table',
+      is_compact: true,
+      cells: [[{ align: 'right', valign: 'middle', text: { type: 'bold', text: 'progress-bot' } }]],
+    });
     expect(text).toContain('⚪️ Собрать');
     expect(text).toContain('🟡 Потом');
   });

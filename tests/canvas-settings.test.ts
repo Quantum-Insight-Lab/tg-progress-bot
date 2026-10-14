@@ -14,6 +14,7 @@ import {
   SETTINGS_NAME_QUESTION,
   SETTINGS_TIME_QUESTION,
   TOPIC_NUMBER_QUESTION,
+  SETTINGS_BACK_LABEL,
   canvasSettingsDecision,
   projectsInTopic,
   chatPickData,
@@ -51,7 +52,8 @@ describe('настройки с канваса', () => {
     expect(projectsInTopic(rows, 58).map((row) => row.name)).toEqual(['conveyor', 'fast-money-med', 'progress-bot']);
   });
 
-  it('R-1130 известный выбор — короткая кнопка, заголовок команды не просится', () => {
+  it('R-1130 известный выбор — короткая кнопка, на каждом шаге есть «Назад»', () => {
+    expect(SETTINGS_BACK_LABEL).toBe('Назад');
     expect(projectPickData('a70e4217-0000-4000-8000-000000000001')).toMatch(/^csp:/);
     expect(memberPickData('457051957')).toMatch(/^csm:/);
     expect(roleData('lead')).toBe('csrole:lead');
