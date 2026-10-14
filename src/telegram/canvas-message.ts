@@ -8,13 +8,18 @@ export interface CanvasPictureFile {
   name: string;
 }
 
-/** Группа проекта уходит блоком details: шапка видна всегда, строки внутри. */
+/** Группа проекта уходит блоком details: шапка видна всегда, строки внутри. Пустой список строк Telegram не принимает. */
 export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unknown[] } {
   const blocks: unknown[] = [];
   let group: { summary: unknown; open: boolean; blocks: unknown[] } | null = null;
   const flush = (): void => {
     if (group === null) return;
-    blocks.push({ type: 'details', summary: group.summary, is_open: group.open, blocks: group.blocks });
+    blocks.push({
+      type: 'details',
+      summary: group.summary,
+      is_open: group.open,
+      blocks: group.blocks.length > 0 ? group.blocks : [{ type: 'paragraph', text: '\u00a0' }],
+    });
     group = null;
   };
   for (const block of message.blocks) {

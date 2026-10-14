@@ -146,7 +146,7 @@ describe('канвас топика', () => {
       type: 'details',
       is_open: false,
       summary: [{ type: 'bold', text: 'conveyor' }, ' · 0'],
-      blocks: [],
+      blocks: [{ type: 'paragraph', text: '\u00a0' }],
     });
     expect(text).toContain('⚪️ Собрать');
     expect(text).toContain('🟡 Потом');
