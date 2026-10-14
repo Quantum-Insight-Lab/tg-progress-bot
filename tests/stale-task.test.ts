@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { STALE_DAYS } from '../src/config/constants.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../src/domain/shared/errors.ts';
-import { projectCalendarDate, projectDaysBetween } from '../src/domain/shared/project-time.ts';
+import { projectCalendarDate, projectDaysBetween, workingDaysBetween } from '../src/domain/shared/project-time.ts';
 import {
   askAfterCanvas,
   blockerDetectedKey,
@@ -237,6 +237,23 @@ describe('застой задачи', () => {
     expect(move.to).not.toBe(TASK_STATUS_DONE);
     expect(move.to).not.toBe(TASK_STATUS_PLANNED);
     expect(move.to).not.toBe(TASK_STATUS_REVIEW);
+  });
+
+  it('INV-10 суббота и воскресенье не идут в порог застоя', () => {
+    const thursday = new Date('2026-10-15T09:00:00.000Z');
+    const friday = new Date('2026-10-16T09:00:00.000Z');
+    const sunday = new Date('2026-10-18T09:00:00.000Z');
+    const monday = new Date('2026-10-19T09:00:00.000Z');
+    const tuesday = new Date('2026-10-20T09:00:00.000Z');
+    expect(workingDaysBetween(friday, sunday, 'Europe/Moscow')).toBe(0);
+    expect(blockedByListSilence(friday, sunday, 'Europe/Moscow')).toBe(false);
+    expect(workingDaysBetween(friday, monday, 'Europe/Moscow')).toBe(1);
+    expect(blockedByListSilence(friday, monday, 'Europe/Moscow')).toBe(false);
+    expect(workingDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(blockedByListSilence(friday, tuesday, 'Europe/Moscow')).toBe(true);
+    expect(workingDaysBetween(thursday, monday, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(blockedByListSilence(thursday, monday, 'Europe/Moscow')).toBe(true);
+    expect(projectDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS + STALE_DAYS);
   });
 
   it('INV-10 застой только у IN_PROGRESS без галочки дольше STALE_DAYS; вопрос не чаще того же порога', () => {

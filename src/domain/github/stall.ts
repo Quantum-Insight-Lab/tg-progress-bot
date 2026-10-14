@@ -1,7 +1,7 @@
 import { EVENT_TYPES, emit, type EventJournal } from '../../events/index.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { matchesCurrentGithubLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
-import { projectCalendarDate, projectDaysBetween, staleByProjectZone } from '../shared/project-time.ts';
+import { projectCalendarDate, staleByProjectZone, workingDaysBetween } from '../shared/project-time.ts';
 import { CI_STATUS_FAILURE, type CiStatus } from './ci-status.ts';
 import {
   PULL_REQUEST_STATE_OPEN,
@@ -198,7 +198,7 @@ export function repositoryStallFacts(input: StallInput): StallFacts {
       seenProject.add(projectId);
       if (!authorInProject(projectId, author, input.members)) continue;
       if (!staleByProjectZone(updatedAt, input.now, project.timezone)) continue;
-      const idle = projectDaysBetween(updatedAt, input.now, project.timezone);
+      const idle = workingDaysBetween(updatedAt, input.now, project.timezone);
       if (!stalled || idle > stalledDays) stalledDays = idle;
       stalled = true;
       lines.push({

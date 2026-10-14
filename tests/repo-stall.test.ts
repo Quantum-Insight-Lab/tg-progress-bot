@@ -18,7 +18,7 @@ import {
   type StallLine,
   type StallPullRequest,
 } from '../src/domain/github/stall.ts';
-import { projectCalendarDate, projectDaysBetween } from '../src/domain/shared/project-time.ts';
+import { projectCalendarDate, workingDaysBetween } from '../src/domain/shared/project-time.ts';
 import { TASK_STATUS_IN_PROGRESS } from '../src/domain/tasks/status.ts';
 import { EVENT_TYPES } from '../src/events/index.ts';
 import type { Database } from '../src/infrastructure/database.ts';
@@ -43,7 +43,7 @@ import { silentLogger } from './log-lines.ts';
 
 const repositoryId = '42';
 const now = new Date('2026-09-27T22:00:00.000Z');
-const idleSince = new Date('2026-09-26T20:00:00.000Z');
+const idleSince = new Date('2026-09-24T20:00:00.000Z');
 const freshAt = new Date('2026-09-27T22:00:00.000Z');
 const recentAt = new Date('2026-09-26T22:00:00.000Z');
 const projectMoscow = '00000000-0000-4000-8000-0000000000a1';
@@ -243,7 +243,7 @@ describe('застой репозитория', () => {
           authorLogin: 'ada',
           state: PULL_REQUEST_STATE_OPEN,
           ciStatus: CI_STATUS_FAILURE,
-          updatedAt: new Date('2026-09-25T22:00:00.000Z'),
+          updatedAt: new Date('2026-09-23T22:00:00.000Z'),
         },
       ],
     }));
@@ -319,11 +319,11 @@ describe('застой репозитория', () => {
     }));
     expect(short.lines.filter((line) => line.kind === STALL_LINE_PULL_REQUEST)).toEqual([]);
     expect(short.notices).toEqual([]);
-    expect(projectDaysBetween(recentAt, now, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
+    expect(workingDaysBetween(recentAt, now, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
 
     const facts = repositoryStallFacts(mirror());
-    expect(projectDaysBetween(idleSince, now, 'Europe/Moscow')).toBe(STALE_DAYS);
-    expect(projectDaysBetween(idleSince, now, 'UTC')).toBe(STALE_DAYS - 1);
+    expect(workingDaysBetween(idleSince, now, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(workingDaysBetween(idleSince, now, 'UTC')).toBe(STALE_DAYS - 1);
     expect(pullLines(facts, projectMoscow)).toEqual([
       {
         kind: STALL_LINE_PULL_REQUEST,
