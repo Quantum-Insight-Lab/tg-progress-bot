@@ -20,6 +20,12 @@ export interface CanvasPerson {
   share: BacklogShare | null;
 }
 
+function asText(value: unknown, label: string): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint') return String(value);
+  throw new Error(`${label} повреждён`);
+}
+
 async function columnPresent(db: Kysely<Database>, table: string, column: string): Promise<boolean> {
   const found = await sql<{ column_name: string }>`
     SELECT column_name
@@ -106,7 +112,7 @@ export async function loadCanvasPerson(db: Kysely<Database>, projectId: string, 
   const issues = repositoryId === null ? [] : await loadAssigneeIssues(db, repositoryId);
   return {
     name: user.name,
-    telegramUserId: user.telegram_user_id,
+    telegramUserId: asText(user.telegram_user_id, 'telegram_user_id'),
     githubLogin: user.github_login,
     place: personBacklogPlace(user.github_login, repositoryId, issues),
     share: repositoryId === null ? null : executorCanvasShare(user.github_login, issues),
