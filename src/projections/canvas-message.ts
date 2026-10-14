@@ -19,8 +19,6 @@ export interface CanvasParagraph {
   fold?: boolean;
   /** Шапка группы проекта или строка внутри неё. */
   group?: 'start' | 'body';
-  /** Шапка: группа со строками раскрыта. */
-  open?: boolean;
 }
 
 /** Жирный заголовок блока. Размер строки не меняется. */
@@ -49,9 +47,8 @@ export type CanvasRichText = string | CanvasTextButton | CanvasBoldText | Canvas
 export interface CanvasParagraphBlock {
   type: 'paragraph';
   text: CanvasRichText;
-  /** Шапка группы проекта или строка внутри неё. В Telegram уходит блоком details. */
+  /** Шапка группы проекта или строка внутри неё. В Telegram уходит цитатой. */
   group?: 'start' | 'body';
-  open?: boolean;
 }
 
 export interface CanvasExpandableBlock {
@@ -235,7 +232,7 @@ export function renderCanvasMessage(paragraphs: readonly CanvasParagraph[]): Can
     flushFold();
     const text = paragraphText(paragraph.pieces);
     if (paragraph.group === 'start') {
-      blocks.push({ type: 'paragraph', text, group: 'start', open: paragraph.open === true });
+      blocks.push({ type: 'paragraph', text, group: 'start' });
     } else if (paragraph.group === 'body') {
       blocks.push({ type: 'paragraph', text, group: 'body' });
     } else {

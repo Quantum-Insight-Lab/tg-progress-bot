@@ -128,16 +128,9 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
   for (const project of projects) {
     const tasks = tasksBlockParagraphs(project.tasks);
     const plan = planBlockParagraphs(project.plan);
-    const count = tasks.length + plan.length;
+    if (tasks.length === 0 && plan.length === 0) continue;
     rows.push({
-      paragraph: {
-        pieces: [
-          { kind: 'bold', text: project.projectName.trim() },
-          { kind: 'text', text: ` · ${String(count)}` },
-        ],
-        group: 'start',
-        open: count > 0,
-      },
+      paragraph: { pieces: [{ kind: 'bold', text: project.projectName.trim() }], group: 'start' },
       kind: 'tasks',
     });
     for (const paragraph of tasks) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
