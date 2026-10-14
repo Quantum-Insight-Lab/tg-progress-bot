@@ -25,8 +25,13 @@ import type { TaskCreation } from '../domain/tasks/create-task.ts';
 import { canvasSettingsOwnsUpdate } from './canvas-settings.ts';
 import { traceHandler } from './update-log.ts';
 
-/** Текст правки запроса. Отдельного сообщения нет, звука у правки нет. */
+/** Начало правки запроса. Отдельного сообщения нет, звука у правки нет. */
 export const ADD_TASK_ACK = 'ОК';
+
+/** Запрос становится «ОК: » и формулировкой человека. */
+export function taskAddAck(wording: string): string {
+  return `${ADD_TASK_ACK}: ${wording.trim()}`;
+}
 
 /** Сколько правка «ОК» видна, прежде чем стереть запрос. */
 export const ADD_TASK_ACK_MS = 1000;
@@ -181,7 +186,7 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       if (message === undefined) return;
       if (typeof reply === 'object' && reply !== null) {
         const promptId = taskAddPromptId(prompt.promptMessageId, prompt.canvasMessageId);
-        if (promptId !== null) await ctx.api.editMessageText(chat.id, promptId, ADD_TASK_ACK).catch(() => undefined);
+        if (promptId !== null) await ctx.api.editMessageText(chat.id, promptId, taskAddAck(text)).catch(() => undefined);
         const wordingId = taskAddWordingId(message.message_id, prompt.canvasMessageId);
         if (wordingId !== null) await ctx.api.deleteMessage(chat.id, wordingId).catch(() => undefined);
         const sent = await ctx.api.sendMessage(chat.id, reply.text, {
@@ -208,7 +213,7 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       if (wordingId !== null) await ctx.api.deleteMessage(chat.id, wordingId).catch(() => undefined);
       const promptId = taskAddPromptId(prompt.promptMessageId, prompt.canvasMessageId);
       if (promptId !== null) {
-        await ctx.api.editMessageText(chat.id, promptId, ADD_TASK_ACK).catch(() => undefined);
+        await ctx.api.editMessageText(chat.id, promptId, taskAddAck(text)).catch(() => undefined);
         await wait(ADD_TASK_ACK_MS);
         await ctx.api.deleteMessage(chat.id, promptId).catch(() => undefined);
       }

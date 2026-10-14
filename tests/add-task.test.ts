@@ -4,6 +4,7 @@ import { pressedCanvasMove, topicHearsMessage } from '../src/domain/tasks/place-
 import {
   ADD_TASK_ACK,
   ADD_TASK_ACK_MS,
+  taskAddAck,
   taskAddChoosingProject,
   taskAddDeleteOrder,
   taskAddKeepsMessages,
@@ -24,6 +25,7 @@ describe('кнопка «Добавить задачу»', () => {
     expect(taskAddWordingId(11, 9)).toBe(11);
     expect(taskAddPromptId(10, 9)).toBe(10);
     expect(ADD_TASK_ACK).toBe('ОК');
+    expect(taskAddAck('Завершить сборку ПО')).toBe('ОК: Завершить сборку ПО');
     expect(ADD_TASK_ACK_MS).toBe(1000);
   });
 
