@@ -26,6 +26,7 @@ import {
   reportsChoiceText,
   renderSettingsOverview,
   settingsAck,
+  reportTimeText,
 } from '../src/telegram/canvas-settings.ts';
 
 describe('настройки с канваса', () => {
@@ -128,5 +129,8 @@ describe('настройки с канваса', () => {
     expect(SETTINGS_NAME_QUESTION).toContain('Новое имя проекта');
     expect(SETTINGS_CHAT_QUESTION).toContain('-1002757819468');
     expect(SETTINGS_TIME_QUESTION).toContain('19:00');
+    expect(reportTimeText(null)).toBe(`Сейчас нет\nОдно на все проекты этого топика\n${SETTINGS_TIME_QUESTION}`);
+    expect(reportTimeText('18:00')).toContain('Сейчас 18:00');
+    expect(reportTimeText('18:00')).toContain('Одно на все проекты этого топика');
   });
 });
