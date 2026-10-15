@@ -27,7 +27,19 @@ import {
   renderSettingsOverview,
   settingsAck,
   reportTimeText,
+  REPORT_HOUR_OTHER,
+  SETTINGS_BACK_TO_CARD,
+  reportHourRows,
+  reportHourTime,
+  hourReplyToDailyTime,
+  reportTimeStep,
+  settingsNamePrompt,
+  settingsReplyPrompt,
+  settingsReplyCounts,
+  CREATE_TOPIC_LABEL,
+  HAS_TOPIC_LABEL,
 } from '../src/telegram/canvas-settings.ts';
+import { removeConfirmText } from '../src/telegram/members.ts';
 
 describe('настройки с канваса', () => {
   it('R-1125 чужое нажатие молчит, корень открывает меню', () => {
@@ -132,5 +144,67 @@ describe('настройки с канваса', () => {
     expect(reportTimeText(null)).toBe(`Сейчас нет\nОдно на все проекты этого топика\n${SETTINGS_TIME_QUESTION}`);
     expect(reportTimeText('18:00')).toContain('Сейчас 18:00');
     expect(reportTimeText('18:00')).toContain('Одно на все проекты этого топика');
+  });
+
+  it('R-1145 сетка 07–23 и 00 по шесть, другой час и возврат, без «Выключить»', () => {
+    const rows = reportHourRows();
+    expect(rows).toHaveLength(3);
+    expect(rows.every((row) => row.length === 6)).toBe(true);
+    expect(rows[0]).toEqual(['07', '08', '09', '10', '11', '12']);
+    expect(rows[2]).toContain('00');
+    expect(rows.flat()).not.toContain('Выключить');
+    expect(REPORT_HOUR_OTHER).toBe('другой час');
+    expect(SETTINGS_BACK_TO_CARD).toBe('← к настройкам');
+    expect(reportTimeStep('18:00', 'UTC+7', '108')).toBe('Время отчёта · Группа\n18:00 по UTC+7, топик 108');
+    expect(reportTimeStep(null, 'UTC+7', 'не задан')).toContain('не задано');
+  });
+
+  it('R-1146 час сетки и ответ «другой час» становятся ЧЧ:00', () => {
+    expect(reportHourTime('07')).toBe('07:00');
+    expect(reportHourTime('00')).toBe('00:00');
+    expect(hourReplyToDailyTime('7')).toBe('07:00');
+    expect(hourReplyToDailyTime('23')).toBe('23:00');
+    expect(hourReplyToDailyTime('24')).toBeNull();
+    expect(hourReplyToDailyTime('утром')).toBeNull();
+  });
+
+  it('R-1147 к настройкам считает только свой шаг', () => {
+    expect(settingsReplyCounts(15, 15)).toBe(true);
+    expect(settingsReplyCounts(15, 16)).toBe(false);
+    expect(settingsReplyCounts(undefined, 15)).toBe(false);
+  });
+
+  it('R-1148 имя просит ответ на сообщение бота', () => {
+    expect(settingsNamePrompt('conveyor')).toBe('Новое имя для conveyor\n— ответом на это сообщение.');
+    expect(settingsReplyCounts(4, 9)).toBe(false);
+  });
+
+  it('R-1149 описание и таймзона просят ответ; чужой текст часом не становится', () => {
+    expect(settingsReplyPrompt('Новое описание')).toBe('Новое описание\n— ответом на это сообщение.');
+    expect(settingsReplyPrompt('Сколько сейчас часов у проекта, от 0 до 23?')).toContain('ответом на это сообщение');
+    expect(settingsReplyPrompt('Сколько сейчас часов у группы, от 0 до 23?')).toContain('0 до 23');
+    expect(hourReplyToDailyTime('завтра')).toBeNull();
+    expect(NO_DESCRIPTION_LABEL).toBe('Без описания');
+  });
+
+  it('R-1150 репозиторий спрашивает логин только если его нет', () => {
+    expect(githubLoginNeeded(null)).toBe(true);
+    expect(githubLoginNeeded('drost-dev')).toBe(false);
+  });
+
+  it('R-1151 отчёты предлагают создать или назвать номер', () => {
+    expect(CREATE_REPORTS_LABEL).toBe('Создать „Отчёты“');
+    expect(HAS_TOPIC_LABEL).toBe('Есть');
+    expect(reportsChoiceText('conveyor', 108)).toContain('108');
+    expect(reportsChoiceText('conveyor', null)).toBe('conveyor');
+  });
+
+  it('R-1152 роль, топик и удаление остаются прежними актами; новый проект — те же три вопроса', () => {
+    expect(roleData('member')).toBe('csrole:member');
+    expect(roleData('lead')).toBe('csrole:lead');
+    expect(CREATE_TOPIC_LABEL).toBe('Создать');
+    expect(removeConfirmText('Яков')).toContain('Удалить из проекта: Яков');
+    expect(NEW_PROJECT_NAME_QUESTION).toContain('Как назвать проект?');
+    expect(NEW_PROJECT_HOUR_QUESTION).toContain('от 0 до 23');
   });
 });

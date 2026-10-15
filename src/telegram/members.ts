@@ -1,4 +1,4 @@
-import { InlineKeyboard, type Bot } from 'grammy';
+import { InlineKeyboard, type Api, type Bot } from 'grammy';
 import { inSettingsPlace, PRIVATE_CHAT } from '../domain/projects/create-project.ts';
 import type { MembershipActions, ParticipantsView } from '../domain/projects/membership.ts';
 import { withExecutorTopicStep } from '../projections/onboarding-next.ts';
@@ -281,6 +281,36 @@ function send(ctx: { reply: (text: string, extra?: { reply_markup: InlineKeyboar
   return ctx.reply(reply.text, { reply_markup: reply.markup });
 }
 
+export interface MembershipPlace {
+  chatId: number;
+  topicId: number;
+  fromId: number;
+  api: Api;
+  updateId: number;
+}
+
+/** Карточка настроек обновляется после участника в топике. Личка по-прежнему пишет ответ. */
+let refreshCard: ((place: MembershipPlace) => Promise<void>) | undefined;
+
+export function bindMembershipCardRefresh(refresh: (place: MembershipPlace) => Promise<void>): void {
+  refreshCard = refresh;
+}
+
+async function returnToCard(
+  ctx: {
+    chat: { id: number; type: string } | undefined;
+    callbackQuery: { message?: { message_thread_id?: number } };
+    api: Api;
+    update: { update_id: number };
+  },
+  fromId: number,
+): Promise<boolean> {
+  const topicId = ctx.callbackQuery.message?.message_thread_id;
+  if (ctx.chat?.type !== 'supergroup' || topicId === undefined || refreshCard === undefined) return false;
+  await refreshCard({ chatId: ctx.chat.id, topicId, fromId, api: ctx.api, updateId: ctx.update.update_id });
+  return true;
+}
+
 /** «Участники» в личке: список, добавление одним тапом, удаление после подтверждения. */
 export function attachParticipants(
   bot: Bot,
@@ -311,8 +341,15 @@ export function attachParticipants(
     const from = ctx.from;
     if (parsed === null || parsed.action !== 'add' || from.is_bot) return;
     const reply = await replyToAddMember(ctx.chat?.type, from, parsed.projectId, parsed.telegramUserId, String(ctx.update.update_id), actions);
+    const added = reply !== null && isMemberAddedReply(reply.text);
+    if (added && (await returnToCard(ctx, from.id))) {
+      if (onAdded !== undefined) {
+        await onAdded(parsed.telegramUserId, (text, markup) => ctx.api.sendMessage(parsed.telegramUserId, text, { reply_markup: markup }));
+      }
+      return;
+    }
     if (reply !== null) await send(ctx, reply);
-    if (onAdded !== undefined && reply !== null && isMemberAddedReply(reply.text)) {
+    if (onAdded !== undefined && added) {
       await onAdded(parsed.telegramUserId, (text, markup) => ctx.api.sendMessage(parsed.telegramUserId, text, { reply_markup: markup }));
     }
   });
@@ -341,6 +378,7 @@ export function attachParticipants(
       String(ctx.update.update_id),
       actions,
     );
+    if (reply !== null && reply.text.endsWith(' удалён из проекта.') && (await returnToCard(ctx, from.id))) return;
     if (reply !== null) await send(ctx, reply);
   });
 }

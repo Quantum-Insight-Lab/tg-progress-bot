@@ -1,4 +1,4 @@
-import { InlineKeyboard, type Bot } from 'grammy';
+import { InlineKeyboard, type Api, type Bot } from 'grammy';
 import type { InstallationRepositories, Repository } from '../domain/github/repository.ts';
 import type {
   ChangedRepository,
@@ -408,7 +408,33 @@ export async function replyToSkipRepository(
   }
 }
 
-/** Сообщение «Репозиторий» и кнопки списка. Роль проверяет домен. */
+/** Карточка настроек обновляется после репозитория в топике. Личка по-прежнему пишет ответ. */
+let refreshRepositoryCard: ((place: { chatId: number; topicId: number; fromId: number; api: Api; updateId: number }) => Promise<void>) | undefined;
+
+export function bindRepositoryCardRefresh(
+  refresh: (place: { chatId: number; topicId: number; fromId: number; api: Api; updateId: number }) => Promise<void>,
+): void {
+  refreshRepositoryCard = refresh;
+}
+
+async function returnToSettingsCard(
+  ctx: {
+    chat: { id: number; type: string } | undefined;
+    callbackQuery: { message?: { message_thread_id?: number } };
+    api: Api;
+    update: { update_id: number };
+  },
+  fromId: number,
+): Promise<boolean> {
+  const topicId = ctx.callbackQuery.message?.message_thread_id;
+  if (ctx.chat?.type !== 'supergroup' || topicId === undefined || refreshRepositoryCard === undefined) return false;
+  await refreshRepositoryCard({ chatId: ctx.chat.id, topicId, fromId, api: ctx.api, updateId: ctx.update.update_id });
+  return true;
+}
+
+function repositoryStepDone(text: string): boolean {
+  return text.startsWith('Репозиторий подключён') || text.startsWith('Репозиторий сменён') || text.startsWith('Подключён:') || text === PROJECT_REPOSITORY_SKIPPED;
+}
 export function attachProjectRepository(
   bot: Bot,
   actions: ProjectRepositoryActions,
@@ -455,6 +481,7 @@ export function attachProjectRepository(
       parsed.repositoryId,
       actions,
     );
+    if (reply !== null && repositoryStepDone(reply) && (await returnToSettingsCard(ctx, from.id))) return;
     if (reply !== null) await ctx.reply(reply);
   });
 
@@ -472,6 +499,7 @@ export function attachProjectRepository(
       parsed.repositoryId,
       actions,
     );
+    if (reply !== null && repositoryStepDone(reply) && (await returnToSettingsCard(ctx, from.id))) return;
     if (reply !== null) await ctx.reply(reply);
   });
 
@@ -482,6 +510,7 @@ export function attachProjectRepository(
     const from = ctx.from;
     if (parsed === null || from.is_bot) return;
     const reply = await replyToSkipRepository(ctx.chat?.type, from, String(ctx.update.update_id), parsed.projectId, actions);
+    if (reply !== null && repositoryStepDone(reply) && (await returnToSettingsCard(ctx, from.id))) return;
     if (reply !== null) await ctx.reply(reply);
   });
 }

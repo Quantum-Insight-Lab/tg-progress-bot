@@ -3,6 +3,7 @@ import {
   clearChatSchedule,
   describeSchedule,
   setChatSchedule,
+  setChatTimezone,
   type ScheduleActions,
   type ScheduleOutcome,
   type ScheduleProject,
@@ -107,6 +108,9 @@ function storeOf(trx: Transaction<Database>): ScheduleStore {
     async saveSchedule(chatId, dailyTime, timezone) {
       await trx.updateTable('chats').set({ daily_cron: dailyTime, timezone }).where('id', '=', chatId).execute();
     },
+    async saveTimezone(chatId, timezone) {
+      await trx.updateTable('chats').set({ timezone }).where('id', '=', chatId).execute();
+    },
     async clearTime(chatId) {
       await trx.updateTable('chats').set({ daily_cron: null }).where('id', '=', chatId).execute();
     },
@@ -130,6 +134,18 @@ export function createChatSchedule(db: Kysely<Database>, logger: Logger, clock: 
           chat: input.chat,
           projectName: input.projectName,
           dailyTime: input.dailyTime,
+          idempotencyKey: input.idempotencyKey,
+        });
+      });
+    },
+    setTimezone(input): Promise<ScheduleOutcome> {
+      return db.transaction().execute(async (trx) => {
+        const actor = await findUser(trx, input.telegramUserId);
+        return setChatTimezone(storeOf(trx), createEventJournal(trx, logger), clock, {
+          actor,
+          chat: input.chat,
+          projectName: input.projectName,
+          timezone: input.timezone,
           idempotencyKey: input.idempotencyKey,
         });
       });
