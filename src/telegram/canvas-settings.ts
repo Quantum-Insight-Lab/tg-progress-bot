@@ -36,8 +36,6 @@ import { replyToClearSchedule, replyToScheduleMessage } from './schedule.ts';
 import { replyToSettings, SETTINGS_HEADING } from './settings.ts';
 import { traceHandler } from './update-log.ts';
 
-export const CANVAS_SETTINGS_MENU = 'Настройки';
-
 export const SETTINGS_BACK_LABEL = 'Назад';
 
 export const SETTINGS_EXAMPLE = 'Например:';
@@ -68,7 +66,6 @@ export const NO_DESCRIPTION_LABEL = 'Без описания';
 export const CREATE_TOPIC_LABEL = 'Создать';
 export const HAS_TOPIC_LABEL = 'Есть';
 export const CREATE_REPORTS_LABEL = 'Создать „Отчёты“';
-export const SETTINGS_OVERVIEW_LABEL = 'Обзор';
 export const TURN_OFF_LABEL = 'Выключить';
 export const SKIP_LOGIN_LABEL = 'Пропустить';
 
