@@ -12,6 +12,8 @@ export const UNIX_EPOCH_WEEKDAY = 4;
 export const CANVAS_SLICE_SIZE = 5;
 /** C-3, названий в строке отчёта. */
 export const REPORT_LIST_LIMIT = 5;
+/** C-25, названий в строке «Закрыто» карточки командного отчёта. */
+export const REPORT_CLOSED_TITLES = 2;
 /** C-4, задач в строке «Дальше». */
 export const REPORT_NEXT_TASKS = 3;
 /** C-5, точек в строке динамики. */

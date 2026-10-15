@@ -89,6 +89,13 @@ function shareKnown(share: ReportBacklogShare): boolean {
   return true;
 }
 
+/** Целый процент известной доли. Пустая доля — пусто, не ноль. */
+export function reportPercent(share: ReportBacklogShare): number | null {
+  if (!shareKnown(share)) return null;
+  const total = share.completed + share.remaining;
+  return Math.round((share.completed * PERCENT_SCALE) / total);
+}
+
 function percentText(share: ReportBacklogShare): string {
   const completed = count(share.completed, 'счётчик доли отчёта — целое от нуля');
   const remaining = count(share.remaining, 'счётчик доли отчёта — целое от нуля');

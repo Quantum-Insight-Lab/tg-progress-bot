@@ -1,4 +1,4 @@
-import type { Bot } from 'grammy';
+import type { Api, Bot } from 'grammy';
 import type { ReportCommands, ReportDocument, ReportMessage } from '../domain/projects/deliver-report.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { dailyReport, type DailyReportView } from '../projections/daily-report.ts';
@@ -106,6 +106,39 @@ export async function replyToReportCommand(
   }
 }
 
+/** Картинки карточки: только фото, без клавиатуры канваса. */
+export function reportPictureRich(count: number): { blocks: { type: 'photo'; photo: { type: 'photo'; media: string } }[] } {
+  const blocks: { type: 'photo'; photo: { type: 'photo'; media: string } }[] = [];
+  for (let index = 0; index < count; index += 1) {
+    blocks.push({ type: 'photo', photo: { type: 'photo', media: `attach://shot${String(index)}` } });
+  }
+  return { blocks };
+}
+
+async function postReportPictures(token: string, chatId: string, topicId: number | null, pictures: readonly Buffer[]): Promise<void> {
+  const form = new FormData();
+  form.append('chat_id', chatId);
+  if (topicId !== null) form.append('message_thread_id', String(topicId));
+  form.append('rich_message', JSON.stringify(reportPictureRich(pictures.length)));
+  pictures.forEach((picture, index) => {
+    form.append(`shot${String(index)}`, new Blob([new Uint8Array(picture)]), `shot${String(index)}.png`);
+  });
+  const response = await fetch(`https://api.telegram.org/bot${token}/sendRichMessage`, { method: 'POST', body: form });
+  const body = (await response.json()) as { ok?: boolean; description?: string };
+  if (body.ok !== true) throw new Error(body.description ?? 'sendRichMessage');
+}
+
+/** Текст лички или картинки командного отчёта. Картинки текст не дублируют. */
+export async function sendReportMessage(api: Pick<Api, 'sendMessage'>, token: string, message: ReportMessage): Promise<void> {
+  const pictures = message.pictures;
+  if (pictures !== undefined && pictures.length > 0) {
+    await postReportPictures(token, message.telegramChatId, message.topicId, pictures);
+    return;
+  }
+  if (message.topicId === null) await api.sendMessage(message.telegramChatId, message.text);
+  else await api.sendMessage(message.telegramChatId, message.text, { message_thread_id: message.topicId });
+}
+
 /** Команда `/report` на единственном экземпляре grammY. */
 export function attachReport(bot: Bot, actions: ReportCommands): void {
   bot.command('report', async (ctx) => {
@@ -118,7 +151,6 @@ export function attachReport(bot: Bot, actions: ReportCommands): void {
       actions,
     );
     if (message === null) return;
-    if (message.topicId === null) await ctx.api.sendMessage(message.telegramChatId, message.text);
-    else await ctx.api.sendMessage(message.telegramChatId, message.text, { message_thread_id: message.topicId });
+    await sendReportMessage(ctx.api, bot.token, message);
   });
 }

@@ -34,7 +34,7 @@ function fontFace(family: string, weight: number, file: string): string {
   return `@font-face{font-family:'${family}';font-style:normal;font-weight:${String(weight)};font-display:block;src:url(data:font/ttf;base64,${data}) format('truetype');}`;
 }
 
-const FONTS = [
+export const PICTURE_FONTS = [
   fontFace('Golos Text', 400, 'golos-400.ttf'),
   fontFace('Golos Text', 700, 'golos-700.ttf'),
   fontFace('JetBrains Mono', 500, 'jet-500.ttf'),
@@ -55,7 +55,7 @@ function escapeHtml(value: string): string {
 
 function page(body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-    ${FONTS}
+    ${PICTURE_FONTS}
     html{font-size:${String(CANVAS_PICTURE_WIDTH / 390 * 16)}px}
     html,body{margin:0;height:auto;min-height:0;background:#101613;color:#EAF0EC}
     body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.875rem 1rem 1rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:1rem;line-height:1.35}
@@ -159,7 +159,8 @@ export function githubHtml(projects: readonly TopicProjectView[]): string {
   return page(`${grid}${notes}`);
 }
 
-async function paint(html: string): Promise<Buffer | null> {
+/** Снимок HTML той же ширины и потолка высоты, что у картинки канваса. Без Chromium — пусто. */
+export async function paintHtml(html: string): Promise<Buffer | null> {
   const executablePath = process.env.CHROMIUM_PATH?.trim() ?? '';
   if (executablePath.length === 0) return null;
   try {
@@ -224,8 +225,8 @@ export async function canvasPictures(
   const hit = cache.get(key);
   if (hit !== undefined && canvasPictureFresh(nowMs, hit.at)) return hit.picture;
   const bytes = await avatar().catch(() => null);
-  const board = await paint(boardHtml(projects, tempo, owner, bytes === null ? null : pictureDataUrl(bytes)));
-  const github = await paint(githubHtml(projects));
+  const board = await paintHtml(boardHtml(projects, tempo, owner, bytes === null ? null : pictureDataUrl(bytes)));
+  const github = await paintHtml(githubHtml(projects));
   if (board === null || github === null) return hit?.picture ?? null;
   const picture = { board, github };
   cache.set(key, { at: nowMs, picture });
