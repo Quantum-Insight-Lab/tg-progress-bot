@@ -4,7 +4,7 @@ import { TASK_TRANSITION_CANCEL } from '../domain/tasks/transition.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { noteCommandRejection } from './rejection.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
-import { callbackMessageId, canvasRedrawFailure, CANVAS_FULL_REPLY, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
+import { callbackMessageId, releaseCanvasPress, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 
 const CANCEL_DATA = new RegExp(`^task:${TASK_TRANSITION_CANCEL}:([1-9]\\d*)$`);
 
@@ -78,7 +78,7 @@ export function attachTaskCancel(bot: Bot, actions: TaskCancelling, canvas?: Can
     const message = ctx.callbackQuery.message;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
     const messageId = callbackMessageId(message);
-    let notice: { text: string } | undefined;
+    let released = false;
     try {
       if (taskNumber === null || from.is_bot) return;
       const cancelled = await replyToTaskCancel(
@@ -93,23 +93,24 @@ export function attachTaskCancel(bot: Bot, actions: TaskCancelling, canvas?: Can
         taskNumber,
         actions,
       );
-      if (cancelled !== null && canvas !== undefined) {
-        try {
-          await canvas.redraw({
-            projectId: cancelled.task.projectId,
-            assigneeId: cancelled.task.assigneeId,
-            causationId: cancelled.eventId,
-            cause: String(ctx.update.update_id),
-            ...(messageId === undefined ? {} : { messageId }),
-          });
-        } catch (error) {
-          const failure = canvasRedrawFailure(error);
-          if (failure === null) throw error;
-          if (failure === 'full') notice = { text: CANVAS_FULL_REPLY };
-        }
-      }
+      await releaseCanvasPress(
+        async () => {
+          await ctx.answerCallbackQuery();
+          released = true;
+        },
+        cancelled !== null && canvas !== undefined
+          ? () =>
+              canvas.redraw({
+                projectId: cancelled.task.projectId,
+                assigneeId: cancelled.task.assigneeId,
+                causationId: cancelled.eventId,
+                cause: String(ctx.update.update_id),
+                ...(messageId === undefined ? {} : { messageId }),
+              })
+          : null,
+      );
     } finally {
-      await ctx.answerCallbackQuery(notice);
+      if (!released) await ctx.answerCallbackQuery();
     }
   });
 }

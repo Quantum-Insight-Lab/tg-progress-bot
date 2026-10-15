@@ -6,7 +6,9 @@ export async function sendPrivateBlockerQuestion(
   api: Pick<Api, 'sendMessage'>,
   input: { telegramUserId: string; taskNumber: number; day: number; projectName: string },
 ): Promise<number> {
-  const sent = await api.sendMessage(input.telegramUserId, privateBlockerQuestionText(input.taskNumber, input.day, input.projectName));
+  const sent = await api.sendMessage(input.telegramUserId, privateBlockerQuestionText(input.taskNumber, input.day, input.projectName), {
+    disable_notification: true,
+  });
   return sent.message_id;
 }
 

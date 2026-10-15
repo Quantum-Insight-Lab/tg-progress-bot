@@ -4,7 +4,7 @@ import { TASK_TRANSITION_CONFIRM, TASK_TRANSITION_RETURN } from '../domain/tasks
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { noteCommandRejection } from './rejection.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
-import { callbackMessageId, canvasRedrawFailure, CANVAS_FULL_REPLY, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
+import { callbackMessageId, releaseCanvasPress, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 
 const REVIEW_DATA = new RegExp(
   `^task:(${TASK_TRANSITION_CONFIRM}|${TASK_TRANSITION_RETURN}):(?:([0-9a-f-]{36}):)?([1-9]\\d*)$`,
@@ -89,7 +89,7 @@ export function attachTaskReview(bot: Bot, actions: TaskReviewing, canvas?: Canv
     const message = ctx.callbackQuery.message;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
     const messageId = callbackMessageId(message);
-    let notice: { text: string } | undefined;
+    let released = false;
     try {
       if (parsed === null || from.is_bot) return;
       const reviewed = await replyToTaskReview(
@@ -106,23 +106,24 @@ export function attachTaskReview(bot: Bot, actions: TaskReviewing, canvas?: Canv
         actions,
         parsed.projectId,
       );
-      if (reviewed !== null && canvas !== undefined) {
-        try {
-          await canvas.redraw({
-            projectId: reviewed.task.projectId,
-            assigneeId: reviewed.task.assigneeId,
-            causationId: reviewed.eventId,
-            cause: String(ctx.update.update_id),
-            ...(messageId === undefined ? {} : { messageId }),
-          });
-        } catch (error) {
-          const failure = canvasRedrawFailure(error);
-          if (failure === null) throw error;
-          if (failure === 'full') notice = { text: CANVAS_FULL_REPLY };
-        }
-      }
+      await releaseCanvasPress(
+        async () => {
+          await ctx.answerCallbackQuery();
+          released = true;
+        },
+        reviewed !== null && canvas !== undefined
+          ? () =>
+              canvas.redraw({
+                projectId: reviewed.task.projectId,
+                assigneeId: reviewed.task.assigneeId,
+                causationId: reviewed.eventId,
+                cause: String(ctx.update.update_id),
+                ...(messageId === undefined ? {} : { messageId }),
+              })
+          : null,
+      );
     } finally {
-      await ctx.answerCallbackQuery(notice);
+      if (!released) await ctx.answerCallbackQuery();
     }
   });
 }

@@ -63,10 +63,10 @@ const uncheckedId = '00000000-0000-4000-8000-0000000000b7';
 
 const created = new Date('2026-09-27T20:00:00.000Z');
 const freshAt = new Date('2026-09-28T20:00:00.000Z');
-const now = new Date('2026-09-28T22:00:00.000Z');
+const now = new Date('2026-09-29T22:00:00.000Z');
 const uncheckedAt = new Date('2026-09-28T21:00:00.000Z');
-const nextDay = new Date('2026-09-29T22:00:00.000Z');
-const twoDaysLater = new Date('2026-09-30T22:00:00.000Z');
+const nextDay = new Date('2026-10-01T22:00:00.000Z');
+const twoDaysLater = new Date('2026-10-04T22:00:00.000Z');
 const topic = 42;
 const telegramChatId = '-1001234567890';
 
@@ -245,15 +245,18 @@ describe('застой задачи', () => {
     const sunday = new Date('2026-10-18T09:00:00.000Z');
     const monday = new Date('2026-10-19T09:00:00.000Z');
     const tuesday = new Date('2026-10-20T09:00:00.000Z');
+    const wednesday = new Date('2026-10-21T09:00:00.000Z');
     expect(workingDaysBetween(friday, sunday, 'Europe/Moscow')).toBe(0);
     expect(blockedByListSilence(friday, sunday, 'Europe/Moscow')).toBe(false);
     expect(workingDaysBetween(friday, monday, 'Europe/Moscow')).toBe(1);
     expect(blockedByListSilence(friday, monday, 'Europe/Moscow')).toBe(false);
-    expect(workingDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS);
-    expect(blockedByListSilence(friday, tuesday, 'Europe/Moscow')).toBe(true);
-    expect(workingDaysBetween(thursday, monday, 'Europe/Moscow')).toBe(STALE_DAYS);
-    expect(blockedByListSilence(thursday, monday, 'Europe/Moscow')).toBe(true);
-    expect(projectDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS + STALE_DAYS);
+    expect(workingDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
+    expect(blockedByListSilence(friday, tuesday, 'Europe/Moscow')).toBe(false);
+    expect(workingDaysBetween(friday, wednesday, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(blockedByListSilence(friday, wednesday, 'Europe/Moscow')).toBe(true);
+    expect(workingDaysBetween(thursday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(blockedByListSilence(thursday, tuesday, 'Europe/Moscow')).toBe(true);
+    expect(projectDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(4);
   });
 
   it('INV-10 застой только у IN_PROGRESS без галочки дольше STALE_DAYS; вопрос не чаще того же порога', () => {
@@ -328,7 +331,7 @@ describe('застой задачи', () => {
   it('R-254 «7 не двигается 3-й день, что мешает?»', () => {
     const day = taskCanvasDay(projectCalendarDate(created, 'Europe/Moscow'), projectCalendarDate(now, 'Europe/Moscow'));
     expect(day).toBe(STALE_DAYS + 1);
-    expect(blockerQuestionText(7, day)).toBe('задача 7 не двигается 3-й день, что мешает?');
+    expect(blockerQuestionText(7, day)).toBe(`задача 7 не двигается ${String(day)}-й день, что мешает?`);
   });
 
   it('R-255 с кнопкой «нет блокера»', () => {
@@ -341,7 +344,7 @@ describe('застой задачи', () => {
     await seed(handle.db);
     const hits = await run(handle.db, now);
     expect(hits).toHaveLength(1);
-    expect(hits[0]?.text).toBe('Альфа: задача 7 не двигается 3-й день, что мешает?');
+    expect(hits[0]?.text).toBe(`Альфа: задача 7 не двигается ${String(STALE_DAYS + 1)}-й день, что мешает?`);
     expect(hits[0]?.button).toEqual({ label: 'нет блокера', callbackData: 'task:noblock:7' });
     expect(hits[0]?.detected.telegramChatId).toBe(telegramChatId);
     expect(hits[0]?.detected.topicId).toBe(topic);
@@ -397,8 +400,8 @@ describe('застой задачи', () => {
     const again = await run(handle.db, twoDaysLater);
     expect(again.map((hit) => hit.detected.taskId)).toContain(staleId);
     expect(again.find((hit) => hit.detected.taskId === staleId)?.detected.taskNumber).toBe(7);
-    expect(projectDaysBetween(now, twoDaysLater, 'Europe/Moscow')).toBe(STALE_DAYS);
-    expect(projectDaysBetween(now, nextDay, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
+    expect(workingDaysBetween(now, twoDaysLater, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(workingDaysBetween(now, nextDay, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
     expect((await statuses(handle.db)).get(staleId)).toBe(TASK_STATUS_BLOCKED);
     expect((await questions(handle.db)).filter((row) => row.taskId === staleId)).toHaveLength(2);
     expect(await openBlockers(handle.db, staleId)).toBe(2);

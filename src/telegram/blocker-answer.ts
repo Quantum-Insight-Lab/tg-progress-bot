@@ -2,7 +2,7 @@ import type { Bot } from 'grammy';
 import type { BlockerAnswering, BlockerReasonResult, NoBlockerResult } from '../domain/tasks/blocker-answer.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { blockerQuestionReply, parseNoBlockerData } from '../projections/blocker-question.ts';
-import { callbackMessageId, canvasRedrawFailure, CANVAS_FULL_REPLY, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
+import { callbackMessageId, releaseCanvasPress, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
 
 interface TelegramAccount {
@@ -143,6 +143,14 @@ export function attachBlockerAnswer(
       await next();
       return;
     }
+    if (answered.applied && canvas !== undefined) {
+      await canvas.redraw({
+        projectId: answered.task.projectId,
+        assigneeId: answered.task.assigneeId,
+        causationId: answered.eventId,
+        cause: String(ctx.update.update_id),
+      });
+    }
     if (answered.applied && followUp !== undefined) {
       await followUp.answered({
         assigneeId: answered.task.assigneeId,
@@ -160,7 +168,7 @@ export function attachBlockerAnswer(
     const message = ctx.callbackQuery.message;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
     const messageId = callbackMessageId(message);
-    let notice: { text: string } | undefined;
+    let released = false;
     try {
       if (taskNumber === null || from.is_bot) return;
       const dismissed = await replyToNoBlocker(
@@ -175,6 +183,21 @@ export function attachBlockerAnswer(
         taskNumber,
         actions,
       );
+      await releaseCanvasPress(
+        async () => {
+          await ctx.answerCallbackQuery();
+          released = true;
+        },
+        dismissed !== null && dismissed.applied && canvas !== undefined
+          ? () =>
+              canvas.redraw({
+                projectId: dismissed.task.projectId,
+                assigneeId: dismissed.task.assigneeId,
+                causationId: dismissed.eventId,
+                cause: String(ctx.update.update_id),
+              })
+          : null,
+      );
       if (dismissed !== null && dismissed.applied && followUp !== undefined) {
         await followUp.answered({
           assigneeId: dismissed.task.assigneeId,
@@ -183,22 +206,8 @@ export function attachBlockerAnswer(
           reason: null,
         });
       }
-      if (dismissed !== null && dismissed.applied && canvas !== undefined) {
-        try {
-          await canvas.redraw({
-            projectId: dismissed.task.projectId,
-            assigneeId: dismissed.task.assigneeId,
-            causationId: dismissed.eventId,
-            cause: String(ctx.update.update_id),
-          });
-        } catch (error) {
-          const failure = canvasRedrawFailure(error);
-          if (failure === null) throw error;
-          if (failure === 'full') notice = { text: CANVAS_FULL_REPLY };
-        }
-      }
     } finally {
-      await ctx.answerCallbackQuery(notice);
+      if (!released) await ctx.answerCallbackQuery();
     }
   });
 }

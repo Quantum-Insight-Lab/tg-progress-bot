@@ -101,7 +101,11 @@ export interface CanvasRedraw {
   redraw(input: { projectId: string; assigneeId: string; causationId: string; cause?: string; messageId?: number }): Promise<void>;
 }
 
-/** Повтор правки молчит. Отказ «канвас заполнен» доходит до человека. */
+/** Факт уже в журнале. Нажатие отпускается до картинки. */
+export async function releaseCanvasPress(answer: () => Promise<void>, redraw: (() => Promise<void>) | null): Promise<void> {
+  await answer();
+  if (redraw !== null) await redraw();
+}
 export function canvasRedrawFailure(error: unknown): 'duplicate' | 'full' | null {
   if (!(error instanceof DomainError)) return null;
   if (error.code !== DOMAIN_ERROR.CANVAS_DUPLICATE && error.code !== DOMAIN_ERROR.CANVAS_FULL) return null;
