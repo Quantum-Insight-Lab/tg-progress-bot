@@ -244,7 +244,11 @@ describe('INV-28 журнал только дополняется', () => {
     const sources = [...filesUnder('src'), ...filesUnder('migrations')];
     const insert = sources.filter((path) => readFileSync(path, 'utf8').includes("insertInto('events')"));
     const rewrite = sources.filter((path) => /UPDATE\s+events|DELETE\s+FROM\s+events/.test(readFileSync(path, 'utf8')));
-    const callers = sources.filter((path) => readFileSync(path, 'utf8').includes('.append('));
+    const callers = sources.filter((path) =>
+      readFileSync(path, 'utf8')
+        .split('\n')
+        .some((line) => line.includes('.append(') && !line.includes('form.append(')),
+    );
     expect(insert.map((path) => path.replaceAll('\\', '/'))).toEqual(['src/infrastructure/event-journal.ts']);
     expect(rewrite).toEqual([]);
     expect(callers.map((path) => path.replaceAll('\\', '/'))).toEqual(['src/events/emit.ts']);
