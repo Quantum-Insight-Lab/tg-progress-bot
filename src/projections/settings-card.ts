@@ -1,0 +1,132 @@
+import { renderCanvasMessage, type CanvasParagraph, type CanvasPiece, type CanvasRichMessage } from './canvas-message.ts';
+
+/** Проект на карточке настроек. Поля открытого проекта уже подготовлены к печати. */
+export interface SettingsCardProject {
+  id: string;
+  name: string;
+  open: boolean;
+  hasRepo: boolean;
+  people: number;
+  description: string;
+  offset: string;
+  repo: string | null;
+}
+
+/** Участник проектов этого топика. */
+export interface SettingsCardMember {
+  projectId: string;
+  telegramUserId: string;
+  name: string;
+  role: string;
+  topicName: string | null;
+  topicNumber: number | null;
+}
+
+/** Факты карточки. Имена топиков пустые, если бот их не знает. */
+export interface SettingsCardView {
+  reportsName: string | null;
+  reportsNumber: number | null;
+  dailyTime: string | null;
+  groupOffset: string;
+  projects: readonly SettingsCardProject[];
+  members: readonly SettingsCardMember[];
+}
+
+export const SETTINGS_CARD_BACK = 'sc:close';
+export const SETTINGS_CARD_ADD = 'canvas:settings:project';
+
+function text(value: string): CanvasPiece {
+  return { kind: 'text', text: value };
+}
+
+function button(label: string, callbackData: string): CanvasPiece {
+  return { kind: 'action', label, callbackData };
+}
+
+function named(name: string | null, number: number | null, empty: string): string {
+  const title = name?.trim() ?? '';
+  if (title.length > 0) return `«${title}»`;
+  if (number !== null) return String(number);
+  return empty;
+}
+
+function blank(value: string | null): string {
+  const text = value?.trim() ?? '';
+  return text.length === 0 ? '—' : text;
+}
+
+/** Повторное «Настройки» правит уже отправленную карточку. */
+export function settingsCardAction(messageId: number | undefined): 'edit' | 'send' {
+  return messageId === undefined ? 'send' : 'edit';
+}
+
+/** Под карточкой «Назад» стирает её. «Добавить задачу» сюда не входит. */
+export function settingsCardFooter(): readonly { label: string; callbackData: string }[] {
+  return [
+    { label: 'Назад', callbackData: SETTINGS_CARD_BACK },
+    { label: 'Добавить проект', callbackData: SETTINGS_CARD_ADD },
+  ];
+}
+
+function groupLines(view: SettingsCardView): CanvasParagraph[] {
+  const reportsKnown = (view.reportsName?.trim().length ?? 0) > 0 || view.reportsNumber !== null;
+  const reports = reportsKnown
+    ? `Отчёты в топик ${named(view.reportsName, view.reportsNumber, '')}`
+    : 'Отчёты не заданы';
+  const clock = view.dailyTime?.trim() ?? '';
+  const timeKnown = clock.length > 0;
+  const time = timeKnown ? clock : 'не задано';
+  return [
+    {
+      pieces: [text(reports), text(' '), button(reportsKnown ? 'сменить' : 'задать', 'sc:reports')],
+    },
+    {
+      pieces: [text(`Время отчёта: ${time}`), text(' '), button(timeKnown ? 'сменить' : 'задать', 'sc:time')],
+    },
+    {
+      pieces: [text(`Таймзона группы: ${view.groupOffset}`), text(' '), button('сменить', 'sc:gzone')],
+    },
+  ];
+}
+
+function projectLine(project: SettingsCardProject): CanvasParagraph[] {
+  const mark = project.open ? '▾ ' : '▸ ';
+  const tail = project.open ? '' : ` ${project.hasRepo ? 'репо ✓' : 'без репо'} · ${String(project.people)} чел.`;
+  const head: CanvasParagraph = { pieces: [text(mark), button(project.name, `sc:o:${project.id}`), text(tail)] };
+  if (!project.open) return [head];
+  return [
+    head,
+    { pieces: [text(`Имя: ${project.name}`), text(' '), button('изменить', `sc:n:${project.id}`)] },
+    { pieces: [text(`Описание: ${blank(project.description)}`), text(' '), button('изменить', `sc:d:${project.id}`)] },
+    { pieces: [text(`Таймзона: ${project.offset}`), text(' '), button('сменить', `sc:z:${project.id}`)] },
+    { pieces: [text(`Репо: ${blank(project.repo)}`), text(' '), button('сменить', `sc:r:${project.id}`)] },
+  ];
+}
+
+function memberTopic(member: SettingsCardMember): string {
+  return named(member.topicName, member.topicNumber, 'топика нет');
+}
+
+/** Карточка настроек группы. Меню хода и «Обзор» в неё не входят. */
+export function renderSettingsCard(view: SettingsCardView): CanvasRichMessage {
+  const paragraphs: CanvasParagraph[] = [
+    { pieces: [{ kind: 'bold', text: 'Настройки' }, text(' · '), { kind: 'bold', text: 'Группа' }] },
+    ...groupLines(view),
+    ...view.projects.flatMap(projectLine),
+    { pieces: [{ kind: 'bold', text: 'Участники' }] },
+  ];
+  for (const member of view.members) {
+    paragraphs.push({ pieces: [text(`${member.name} ${member.role} ${memberTopic(member)}`)] });
+    paragraphs.push({
+      pieces: [
+        button('роль', `sc:role:${member.projectId}:${member.telegramUserId}`),
+        text(' · '),
+        button('топик', `sc:topic:${member.projectId}:${member.telegramUserId}`),
+        text(' · '),
+        button('убрать', `sc:drop:${member.projectId}:${member.telegramUserId}`),
+      ],
+    });
+  }
+  paragraphs.push({ pieces: [button('+ добавить участника', 'sc:add')] });
+  return renderCanvasMessage(paragraphs);
+}

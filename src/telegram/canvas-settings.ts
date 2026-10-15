@@ -11,7 +11,9 @@ import type { ScheduleActions } from '../domain/projects/schedule.ts';
 import type { ProjectSettings } from '../domain/projects/settings.ts';
 import type { Database } from '../infrastructure/database.ts';
 import { CANVAS_SETTINGS_DATA } from '../projections/tasks-block.ts';
-import { openProjectRepositoryStep } from './connect-repository.ts';
+import { renderSettingsCard, SETTINGS_CARD_BACK, settingsCardAction, settingsCardFooter, type SettingsCardView } from '../projections/settings-card.ts';
+import { offsetLabel, isLocalHour } from '../domain/shared/utc-offset.ts';
+import { openProjectRepositoryStep, bindRepositoryCardRefresh } from './connect-repository.ts';
 import {
   EXECUTOR_TOPIC_CREATED,
   EXECUTOR_TOPIC_SET,
@@ -21,7 +23,7 @@ import {
   type TopicChannel,
 } from './executor-topic.ts';
 import { replyToGithubLogin } from './github-login.ts';
-import { replyToParticipantsMessage } from './members.ts';
+import { replyToParticipantsMessage, removeConfirmText, bindMembershipCardRefresh } from './members.ts';
 import { replyToNewProject } from './new-project.ts';
 import {
   REPORTS_TOPIC_CREATED,
@@ -31,10 +33,8 @@ import {
   type ReportsChannel,
 } from './reports-topic.ts';
 import { replyToClearSchedule, replyToScheduleMessage } from './schedule.ts';
-import { replyToSettings } from './settings.ts';
+import { replyToSettings, SETTINGS_HEADING } from './settings.ts';
 import { traceHandler } from './update-log.ts';
-
-export const CANVAS_SETTINGS_MENU = 'Настройки';
 
 export const SETTINGS_BACK_LABEL = 'Назад';
 
@@ -66,7 +66,6 @@ export const NO_DESCRIPTION_LABEL = 'Без описания';
 export const CREATE_TOPIC_LABEL = 'Создать';
 export const HAS_TOPIC_LABEL = 'Есть';
 export const CREATE_REPORTS_LABEL = 'Создать „Отчёты“';
-export const SETTINGS_OVERVIEW_LABEL = 'Обзор';
 export const TURN_OFF_LABEL = 'Выключить';
 export const SKIP_LOGIN_LABEL = 'Пропустить';
 
@@ -117,6 +116,8 @@ type Flow =
   | { kind: 'field-menu'; projectName: string }
   | { kind: 'field-text'; projectName: string; field: TextField }
   | { kind: 'report-time' }
+  | { kind: 'other-hour' }
+  | { kind: 'group-zone'; projectName: string }
   | { kind: 'pick-chat'; projectName: string }
   | { kind: 'people'; projectName: string }
   | { kind: 'repos'; projectName: string }
@@ -135,9 +136,68 @@ function expectsText(flow: Flow): boolean {
     flow.kind === 'topic-number' ||
     flow.kind === 'reports-number' ||
     flow.kind === 'field-text' ||
-    flow.kind === 'report-time' ||
+    flow.kind === 'other-hour' ||
+    flow.kind === 'group-zone' ||
     flow.kind === 'repo-login'
   );
+}
+
+/** Имя, час и таймзона записываются только ответом на вопрос бота. */
+export function settingsReplyCounts(promptId: number | undefined, replyToId: number | undefined): boolean {
+  return promptId !== undefined && replyToId === promptId;
+}
+
+const REPLY_FLOWS = new Set<Flow['kind']>(['field-text', 'other-hour', 'group-zone']);
+
+export const REPORT_HOUR_OTHER = 'другой час';
+export const SETTINGS_BACK_TO_CARD = '← к настройкам';
+
+/** Часы сетки: 07–23 и 00, по шесть в ряд. «Выключить» сюда не входит. */
+export function reportHourRows(): string[][] {
+  const hours: string[] = [];
+  for (let hour = 7; hour <= 23; hour += 1) hours.push(String(hour).padStart(2, '0'));
+  hours.push('00');
+  const rows: string[][] = [];
+  for (let index = 0; index < hours.length; index += 6) rows.push(hours.slice(index, index + 6));
+  return rows;
+}
+
+export function reportHourData(hour: string): string {
+  return `sc:h:${hour}`;
+}
+
+/** Нажатый час — время группы `ЧЧ:00`. */
+export function reportHourTime(hour: string): string {
+  return `${hour}:00`;
+}
+
+/** Ответ «другой час»: час 0–23 становится `ЧЧ:00`. Чужой текст временем не становится. */
+export function hourReplyToDailyTime(text: string): string | null {
+  const trimmed = text.trim();
+  if (!isLocalHour(trimmed)) return null;
+  return `${trimmed.padStart(2, '0')}:00`;
+}
+
+export function reportTimeStep(time: string | null, offset: string, topic: string): string {
+  const face = time === null || time.trim().length === 0 ? 'не задано' : time.trim();
+  return `Время отчёта · Группа\n${face} по ${offset}, топик ${topic}`;
+}
+
+export function settingsNamePrompt(name: string): string {
+  return `Новое имя для ${name}\n— ответом на это сообщение.`;
+}
+
+export function settingsReplyPrompt(wait: string): string {
+  return `${wait}\n— ответом на это сообщение.`;
+}
+
+function reportHourKeyboard(): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  for (const row of reportHourRows()) {
+    for (const hour of row) keyboard.text(hour, reportHourData(hour));
+    keyboard.row();
+  }
+  return keyboard.text(REPORT_HOUR_OTHER, 'sc:other').text(SETTINGS_BACK_TO_CARD, 'sc:back');
 }
 
 export function projectPickData(projectId: string): string {
@@ -218,20 +278,6 @@ export function reportTimeText(dailyTime: string | null): string {
   return `${current}\nОдно на все проекты этого топика\n${SETTINGS_TIME_QUESTION}`;
 }
 
-function menuKeyboard(): InlineKeyboard {
-  return new InlineKeyboard()
-    .text('Добавить проект', MENU.project)
-    .text('Топик исполнителя', MENU.executor)
-    .row()
-    .text('Командный топик', MENU.reports)
-    .text('Репозиторий', MENU.github)
-    .row()
-    .text('Время отчёта', MENU.time)
-    .text('Остальное', MENU.rest)
-    .row()
-    .text(SETTINGS_OVERVIEW_LABEL, MENU.overview);
-}
-
 function namedKeyboard(rows: readonly { label: string; data: string }[]): InlineKeyboard {
   const keyboard = new InlineKeyboard();
   for (const row of rows) keyboard.text(row.label.slice(0, 40), row.data).row();
@@ -254,9 +300,15 @@ function sessionKey(chatId: number, topicId: number, userId: number): string {
   return `${String(chatId)}:${String(topicId)}:${String(userId)}`;
 }
 
+function cardKey(chatId: number, topicId: number): string {
+  return `${String(chatId)}:${String(topicId)}`;
+}
+
 const prompts = new Map<string, number>();
 const sentIds = new Map<string, number[]>();
 const flows = new Map<string, Flow>();
+const cardIds = new Map<string, number>();
+const cardOpen = new Map<string, string>();
 const SETTINGS_ACK_MS = 1000;
 
 function wait(ms: number): Promise<void> {
@@ -294,7 +346,12 @@ export function attachCanvasSettingsGate(bot: Bot): void {
     }
     const key = sessionKey(chat.id, topicId, from.id);
     const flow = flows.get(key);
+    const promptId = prompts.get(key);
     if (flow === undefined || !expectsText(flow) || onGuideText === undefined) {
+      await next();
+      return;
+    }
+    if (REPLY_FLOWS.has(flow.kind) && !settingsReplyCounts(promptId, message.reply_to_message?.message_id)) {
       await next();
       return;
     }
@@ -363,27 +420,16 @@ async function isRoot(db: Kysely<Database>, telegramUserId: string): Promise<boo
   return found.rows[0]?.is_root === true;
 }
 
-async function projectsOf(
-  db: Kysely<Database>,
-  telegramUserId: string,
-  topicId: number,
-): Promise<{ id: string; name: string }[]> {
-  const found = await sql<{ id: string; name: string; topic_id: string | null }>`
-    SELECT p.id::text AS id, btrim(p.name) AS name, pm.topic_id::text AS topic_id
-    FROM project_members AS pm
-    JOIN projects AS p ON p.id = pm.project_id
-    JOIN users AS u ON u.id = pm.user_id
-    WHERE u.telegram_user_id = ${telegramUserId}::bigint
+/** Все проекты группы, не только топик того, кто открыл карточку. */
+async function projectsOf(db: Kysely<Database>, telegramChatId: string): Promise<{ id: string; name: string }[]> {
+  const found = await sql<{ id: string; name: string }>`
+    SELECT p.id::text AS id, btrim(p.name) AS name
+    FROM projects AS p
+    JOIN chats AS c ON c.id = p.chat_id
+    WHERE c.telegram_chat_id = ${telegramChatId}
     ORDER BY btrim(p.name)
   `.execute(db);
-  return projectsInTopic(
-    found.rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      topicId: row.topic_id === null ? null : Number(row.topic_id),
-    })),
-    topicId,
-  ).map((row) => ({ id: row.id, name: row.name }));
+  return found.rows;
 }
 
 async function membersOf(
@@ -458,6 +504,89 @@ async function overviewOf(db: Kysely<Database>, telegramUserId: string, topicId:
   }));
 }
 
+async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: string | null): Promise<SettingsCardView> {
+  const found = await sql<{
+    id: string;
+    name: string;
+    description: string;
+    timezone: string;
+    repo: string | null;
+    people: string;
+    chat_timezone: string | null;
+    reports_topic_id: string | null;
+    daily_cron: string | null;
+  }>`
+    SELECT p.id::text AS id,
+           btrim(p.name) AS name,
+           p.description,
+           p.timezone,
+           r.name AS repo,
+           (SELECT count(*) FROM project_members AS headcount WHERE headcount.project_id = p.id)::text AS people,
+           c.timezone AS chat_timezone,
+           c.reports_topic_id::text AS reports_topic_id,
+           c.daily_cron
+    FROM projects AS p
+    JOIN chats AS c ON c.id = p.chat_id
+    LEFT JOIN repositories AS r ON r.id = p.repository_id
+    WHERE c.telegram_chat_id = ${telegramChatId}
+    ORDER BY btrim(p.name)
+  `.execute(db);
+  const members = await sql<{
+    project_id: string;
+    telegram_user_id: string;
+    name: string;
+    role: string;
+    topic_id: string | null;
+  }>`
+    SELECT pm.project_id::text AS project_id,
+           u.telegram_user_id::text AS telegram_user_id,
+           btrim(u.name) AS name,
+           pm.role,
+           pm.topic_id::text AS topic_id
+    FROM project_members AS pm
+    JOIN users AS u ON u.id = pm.user_id
+    WHERE pm.project_id IN (
+      SELECT p.id FROM projects AS p
+      JOIN chats AS c ON c.id = p.chat_id
+      WHERE c.telegram_chat_id = ${telegramChatId}
+    )
+    ORDER BY btrim(u.name)
+  `.execute(db);
+  const first = found.rows[0];
+  const reports = first?.reports_topic_id;
+  const seen = new Set<string>();
+  return {
+    reportsName: null,
+    reportsNumber: reports === undefined || reports === null ? null : Number(reports),
+    dailyTime: first?.daily_cron ?? null,
+    groupOffset: offsetLabel(first?.chat_timezone ?? first?.timezone ?? ''),
+    projects: found.rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      open: row.id === openId,
+      hasRepo: row.repo !== null && row.repo.trim().length > 0,
+      people: Number(row.people),
+      description: row.description,
+      offset: offsetLabel(row.timezone),
+      repo: row.repo,
+    })),
+    members: members.rows.flatMap((row) => {
+      if (seen.has(row.telegram_user_id)) return [];
+      seen.add(row.telegram_user_id);
+      return [
+        {
+          projectId: row.project_id,
+          telegramUserId: row.telegram_user_id,
+          name: row.name,
+          role: row.role,
+          topicName: null,
+          topicNumber: row.topic_id === null ? null : Number(row.topic_id),
+        },
+      ];
+    }),
+  };
+}
+
 interface TopicScheduleTarget {
   projectId: string;
   projectName: string;
@@ -478,12 +607,6 @@ async function topicScheduleOf(db: Kysely<Database>, telegramChatId: string): Pr
     projectName: row.name,
     dailyTime: row.daily_cron,
   }));
-}
-
-function sharedDailyTime(targets: readonly TopicScheduleTarget[]): string | null {
-  const times = [...new Set(targets.map((item) => item.dailyTime?.trim() ?? '').filter((value) => value.length > 0))];
-  if (times.length === 0) return null;
-  return times.join(', ');
 }
 
 async function chatsOf(db: Kysely<Database>): Promise<string[]> {
@@ -549,12 +672,16 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     await dropSent(slot);
   }
 
-  async function ask(slot: Slot, flow: Flow, text: string, markup?: InlineKeyboard): Promise<void> {
+  async function ask(slot: Slot, flow: Flow, text: string, markup?: InlineKeyboard, keepBack = true): Promise<void> {
     await dropSent(slot);
-    const sent = await slot.api.sendMessage(slot.chatId, text, {
-      message_thread_id: slot.topicId,
-      reply_markup: withBack(markup),
-    });
+    const replyMarkup = keepBack ? withBack(markup) : markup;
+    const sent = await slot.api.sendMessage(
+      slot.chatId,
+      text,
+      replyMarkup === undefined
+        ? { message_thread_id: slot.topicId }
+        : { message_thread_id: slot.topicId, reply_markup: replyMarkup },
+    );
     sentIds.set(slot.key, [sent.message_id]);
     prompts.set(slot.key, sent.message_id);
     flows.set(slot.key, flow);
@@ -568,17 +695,32 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     const rest = (sentIds.get(slot.key) ?? []).filter((id) => id !== promptId);
     sentIds.delete(slot.key);
     for (const id of [...rest].reverse()) await slot.api.deleteMessage(slot.chatId, id).catch(() => undefined);
-    if (promptId === undefined) return;
+    if (promptId === undefined) {
+      await showCard(slot);
+      return;
+    }
     await slot.api.editMessageText(slot.chatId, promptId, label).catch(() => undefined);
     await wait(SETTINGS_ACK_MS);
     await slot.api.deleteMessage(slot.chatId, promptId).catch(() => undefined);
+    await showCard(slot);
+  }
+
+  /** Шаг стирается без «ОК». Карточка остаётся и обновляется. */
+  async function closeStep(slot: Slot, answerId?: number): Promise<void> {
+    if (answerId !== undefined) await slot.api.deleteMessage(slot.chatId, answerId).catch(() => undefined);
+    await forget(slot);
+    await showCard(slot);
   }
 
   async function done(slot: Slot, text: string | null): Promise<void> {
     await forget(slot);
-    if (text === null || text.length === 0) return;
+    if (text === null || text.length === 0) {
+      await showCard(slot);
+      return;
+    }
     const sent = await slot.api.sendMessage(slot.chatId, text, { message_thread_id: slot.topicId });
     await slot.api.deleteMessage(slot.chatId, sent.message_id).catch(() => undefined);
+    await showCard(slot);
   }
 
   async function show(slot: Slot, text: string, markup: InlineKeyboard | undefined, flow: Flow): Promise<void> {
@@ -586,7 +728,30 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   }
 
   async function showMenu(slot: Slot): Promise<void> {
-    await ask(slot, { kind: 'menu' }, CANVAS_SETTINGS_MENU, menuKeyboard());
+    await showCard(slot);
+  }
+
+  async function showCard(slot: Slot): Promise<void> {
+    const key = cardKey(slot.chatId, slot.topicId);
+    const view = await cardOf(deps.db, String(slot.chatId), cardOpen.get(key) ?? null);
+    const message = renderSettingsCard(view);
+    const markup = new InlineKeyboard();
+    for (const item of settingsCardFooter()) markup.text(item.label, item.callbackData);
+    const blocks = { blocks: message.blocks };
+    const previous = cardIds.get(key);
+    if (settingsCardAction(previous) === 'edit' && previous !== undefined) {
+      try {
+        await slot.api.editMessageText(slot.chatId, previous, blocks as never, { reply_markup: markup });
+        return;
+      } catch {
+        cardIds.delete(key);
+      }
+    }
+    const sent = await slot.api.sendRichMessage(slot.chatId, blocks as never, {
+      message_thread_id: slot.topicId,
+      reply_markup: markup,
+    });
+    cardIds.set(key, sent.message_id);
   }
 
   async function showFields(slot: Slot, projectName: string): Promise<void> {
@@ -599,7 +764,12 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await forget(slot);
       return;
     }
-    if (flow.kind === 'new-name' || flow.kind === 'pick-project' || flow.kind === 'report-time') {
+    if (flow.kind === 'report-time' || flow.kind === 'other-hour' || flow.kind === 'group-zone') {
+      await forget(slot);
+      await showCard(slot);
+      return;
+    }
+    if (flow.kind === 'new-name' || flow.kind === 'pick-project') {
       await showMenu(slot);
       return;
     }
@@ -616,8 +786,13 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       );
       return;
     }
-    if (flow.kind === 'pick-member' || flow.kind === 'reports-choice' || flow.kind === 'field-menu' || flow.kind === 'repo-login' || flow.kind === 'repos') {
-      const next = flow.kind === 'pick-member' ? (flow.forRole ? 'rest' : 'executor') : flow.kind === 'reports-choice' ? 'reports' : flow.kind === 'field-menu' ? 'rest' : 'github';
+    if (flow.kind === 'reports-choice') {
+      await forget(slot);
+      await showCard(slot);
+      return;
+    }
+    if (flow.kind === 'pick-member' || flow.kind === 'field-menu' || flow.kind === 'repo-login' || flow.kind === 'repos') {
+      const next = flow.kind === 'pick-member' ? (flow.forRole ? 'rest' : 'executor') : flow.kind === 'field-menu' ? 'rest' : 'github';
       await projectButtons(slot, next);
       return;
     }
@@ -672,7 +847,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   }
 
   async function projectButtons(slot: Slot, next: PickNext): Promise<void> {
-    const projects = await projectsOf(deps.db, String(slot.from.id), slot.topicId);
+    const projects = await projectsOf(deps.db, String(slot.chatId));
     if (projects.length === 0) {
       await done(slot, 'Проектов нет.');
       return;
@@ -693,12 +868,8 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       { name, description, timezone: hour.trim() },
       deps.creation,
     );
-    if (reply === null) {
-      await done(slot, null);
-      return;
-    }
-    if (reply.startsWith('Проект «')) {
-      await done(slot, reply);
+    if (reply === null || reply.startsWith('Проект «')) {
+      await closeStep(slot);
       return;
     }
     await ask(slot, { kind: 'new-hour', name, description }, NEW_PROJECT_HOUR_QUESTION);
@@ -800,12 +971,48 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await askLogin(slot, flow.projectName);
       return;
     }
-    if (flow.kind === 'report-time') {
-      await applyReportTime(slot, text);
+    if (flow.kind === 'other-hour') {
+      const dailyTime = hourReplyToDailyTime(text);
+      if (dailyTime === null) {
+        await ask(slot, flow, settingsReplyPrompt('Час от 0 до 23'), new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back'), false);
+        return;
+      }
+      await applyReportTime(slot, dailyTime, input.messageId);
+      return;
+    }
+    if (flow.kind === 'group-zone') {
+      if (hourReplyToDailyTime(text) === null) {
+        await ask(
+          slot,
+          flow,
+          settingsReplyPrompt('Сколько сейчас часов у группы, от 0 до 23?'),
+          new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back'),
+          false,
+        );
+        return;
+      }
+      const reply = await deps.schedule.setTimezone({
+        telegramUserId: String(slot.from.id),
+        projectName: flow.projectName,
+        timezone: text.trim(),
+        chat: 'supergroup',
+        idempotencyKey: String(slot.updateId),
+      });
+      if (!reply.changed) {
+        await ask(
+          slot,
+          flow,
+          settingsReplyPrompt('Сколько сейчас часов у группы, от 0 до 23?'),
+          new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back'),
+          false,
+        );
+        return;
+      }
+      await closeStep(slot, input.messageId);
       return;
     }
     if (flow.kind === 'field-text') {
-      await applyField(slot, flow.projectName, flow.field, text);
+      await applyField(slot, flow.projectName, flow.field, text, input.messageId);
     }
   };
 
@@ -844,18 +1051,16 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   }
 
   async function askReportTime(slot: Slot): Promise<void> {
-    const targets = await topicScheduleOf(deps.db, String(slot.chatId));
-    if (targets.length === 0) {
-      await ask(slot, { kind: 'report-time' }, 'Проектов нет.');
-      return;
-    }
-    await ask(slot, { kind: 'report-time' }, reportTimeText(sharedDailyTime(targets)), turnOffKeyboard());
+    const view = await cardOf(deps.db, String(slot.chatId), cardOpen.get(cardKey(slot.chatId, slot.topicId)) ?? null);
+    const named = view.reportsName?.trim() ?? '';
+    const topic = named.length > 0 ? `«${named}»` : view.reportsNumber === null ? 'не задан' : String(view.reportsNumber);
+    await ask(slot, { kind: 'report-time' }, reportTimeStep(view.dailyTime, view.groupOffset, topic), reportHourKeyboard(), false);
   }
 
-  async function applyReportTime(slot: Slot, dailyTime: string): Promise<void> {
+  async function applyReportTime(slot: Slot, dailyTime: string, answerId?: number): Promise<void> {
     const targets = await topicScheduleOf(deps.db, String(slot.chatId));
     if (targets.length === 0) {
-      await ask(slot, { kind: 'report-time' }, 'Проектов нет.');
+      await closeStep(slot, answerId);
       return;
     }
     for (const [index, target] of targets.entries()) {
@@ -867,14 +1072,15 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         deps.schedule,
       );
       if (reply !== null && !reply.text.startsWith('Время отчёта группы:')) {
-        await ask(slot, { kind: 'report-time' }, reply.text, turnOffKeyboard());
+        if (answerId === undefined) await askReportTime(slot);
+        else await ask(slot, { kind: 'other-hour' }, settingsReplyPrompt('Час от 0 до 23'), new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back'), false);
         return;
       }
     }
-    await quietClose(slot, settingsAck(dailyTime));
+    await closeStep(slot, answerId);
   }
 
-  async function applyField(slot: Slot, projectName: string, field: TextField, value: string): Promise<void> {
+  async function applyField(slot: Slot, projectName: string, field: TextField, value: string, answerId?: number): Promise<void> {
     const update =
       field === 'chat'
         ? { field: 'chat' as const, telegramChatId: value }
@@ -887,15 +1093,17 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       deps.settings,
     );
     if (reply === null || reply.startsWith('Такого поля') || reply.startsWith('Нужен час') || reply.startsWith('Нужно имя')) {
-      const again = fieldQuestion(field);
+      const again = field === 'name' ? settingsNamePrompt(projectName) : fieldQuestion(field);
       if (again === null) {
-        await done(slot, reply);
+        await closeStep(slot, answerId);
         return;
       }
-      await ask(slot, { kind: 'field-text', projectName, field }, again);
+      const prompt = again.includes('ответом на это сообщение') ? again : settingsReplyPrompt(again.split('\n')[0] ?? again);
+      const markup = field === 'description' ? new InlineKeyboard().text(NO_DESCRIPTION_LABEL, NO_DESCRIPTION) : undefined;
+      await ask(slot, { kind: 'field-text', projectName, field }, prompt, markup, false);
       return;
     }
-    await done(slot, reply);
+    await closeStep(slot, answerId);
   }
 
   function slotOf(ctx: {
@@ -917,6 +1125,183 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       updateId: ctx.update.update_id,
     };
   }
+
+  bindMembershipCardRefresh(async (place) => {
+    await closeStep({
+      key: sessionKey(place.chatId, place.topicId, place.fromId),
+      chatId: place.chatId,
+      topicId: place.topicId,
+      from: { id: place.fromId, is_bot: false },
+      api: place.api,
+      updateId: place.updateId,
+    });
+  });
+  bindRepositoryCardRefresh(async (place) => {
+    await closeStep({
+      key: sessionKey(place.chatId, place.topicId, place.fromId),
+      chatId: place.chatId,
+      topicId: place.topicId,
+      from: { id: place.fromId, is_bot: false },
+      api: place.api,
+      updateId: place.updateId,
+    });
+  });
+
+  bot.callbackQuery(/^sc:/, async (ctx) => {
+    traceHandler('settings');
+    try {
+      const slot = slotOf(ctx);
+      if (slot === undefined || ctx.from.is_bot) return;
+      if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
+      const data = ctx.callbackQuery.data;
+      if (data === 'sc:back') {
+        await forget(slot);
+        await showCard(slot);
+        return;
+      }
+      if (data === SETTINGS_CARD_BACK || data === 'sc:refresh') {
+        const key = cardKey(slot.chatId, slot.topicId);
+        const tracked = cardIds.get(key);
+        cardIds.delete(key);
+        cardOpen.delete(key);
+        await forget(slot);
+        const pressed = ctx.callbackQuery.message?.message_id;
+        if (pressed !== undefined) await slot.api.deleteMessage(slot.chatId, pressed).catch(() => undefined);
+        if (tracked !== undefined && tracked !== pressed) await slot.api.deleteMessage(slot.chatId, tracked).catch(() => undefined);
+        return;
+      }
+      if (data === 'sc:other') {
+        await ask(slot, { kind: 'other-hour' }, settingsReplyPrompt('Час от 0 до 23'), undefined, false);
+        return;
+      }
+      const pickedHour = /^sc:h:(\d{2})$/.exec(data)?.[1];
+      if (pickedHour !== undefined) {
+        await applyReportTime(slot, reportHourTime(pickedHour));
+        return;
+      }
+      if (data === 'sc:reports') {
+        const projects = await projectsOf(deps.db, String(slot.chatId));
+        const project = projects[0];
+        if (project === undefined) {
+          await showCard(slot);
+          return;
+        }
+        await ask(
+          slot,
+          { kind: 'reports-choice', projectId: project.id, projectName: project.name },
+          reportsChoiceText(project.name, await reportsTopicIdOf(deps.db, project.id)),
+          new InlineKeyboard().text(CREATE_REPORTS_LABEL, CREATE_REPORTS).text(HAS_TOPIC_LABEL, HAS_REPORTS),
+        );
+        return;
+      }
+      if (data === 'sc:time') {
+        await askReportTime(slot);
+        return;
+      }
+      if (data === 'sc:gzone') {
+        const projects = await projectsOf(deps.db, String(slot.chatId));
+        const project = projects.find((item) => item.id === cardOpen.get(cardKey(slot.chatId, slot.topicId))) ?? projects[0];
+        if (project === undefined) {
+          await showCard(slot);
+          return;
+        }
+        await ask(
+          slot,
+          { kind: 'group-zone', projectName: project.name },
+          settingsReplyPrompt('Сколько сейчас часов у группы, от 0 до 23?'),
+          new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back'),
+          false,
+        );
+        return;
+      }
+      const opened = /^sc:o:([0-9a-f-]{36})$/.exec(data)?.[1];
+      if (opened !== undefined) {
+        const key = cardKey(slot.chatId, slot.topicId);
+        if (cardOpen.get(key) === opened) cardOpen.delete(key);
+        else cardOpen.set(key, opened);
+        await showCard(slot);
+        return;
+      }
+      const field = /^sc:([ndzr]):([0-9a-f-]{36})$/.exec(data);
+      const mark = field?.[1];
+      const projectId = field?.[2];
+      if (field !== null && mark !== undefined && projectId !== undefined) {
+        const project = (await projectsOf(deps.db, String(slot.chatId))).find((item) => item.id === projectId);
+        if (project === undefined) return;
+        if (mark === 'r') {
+          await repositoryAfterProject(slot, project.name);
+          return;
+        }
+        const kind = mark === 'n' ? 'name' : mark === 'd' ? 'description' : 'timezone';
+        const question =
+          kind === 'name'
+            ? settingsNamePrompt(project.name)
+            : settingsReplyPrompt(kind === 'description' ? 'Новое описание' : 'Сколько сейчас часов у проекта, от 0 до 23?');
+        const markup = new InlineKeyboard();
+        if (kind === 'description') markup.text(NO_DESCRIPTION_LABEL, NO_DESCRIPTION);
+        markup.text(SETTINGS_BACK_TO_CARD, 'sc:back');
+        await ask(slot, { kind: 'field-text', projectName: project.name, field: kind }, question, markup, false);
+        return;
+      }
+      if (data === 'sc:add') {
+        const key = cardKey(slot.chatId, slot.topicId);
+        const projects = await projectsOf(deps.db, String(slot.chatId));
+        const project = projects.find((item) => item.id === cardOpen.get(key)) ?? projects[0];
+        if (project === undefined) {
+          await showCard(slot);
+          return;
+        }
+        const screen = await replyToParticipantsMessage('supergroup', slot.from, { projectName: project.name }, deps.membership);
+        await show(slot, screen?.text ?? project.name, screen?.markup, { kind: 'people', projectName: project.name });
+        return;
+      }
+      const confirmed = /^sc:yes:([0-9a-f-]{36}):([1-9]\d*)$/.exec(data);
+      if (confirmed !== null) {
+        const projectId = confirmed[1];
+        const telegramUserId = confirmed[2];
+        if (projectId !== undefined && telegramUserId !== undefined) {
+          await deps.membership.remove({
+            telegramUserId: String(slot.from.id),
+            projectId,
+            targetTelegramUserId: telegramUserId,
+            chat: 'supergroup',
+            idempotencyKey: String(slot.updateId),
+          });
+          await closeStep(slot);
+        }
+        return;
+      }
+      const member = /^sc:(role|topic|drop):([0-9a-f-]{36}):([1-9]\d*)$/.exec(data);
+      const which = member?.[1];
+      const memberProject = member?.[2];
+      const telegramUserId = member?.[3];
+      if (member === null || which === undefined || memberProject === undefined || telegramUserId === undefined) return;
+      const project = (await projectsOf(deps.db, String(slot.chatId))).find((item) => item.id === memberProject);
+      const person = project === undefined ? undefined : (await membersOf(deps.db, project.id)).find((item) => item.telegramUserId === telegramUserId);
+      if (project === undefined || person === undefined) return;
+      if (which === 'drop') {
+        await ask(slot, { kind: 'people', projectName: project.name }, removeConfirmText(person.name), new InlineKeyboard().text('убрать', `sc:yes:${project.id}:${person.telegramUserId}`), false);
+        return;
+      }
+      if (which === 'role') {
+        await ask(
+          slot,
+          { kind: 'role', projectId: project.id, projectName: project.name, memberName: person.name },
+          person.name,
+          new InlineKeyboard().text('member', roleData('member')).text('lead', roleData('lead')),
+        );
+        return;
+      }
+      await ask(
+        slot,
+        { kind: 'topic-choice', projectId: project.id, projectName: project.name, memberName: person.name, telegramUserId },
+        executorChoiceText(person.name, person.topicId),
+        topicButtons(),
+      );
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
 
   bot.callbackQuery(CANVAS_SETTINGS_DATA, async (ctx) => {
     traceHandler('settings');
@@ -982,7 +1367,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       if (canvasSettingsDecision(await isRoot(deps.db, String(ctx.from.id))) === 'silent') return;
       const flow = flows.get(slot.key);
       if (flow?.kind !== 'pick-project') return;
-      const project = (await projectsOf(deps.db, String(slot.from.id), slot.topicId)).find((item) => item.id === projectId);
+      const project = (await projectsOf(deps.db, String(slot.chatId))).find((item) => item.id === projectId);
       if (project === undefined) return;
       if (flow.next === 'executor' || flow.next === 'rest') {
         const forRole = flow.next === 'rest';
@@ -1163,7 +1548,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         return;
       }
       if (data === FIELD.role) {
-        const project = (await projectsOf(deps.db, String(slot.from.id), slot.topicId)).find((item) => item.name === flow.projectName);
+        const project = (await projectsOf(deps.db, String(slot.chatId))).find((item) => item.name === flow.projectName);
         if (project === undefined) return;
         await showMembers(slot, project.id, project.name, true);
         return;
@@ -1209,7 +1594,8 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         String(slot.updateId),
         deps.settings,
       );
-      await done(slot, reply);
+      if (reply === null || reply.startsWith(SETTINGS_HEADING)) await closeStep(slot);
+      else await done(slot, reply);
     } finally {
       await ctx.answerCallbackQuery();
     }

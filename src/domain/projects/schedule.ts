@@ -4,6 +4,7 @@ import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { defineDailyCron } from './chat.ts';
 import { inSettingsPlace } from './create-project.ts';
 import { LEAD_ROLE, type ProjectRole } from './member.ts';
+import { isLocalHour, offsetFromLocalHour, parseOffsetMinutes } from '../shared/utc-offset.ts';
 import type { User } from './user.ts';
 
 /** Корень в событии. Руководитель проекта — роль `lead`. */
@@ -65,6 +66,7 @@ export interface ScheduleStore {
   lockChat(chatId: string): Promise<void>;
   readChat(chatId: string): Promise<{ timezone: string; dailyCron: string | null } | null>;
   saveSchedule(chatId: string, dailyTime: string, timezone: string): Promise<void>;
+  saveTimezone(chatId: string, timezone: string): Promise<void>;
   clearTime(chatId: string): Promise<void>;
 }
 
@@ -82,6 +84,13 @@ export interface SetSchedule extends ShowSchedule {
   idempotencyKey: string;
 }
 
+export interface SetChatTimezone extends ScheduleCommand {
+  projectName: string;
+  /** Час 0–23 или уже записанный сдвиг. */
+  timezone: string;
+  idempotencyKey: string;
+}
+
 export interface ClearSchedule extends ShowSchedule {
   idempotencyKey: string;
 }
@@ -93,6 +102,13 @@ export interface ScheduleActions {
     telegramUserId: string;
     projectName: string;
     dailyTime: string;
+    chat: string;
+    idempotencyKey: string;
+  }): Promise<ScheduleOutcome>;
+  setTimezone(input: {
+    telegramUserId: string;
+    projectName: string;
+    timezone: string;
     chat: string;
     idempotencyKey: string;
   }): Promise<ScheduleOutcome>;
@@ -213,6 +229,48 @@ export async function setChatSchedule(
       mailing: true,
     },
   };
+}
+
+/**
+ * Меняет таймзону группы тем же событием, что и время отчёта.
+ * Час 0–23 становится сдвигом. Пустое время рассылки событие не пишет: сдвиг всё равно записывается.
+ */
+export async function setChatTimezone(
+  store: ScheduleStore,
+  journal: EventJournal,
+  clock: Clock,
+  input: SetChatTimezone,
+): Promise<ScheduleOutcome> {
+  const project = await oneProject(store, input.projectName);
+  const actor = await authorize(store, input.actor, input.chat, project.id);
+  const idempotencyKey = idempotencyKeyOf(input.idempotencyKey);
+  const chatId = requireChat(project);
+  const raw = input.timezone.trim();
+  const timezone = isLocalHour(raw) ? offsetFromLocalHour(Number(raw), clock.now()) : raw;
+  if (parseOffsetMinutes(timezone) === null) throw new DomainError(DOMAIN_ERROR.SETTINGS_TIMEZONE, 'нужен час от 0 до 23');
+  await store.lockChat(chatId);
+  const current = await store.readChat(chatId);
+  if (current === null) throw new DomainError(DOMAIN_ERROR.SCHEDULE_UNBOUND, 'пока супергруппа не привязана, расписания нет');
+  if (mailingEnabled(current.dailyCron) && !actor.isRoot) {
+    throw new DomainError(DOMAIN_ERROR.SCHEDULE_ROOT, 'время отчёта меняет корень');
+  }
+  await store.saveTimezone(chatId, timezone);
+  const dailyTime = defineDailyCron(current.dailyCron);
+  if (dailyTime !== null) {
+    const published = await emit(journal, {
+      type: EVENT_TYPES.CHAT_SCHEDULE_SET,
+      source: 'telegram',
+      idempotencyKey,
+      payload: { chat_id: chatId, daily_time: dailyTime, timezone },
+      actor: { id: actor.id, role: actor.isRoot ? SCHEDULE_ACTOR_ROOT : LEAD_ROLE },
+      subject: { entity: CHAT_SUBJECT, id: chatId },
+      occurredAt: clock.now(),
+      causationId: null,
+      correlationId: null,
+    });
+    if (published.status === 'duplicate') throw new DomainError(DOMAIN_ERROR.SCHEDULE_DUPLICATE, 'chat.schedule_set уже записан');
+  }
+  return { changed: true, board: boardOf(project, current.dailyCron, timezone) };
 }
 
 /**
