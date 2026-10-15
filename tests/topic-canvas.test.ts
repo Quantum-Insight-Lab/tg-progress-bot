@@ -160,7 +160,7 @@ describe('канвас топика', () => {
     expect(text).toContain('🟡 Потом');
     expect(delivered).toContainEqual({
       type: 'details',
-      summary: [{ type: 'bold', text: '⛔️ Блокеры' }, '\n', 'нет доступа'],
+      summary: [{ type: 'bold', text: 'Блокеры' }, '\n', 'нет доступа'],
       blocks: [{ type: 'paragraph', text: '' }],
     });
   });
