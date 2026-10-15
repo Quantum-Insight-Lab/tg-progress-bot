@@ -19,6 +19,8 @@ export interface CanvasParagraph {
   fold?: boolean;
   /** Шапка группы проекта или строка внутри неё. */
   group?: 'start' | 'body';
+  /** Причина блокера. В доставке строки собираются в один блок «Блокеры». */
+  blockers?: true;
 }
 
 /** Жирный заголовок блока. Размер строки не меняется. */
@@ -49,6 +51,8 @@ export interface CanvasParagraphBlock {
   text: CanvasRichText;
   /** Шапка группы проекта или строка внутри неё. В Telegram уходит цитатой. */
   group?: 'start' | 'body';
+  /** Причина блокера. Доставка собирает такие абзацы в details. */
+  blockers?: true;
 }
 
 export interface CanvasExpandableBlock {
@@ -231,12 +235,13 @@ export function renderCanvasMessage(paragraphs: readonly CanvasParagraph[]): Can
     }
     flushFold();
     const text = paragraphText(paragraph.pieces);
+    const blockers = paragraph.blockers === true ? ({ blockers: true } as const) : {};
     if (paragraph.group === 'start') {
-      blocks.push({ type: 'paragraph', text, group: 'start' });
+      blocks.push({ type: 'paragraph', text, group: 'start', ...blockers });
     } else if (paragraph.group === 'body') {
-      blocks.push({ type: 'paragraph', text, group: 'body' });
+      blocks.push({ type: 'paragraph', text, group: 'body', ...blockers });
     } else {
-      blocks.push({ type: 'paragraph', text });
+      blocks.push({ type: 'paragraph', text, ...blockers });
     }
   }
   flushFold();

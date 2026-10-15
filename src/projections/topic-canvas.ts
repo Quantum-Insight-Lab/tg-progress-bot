@@ -114,7 +114,7 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
     for (const reason of project.reasons) {
       const text = reason.trim();
       if (text.length === 0) continue;
-      rows.push({ paragraph: { pieces: [{ kind: 'text', text: `🔴 ${text}` }] }, kind: 'blockers' });
+      rows.push({ paragraph: { pieces: [{ kind: 'text', text }], blockers: true }, kind: 'blockers' });
     }
   }
   for (const project of projects) {

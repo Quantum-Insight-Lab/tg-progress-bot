@@ -1,7 +1,7 @@
 import type { Api } from 'grammy';
 import { describe, expect, it } from 'vitest';
 import { holdsNextBlockerQuestion } from '../src/domain/tasks/blocker-answer.ts';
-import { blockerAnswerRelay, blockerQuestionText } from '../src/projections/blocker-question.ts';
+import { blockerAnswerRelay, privateBlockerQuestionText } from '../src/projections/blocker-question.ts';
 import { privateChatMissing, sendPrivateBlockerQuestion } from '../src/telegram/blocker-question.ts';
 
 describe('вопрос о блокере в личку', () => {
@@ -23,7 +23,7 @@ describe('вопрос о блокере в личку', () => {
     expect(calls).toEqual([
       {
         chat: '7620103880',
-        text: blockerQuestionText(7, 3, 'Rhythm layer'),
+        text: privateBlockerQuestionText(7, 3, 'Rhythm layer'),
         extra: undefined,
       },
     ]);

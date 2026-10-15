@@ -77,7 +77,8 @@ describe('канвас топика', () => {
     expect(text).not.toContain('Блокеры');
     expect(text).not.toContain('milestone');
     expect(text).not.toContain('M8');
-    expect(text).toContain('🔴 нет доступа');
+    expect(text).toContain('нет доступа');
+    expect(text).not.toContain('🔴 нет доступа');
     expect(text).toContain('Нет данных');
     expect(text).toContain(topicShareBar(80, 2));
     expect(text).toContain('progress-bot');
@@ -157,6 +158,11 @@ describe('канвас топика', () => {
     expect(delivered.some((block) => JSON.stringify(block).includes('conveyor'))).toBe(false);
     expect(text).toContain('⚪️ Собрать');
     expect(text).toContain('🟡 Потом');
+    expect(delivered).toContainEqual({
+      type: 'details',
+      summary: [{ type: 'bold', text: '⛔️ Блокеры' }, '\n', 'нет доступа'],
+      blocks: [{ type: 'paragraph', text: '' }],
+    });
   });
 
   it('R-1108 R-1109 темп ноль — это ноль, сутки чата важнее проекта', () => {
