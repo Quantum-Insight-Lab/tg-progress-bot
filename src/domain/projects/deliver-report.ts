@@ -64,6 +64,7 @@ export interface ReportSection {
   projectIds: readonly string[];
   periodStart: string;
   periodEnd: string;
+  timezone: string;
 }
 
 /** Куда отправить текст и какой факт записать. */
@@ -196,6 +197,7 @@ export interface ReportProjectFacts {
   backlog: ReportBacklogFacts;
   now: readonly ReportNowFact[];
   next: readonly ReportNextFact[];
+  planned: readonly { title: string; assigneeName: string | null }[];
   reasons: readonly { text: string }[];
   divergence: boolean;
   repository: ReportRepositoryFacts | null;
@@ -211,6 +213,8 @@ export interface ReportDocument {
   shareAtEnd: ReportShareFact;
   remainderAtEnd: ReportRemainderFact | null;
   projects: readonly ReportProjectFacts[];
+  /** Пять чисел пн–пт. Есть только у командного отчёта в пятницу. */
+  weekColumns?: readonly number[];
 }
 
 /** Куда уходит уже собранный текст. Картинки командного отчёта заменяют текст, не дополняют его. */
@@ -219,6 +223,8 @@ export interface ReportMessage {
   topicId: number | null;
   text: string;
   pictures?: readonly Buffer[];
+  /** Проекты командного отчёта: блоки details между картинками. */
+  middle?: readonly unknown[];
 }
 
 export type ReportRenderer = (documents: readonly ReportDocument[]) => string;
@@ -315,6 +321,7 @@ function sectionOf(
     projectIds,
     periodStart: window.periodStart,
     periodEnd: window.periodEnd,
+    timezone,
   };
 }
 

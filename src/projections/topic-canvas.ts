@@ -1,5 +1,5 @@
 import { NO_DATA_SHARE, shareBar } from './backlog-line.ts';
-import { BLOCKER_DEFAULT_BRANCH_CI, blockerPullRequestText } from './blockers-block.ts';
+import { blockerPullRequestText } from './blockers-block.ts';
 import { DIVERGENCE_LINE } from './divergence-line.ts';
 import { GITHUB_LINE_DISCONNECTED, GITHUB_LINE_NO_DATA, type GithubLineView } from './github-line.ts';
 import { planBlockParagraphs } from './plan-block.ts';
@@ -87,11 +87,7 @@ function githubLine(project: TopicProjectView): string | null {
 }
 
 function plaqueLines(project: TopicProjectView): string[] {
-  const lines: string[] = [];
-  const repo = project.github === null ? project.projectName.trim() : `${project.github.owner}/${project.github.name}`;
-  if (project.defaultBranchCiRed) lines.push(`${repo}: ${BLOCKER_DEFAULT_BRANCH_CI}`);
-  for (const pullRequest of project.stalledPullRequests) lines.push(blockerPullRequestText(pullRequest));
-  return lines;
+  return project.stalledPullRequests.map((pullRequest) => blockerPullRequestText(pullRequest));
 }
 
 /**

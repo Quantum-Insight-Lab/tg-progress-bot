@@ -1,4 +1,4 @@
-import { DAYS_PER_WEEK, HOURS_PER_DAY, STALE_DAYS, STALE_SKIP_WEEKDAYS, UNIX_EPOCH_WEEKDAY } from '../../config/constants.ts';
+import { DAYS_PER_WEEK, HOURS_PER_DAY, STALE_DAYS, STALE_SKIP_WEEKDAYS, UNIX_EPOCH_WEEKDAY, WEEKDAY_FRIDAY, WEEKDAY_MONDAY } from '../../config/constants.ts';
 import { DOMAIN_ERROR, DomainError } from './errors.ts';
 import { zoneForClock } from './utc-offset.ts';
 
@@ -180,6 +180,31 @@ function isoFromEpoch(epochMs: number): string {
 
 function calendarDateAfter(isoDate: string, days: number): string {
   return isoFromEpoch(utcMidnight(isoDate) + days * millisecondsInDay());
+}
+
+/** Пятница в календаре чата: командный отчёт за неделю, не за сутки. */
+export function isTeamFriday(date: string): boolean {
+  return weekdayNumber(date.trim()) === WEEKDAY_FRIDAY;
+}
+
+/** Понедельник той же недели, если день — пятница. Иначе тот же день. */
+export function teamPeriodOpening(date: string): string {
+  let cursor = date.trim();
+  if (!isTeamFriday(cursor)) return cursor;
+  while (weekdayNumber(cursor) !== WEEKDAY_MONDAY) cursor = calendarDateAfter(cursor, -1);
+  return cursor;
+}
+
+/** Календарные дни с понедельника по пятницу включительно. */
+export function weekDayDates(friday: string): readonly string[] {
+  const dates: string[] = [];
+  let cursor = teamPeriodOpening(friday);
+  while (dates.length < DAYS_PER_WEEK) {
+    dates.push(cursor);
+    if (weekdayNumber(cursor) === WEEKDAY_FRIDAY) return dates;
+    cursor = calendarDateAfter(cursor, 1);
+  }
+  throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'неделя отчёта не дошла до пятницы');
 }
 
 /**

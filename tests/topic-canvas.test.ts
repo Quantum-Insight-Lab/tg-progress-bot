@@ -51,7 +51,7 @@ describe('канвас топика', () => {
       reasons: ['нет доступа'],
       tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 2, priority: 'normal', projectId: alpha }],
       plan: [{ number: 3, title: 'Потом', status: TASK_STATUS_PLANNED, day: 1, priority: 'normal', projectId: alpha }],
-      github: { owner: 'Quantum-Insight-Lab', name: 'tg-progress-bot', ci: 'success', openPullRequests: 0, commitsOnDay: 7, milestone: { title: 'M8', dueOn: '2026-10-20' } },
+      github: { owner: 'Quantum-Insight-Lab', name: 'tg-progress-bot', ci: 'failure', openPullRequests: 0, commitsOnDay: 7, milestone: { title: 'M8', dueOn: '2026-10-20' } },
     }),
     project({
       projectName: 'sensor',
@@ -83,7 +83,8 @@ describe('канвас топика', () => {
     expect(text).toContain(topicShareBar(80, 2));
     expect(text).toContain('progress-bot');
     expect(text).toContain('🟡 Потом');
-    expect(text).toContain('CI основной ветки красный');
+    expect(text).toContain('Quantum-Insight-Lab/tg-progress-bot CI 🔴');
+    expect(text).not.toContain('CI основной ветки красный');
     expect(text).toContain('PR #138 без движения, CI красный');
     expect(text).toContain('репозитории есть движение');
     expect(callbacks(rows)).toContain(`task:mark:${alpha}:1`);
@@ -95,7 +96,8 @@ describe('канвас топика', () => {
     expect(html).toContain('Нет данных');
     expect(html).not.toContain('milestone');
     expect(html).not.toContain('GITHUB');
-    expect(html).toContain('CI основной ветки красный');
+    expect(html).toContain('class="ci bad"');
+    expect(html).not.toContain('CI основной ветки красный');
   });
 
   it('R-1117 R-1118 R-1119 картинка 1080 на не выше 1440 и не чаще двух минут', () => {

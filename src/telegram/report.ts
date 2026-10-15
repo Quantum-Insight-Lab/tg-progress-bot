@@ -106,20 +106,28 @@ export async function replyToReportCommand(
   }
 }
 
-/** Картинки карточки: только фото, без клавиатуры канваса. */
-export function reportPictureRich(count: number): { blocks: { type: 'photo'; photo: { type: 'photo'; media: string } }[] } {
-  const blocks: { type: 'photo'; photo: { type: 'photo'; media: string } }[] = [];
-  for (let index = 0; index < count; index += 1) {
+/** Шапка, затем details проектов, затем полоса репозиториев. Клавиатуры канваса нет. */
+export function reportMessageBlocks(pictureCount: number, middle: readonly unknown[]): { blocks: unknown[] } {
+  const blocks: unknown[] = [];
+  if (pictureCount > 0) blocks.push({ type: 'photo', photo: { type: 'photo', media: 'attach://shot0' } });
+  blocks.push(...middle);
+  for (let index = 1; index < pictureCount; index += 1) {
     blocks.push({ type: 'photo', photo: { type: 'photo', media: `attach://shot${String(index)}` } });
   }
   return { blocks };
 }
 
-async function postReportPictures(token: string, chatId: string, topicId: number | null, pictures: readonly Buffer[]): Promise<void> {
+async function postReportPictures(
+  token: string,
+  chatId: string,
+  topicId: number | null,
+  pictures: readonly Buffer[],
+  middle: readonly unknown[],
+): Promise<void> {
   const form = new FormData();
   form.append('chat_id', chatId);
   if (topicId !== null) form.append('message_thread_id', String(topicId));
-  form.append('rich_message', JSON.stringify(reportPictureRich(pictures.length)));
+  form.append('rich_message', JSON.stringify(reportMessageBlocks(pictures.length, middle)));
   pictures.forEach((picture, index) => {
     form.append(`shot${String(index)}`, new Blob([new Uint8Array(picture)]), `shot${String(index)}.png`);
   });
@@ -130,9 +138,10 @@ async function postReportPictures(token: string, chatId: string, topicId: number
 
 /** Текст лички или картинки командного отчёта. Картинки текст не дублируют. */
 export async function sendReportMessage(api: Pick<Api, 'sendMessage'>, token: string, message: ReportMessage): Promise<void> {
-  const pictures = message.pictures;
-  if (pictures !== undefined && pictures.length > 0) {
-    await postReportPictures(token, message.telegramChatId, message.topicId, pictures);
+  const pictures = message.pictures ?? [];
+  const middle = message.middle ?? [];
+  if (pictures.length > 0 || middle.length > 0) {
+    await postReportPictures(token, message.telegramChatId, message.topicId, pictures, middle);
     return;
   }
   if (message.topicId === null) await api.sendMessage(message.telegramChatId, message.text);

@@ -20,6 +20,7 @@ export interface TeamReportProject {
     shareAtEnd: ReportBacklogShare;
     remainderAtEnd: ReportBacklogRemainder | null;
     closed: readonly { title: string }[];
+    openedNew?: readonly { title: string }[];
   };
   now: readonly { title: string; day: number; assigneeName: string | null }[];
   next: readonly { title: string }[];
@@ -59,6 +60,7 @@ export interface TeamReportBar {
   remaining: number | null;
   right: string;
   closed: number;
+  opened: number;
 }
 
 /** Цепочка «Сейчас»: имя и день один раз в конце. */
@@ -135,15 +137,16 @@ function barOf(project: TeamReportProject): TeamReportBar {
   const end = reportPercent(project.backlog.shareAtEnd);
   const remainder = project.backlog.remainderAtEnd;
   const closed = project.backlog.closed.length;
+  const opened = project.backlog.openedNew?.length ?? 0;
   if (start === null || end === null || remainder === null) {
-    return { name, known: false, dark: 0, bright: 0, orange: 0, remaining: null, right: 'Нет данных', closed };
+    return { name, known: false, dark: 0, bright: 0, orange: 0, remaining: null, right: 'Нет данных', closed, opened };
   }
   const remaining = remainder.remaining > 0 ? remainder.remaining : null;
   if (end < start) {
-    return { name, known: true, dark: end, bright: 0, orange: 100 - end, remaining, right: `${String(start)}→${String(end)}%`, closed };
+    return { name, known: true, dark: end, bright: 0, orange: 100 - end, remaining, right: `${String(start)}→${String(end)}%`, closed, opened };
   }
   if (end === start) {
-    return { name, known: true, dark: end, bright: 0, orange: 100 - end, remaining, right: `${String(end)}% =`, closed };
+    return { name, known: true, dark: end, bright: 0, orange: 100 - end, remaining, right: `${String(end)}% =`, closed, opened };
   }
   return {
     name,
@@ -154,6 +157,7 @@ function barOf(project: TeamReportProject): TeamReportBar {
     remaining,
     right: `${String(start)}→${String(end)}%`,
     closed,
+    opened,
   };
 }
 
@@ -316,6 +320,26 @@ export function nowLine(card: TeamReportProjectCard): string | null {
   return `Сейчас: ${card.now.map(runText).join(' · ')}`;
 }
 
+/** Подпись до двоеточия жирная, остальное строки — обычный текст. */
+function labeled(line: string): unknown[] {
+  const colon = line.indexOf(':');
+  if (colon < 0) return [line];
+  return [{ type: 'bold', text: line.slice(0, colon + 1) }, line.slice(colon + 1)];
+}
+
+/** Тот же текст, но подпись жирная, а с третьего дня «N-й день» тоже жирный. */
+function nowRich(card: TeamReportProjectCard): unknown[] {
+  const parts: unknown[] = [{ type: 'bold', text: 'Сейчас:' }, ' '];
+  card.now.forEach((run, index) => {
+    if (index > 0) parts.push(' · ');
+    const day = taskDayMark(run.day);
+    const who = run.assignee.length === 0 ? '' : `${run.assignee}, `;
+    parts.push(`${run.titles.join(' · ')} — ${who}`);
+    parts.push(run.warn ? { type: 'bold', text: day } : day);
+  });
+  return parts;
+}
+
 /** «Блокер:» — текст причины, без номера задачи. Пустая причина строку не занимает. */
 export function blockerLines(card: TeamReportProjectCard): string[] {
   return card.blockers.map((text) => `Блокер: ${text}`);
@@ -342,6 +366,32 @@ export function repoLine(repo: TeamReportRepo): string {
   const name = repo.projects === null ? repo.short : `${repo.short} → ${repo.projects}`;
   const ci = repo.ci === 'none' ? 'Нет данных' : 'CI';
   return `${name} ${ci} ${String(repo.merged)} merged ${String(repo.commits)} комм.`;
+}
+
+/** Проекты посередине отчёта: details с жирным именем и строками внутри. «Без движения» — абзац следом. */
+export function reportDetailBlocks(card: TeamReportCard): unknown[] {
+  const blocks: unknown[] = [];
+  for (const item of card.cards) {
+    const paragraphs: unknown[] = [];
+    const closed = closedLine(item);
+    const tasks = tasksLine(item);
+    if (closed !== null) paragraphs.push({ type: 'paragraph', text: labeled(closed) });
+    if (tasks !== null) paragraphs.push({ type: 'paragraph', text: labeled(tasks) });
+    if (item.now.length > 0) paragraphs.push({ type: 'paragraph', text: nowRich(item) });
+    for (const line of blockerLines(item)) paragraphs.push({ type: 'paragraph', text: labeled(line) });
+    const next = nextLine(item);
+    if (next !== null) paragraphs.push({ type: 'paragraph', text: labeled(next) });
+    if (paragraphs.length === 0) continue;
+    blocks.push({
+      type: 'details',
+      summary: { type: 'bold', text: item.name },
+      is_open: true,
+      blocks: paragraphs,
+    });
+  }
+  const quiet = quietLine(card.quiet);
+  if (quiet !== null) blocks.push({ type: 'paragraph', text: labeled(quiet) });
+  return blocks;
 }
 
 /** Все фразы карточки. Личный отчёт ими не пользуется. */

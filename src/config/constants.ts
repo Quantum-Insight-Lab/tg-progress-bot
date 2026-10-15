@@ -8,12 +8,20 @@ export const STALE_SKIP_WEEKDAYS = [0, 6] as const;
 export const DAYS_PER_WEEK = 7;
 /** C-24, 1970-01-01 — четверг. Сдвиг номера дня от эпохи к дню недели. */
 export const UNIX_EPOCH_WEEKDAY = 4;
+/** C-26, понедельник. С него начинается окно пятничного отчёта. */
+export const WEEKDAY_MONDAY = 1;
+/** C-27, пятница. В этот день командный отчёт — карточка недели. */
+export const WEEKDAY_FRIDAY = 5;
 /** C-2, issues в каждой части среза канваса. */
 export const CANVAS_SLICE_SIZE = 5;
 /** C-3, названий в строке отчёта. */
 export const REPORT_LIST_LIMIT = 5;
 /** C-25, названий в строке «Закрыто» карточки командного отчёта. */
 export const REPORT_CLOSED_TITLES = 2;
+/** C-28, названий в «Закрыто» карточки недели. */
+export const REPORT_WEEK_CLOSED_TITLES = 3;
+/** C-29, задач в «Дольше всех в работе». */
+export const REPORT_WEEK_LONGEST = 2;
 /** C-4, задач в строке «Дальше». */
 export const REPORT_NEXT_TASKS = 3;
 /** C-5, точек в строке динамики. */
