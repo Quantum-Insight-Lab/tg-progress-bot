@@ -3,6 +3,7 @@ import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { cardsHtml, headerHtml, reposHtml } from '../src/infrastructure/report-card-picture.ts';
 import { dailyReport, type DailyReportView } from '../src/projections/daily-report.ts';
 import {
+  blockerLines,
   cardPhrases,
   closedLine,
   nowLine,
@@ -29,6 +30,7 @@ function project(name: string, extra: Partial<TeamReportProject> = {}): TeamRepo
     backlog: extra.backlog ?? { shareAtStart: emptyShare, shareAtEnd: emptyShare, remainderAtEnd: null, closed: [] },
     now: extra.now ?? [],
     next: extra.next ?? [],
+    reasons: extra.reasons ?? [],
     repository: extra.repository === undefined ? null : extra.repository,
   };
 }
@@ -254,6 +256,17 @@ describe('карточка командного отчёта', () => {
     expect(card.cards[0]?.nextTitles).toEqual(['один', 'два', 'три']);
     expect(card.cards[0]?.nextMore).toBe(1);
     expect(cardsHtml(card)).toContain('Дальше: один · два · три <span class="more">ещё 1</span>');
+  });
+
+  it('R-1167 R-1171 непустая причина — «Блокер:», пустая строку не занимает', () => {
+    const blocked = project('progress-bot', { reasons: [{ text: '  нет доступа  ' }, { text: '   ' }] });
+    const only = teamReportCard(input([blocked]));
+    expect(only.cards).toHaveLength(1);
+    expect(only.quiet).toHaveLength(0);
+    expect(blockerLines(only.cards[0]!)).toEqual(['Блокер: нет доступа']);
+    expect(cardsHtml(only)).toContain('Блокер: нет доступа');
+    expect(cardsHtml(only)).not.toContain('CI красный');
+    expect(cardPhrases(card)).not.toContain('Блокер:');
   });
 
   it('R-1172 проект без карточки — в «Без движения:», его «Дальше» в скобках', () => {
