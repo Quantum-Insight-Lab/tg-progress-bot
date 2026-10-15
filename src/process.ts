@@ -28,6 +28,7 @@ import { askAfterCanvas } from './domain/tasks/detect-blocker.ts';
 import { holdsNextBlockerQuestion } from './domain/tasks/blocker-answer.ts';
 import { CANVAS_DESTINATION_TOPIC } from './domain/tasks/place-canvas.ts';
 import { createCanvasPlacement, type CanvasHome } from './infrastructure/canvas.ts';
+import { canvasTopicPlace, existingCanvasTargets } from './infrastructure/canvas-wake.ts';
 import { carryOpenCanvases } from './infrastructure/carry-canvas.ts';
 import {
   assigneeHasOpenQuestion,
@@ -93,7 +94,8 @@ import { canvasPictures } from './infrastructure/canvas-picture.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
 import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
 import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
-import { attachTaskCommand } from './telegram/task-command.ts';
+import { createCanvasFollow } from './telegram/canvas-follow.ts';
+import { attachTaskCommand, CANVAS_FULL_REPLY, canvasRedrawFailure } from './telegram/task-command.ts';
 import { attachRebuild } from './telegram/rebuild.ts';
 import { bindRejectionNote } from './telegram/rejection.ts';
 import { rebuildTodayCanvas } from './infrastructure/rebuild-canvas.ts';
@@ -320,6 +322,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   let noticeDivergence: ((now: Date) => Promise<void>) | undefined;
   let deliverReports: ((now: Date) => Promise<void>) | undefined;
   let stability: ReturnType<typeof stabilityActions> | undefined;
+  let wakeRepository: ((repositoryId: string) => Promise<void>) | undefined;
   if (config.db !== undefined) {
     const database = config.db;
     attachTopicSpeech(bot, database, config.clock);
@@ -401,21 +404,58 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     });
     attachProjectRepository(bot, projectRepository, installation);
     attachInstallationRepositories(bot, installation);
+    const followCanvas = createCanvasFollow<{
+      key: string;
+      eventId: string;
+      projectId: string;
+      assigneeId: string;
+      causationId: string;
+      cause?: string;
+      messageId?: number;
+    }>(async (wake) => {
+      try {
+        await canvas.show({
+          projectId: wake.projectId,
+          assigneeId: wake.assigneeId,
+          destination: CANVAS_DESTINATION_TOPIC,
+          causationId: wake.causationId,
+          cause: wake.cause ?? null,
+          send: deliverCanvas.send,
+          edit: deliverCanvas.edit,
+          ...(wake.messageId === undefined ? {} : { messageId: wake.messageId }),
+        });
+      } catch (error) {
+        const failure = canvasRedrawFailure(error);
+        if (failure === 'duplicate') return;
+        if (failure === 'full') {
+          const place = await canvasTopicPlace(database, wake.projectId, wake.assigneeId).catch(() => null);
+          if (place !== null) {
+            await bot.api
+              .sendMessage(place.telegramChatId, CANVAS_FULL_REPLY, { message_thread_id: place.topicId })
+              .catch(() => undefined);
+          }
+          return;
+        }
+        throw error;
+      }
+    });
     const redrawTaskCanvas = {
       redraw(input: { projectId: string; assigneeId: string; causationId: string; cause?: string; messageId?: number }) {
-        return canvas
-          .show({
-            projectId: input.projectId,
-            assigneeId: input.assigneeId,
-            destination: CANVAS_DESTINATION_TOPIC,
-            causationId: input.causationId,
-            cause: input.cause ?? null,
-            send: deliverCanvas.send,
-            edit: deliverCanvas.edit,
-            ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
-          })
-          .then(() => undefined);
+        return followCanvas.follow({ key: input.assigneeId, eventId: input.causationId, ...input });
       },
+    };
+    wakeRepository = async (repositoryId) => {
+      const targets = await existingCanvasTargets(database, repositoryId, config.clock.now());
+      await Promise.all(
+        targets.map((target) =>
+          redrawTaskCanvas.redraw({
+            projectId: target.projectId,
+            assigneeId: target.assigneeId,
+            causationId: randomUUID(),
+            cause: repositoryId,
+          }),
+        ),
+      );
     };
     const taskActions = createTaskActions(config.db, logger, config.clock);
     attachTaskAdd(bot, config.db, taskActions, redrawTaskCanvas);
@@ -527,12 +567,14 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           secret: githubWebhookSecret,
           clock: config.clock,
           logger,
-          isolate: (run) =>
-            database.transaction().execute((trx) =>
+          isolate: async (run) => {
+            const touched: string[] = [];
+            const status = await database.transaction().execute((trx) =>
               run(
                 createEventJournal(trx, logger),
                 async (payload) => {
                   await mirrorGithubIssue(trx, payload, randomUUID());
+                  touched.push(payload.repository_id);
                 },
                 async (payload) => {
                   await mirrorGithubIssueLink(trx, payload);
@@ -542,15 +584,27 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
                 },
                 async (payload) => {
                   await mirrorGithubPullRequest(trx, payload, randomUUID());
+                  touched.push(payload.repository_id);
                 },
                 async (payload) => {
                   await mirrorGithubWorkflow(trx, payload);
+                  touched.push(payload.repository_id);
                 },
                 async (payload) => {
                   await mirrorGithubCommits(trx, payload, config.clock.now(), randomUUID);
+                  touched.push(payload.repository_id);
                 },
               ),
-            ),
+            );
+            if (wakeRepository !== undefined) {
+              for (const repositoryId of new Set(touched)) {
+                await wakeRepository(repositoryId).catch((error: unknown) => {
+                  logger.error('canvas.wake_failed', { repositoryId }, error);
+                });
+              }
+            }
+            return status;
+          },
         }),
     });
   }
@@ -574,7 +628,15 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   const reconcileSource = reconcileSourceOf(config);
   const reconcileLoop =
     database !== undefined && reconcileSource !== null
-      ? startReconcileLoop((now) => reconcileGithubMirror(database, logger, reconcileSource, now), config.clock, reconcileIntervalMs(), logger)
+      ? startReconcileLoop(
+          (now) =>
+            reconcileGithubMirror(database, logger, reconcileSource, now, randomUUID, (repositoryId) =>
+              wakeRepository === undefined ? Promise.resolve() : wakeRepository(repositoryId),
+            ),
+          config.clock,
+          reconcileIntervalMs(),
+          logger,
+        )
       : undefined;
   logger.info('process.started', {
     port: webhook.port,

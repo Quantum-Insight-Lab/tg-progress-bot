@@ -4,7 +4,7 @@ import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { noteCommandRejection } from './rejection.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
 import { TASK_MARK_ACTION } from '../projections/tasks-block.ts';
-import { callbackMessageId, canvasRedrawFailure, CANVAS_FULL_REPLY, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
+import { callbackMessageId, releaseCanvasPress, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 
 const MARK_DATA = new RegExp(`^task:${TASK_MARK_ACTION}:(?:([0-9a-f-]{36}):)?([1-9]\\d*)$`, 'i');
 
@@ -82,7 +82,7 @@ export function attachTaskMark(bot: Bot, actions: TaskMarking, canvas?: CanvasRe
     const message = ctx.callbackQuery.message;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
     const messageId = callbackMessageId(message);
-    let notice: { text: string } | undefined;
+    let released = false;
     try {
       if (parsed === null || from.is_bot) return;
       const marked = await replyToTaskMark(
@@ -98,23 +98,24 @@ export function attachTaskMark(bot: Bot, actions: TaskMarking, canvas?: CanvasRe
         actions,
         parsed.projectId,
       );
-      if (marked !== null && canvas !== undefined) {
-        try {
-          await canvas.redraw({
-            projectId: marked.task.projectId,
-            assigneeId: marked.task.assigneeId,
-            causationId: marked.eventId,
-            cause: String(ctx.update.update_id),
-            ...(messageId === undefined ? {} : { messageId }),
-          });
-        } catch (error) {
-          const failure = canvasRedrawFailure(error);
-          if (failure === null) throw error;
-          if (failure === 'full') notice = { text: CANVAS_FULL_REPLY };
-        }
-      }
+      await releaseCanvasPress(
+        async () => {
+          released = true;
+          await ctx.answerCallbackQuery();
+        },
+        marked !== null && canvas !== undefined
+          ? () =>
+              canvas.redraw({
+                projectId: marked.task.projectId,
+                assigneeId: marked.task.assigneeId,
+                causationId: marked.eventId,
+                cause: String(ctx.update.update_id),
+                ...(messageId === undefined ? {} : { messageId }),
+              })
+          : null,
+      );
     } finally {
-      await ctx.answerCallbackQuery(notice);
+      if (!released) await ctx.answerCallbackQuery();
     }
   });
 }

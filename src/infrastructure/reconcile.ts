@@ -294,6 +294,7 @@ async function reconcileOne(
   now: Date,
   lastRunStartedAt: Date | null,
   nextId: () => string,
+  onRestored?: (repositoryId: string, restoredFacts: number) => Promise<void>,
 ): Promise<void> {
   if (!reconcileIsDue(lastRunStartedAt, now)) return;
   const remote = await source.read(repository, now);
@@ -312,6 +313,7 @@ async function reconcileOne(
   });
   if (restoredFacts === null) return;
   logger.info('reconcile.repository', { repositoryId: repository.id, readFacts: readFactsOf(remote), restoredFacts });
+  if (restoredFacts > 0 && onRestored !== undefined) await onRestored(repository.id, restoredFacts);
 }
 
 /** Сколько фактов GitHub отдал сверке: issues, pull request, коммиты и CI основной ветки. */
@@ -332,13 +334,14 @@ export async function reconcileGithubMirror(
   source: GithubReconcileSource,
   now: Date,
   nextId: () => string = randomUUID,
+  onRestored?: (repositoryId: string, restoredFacts: number) => Promise<void>,
 ): Promise<void> {
   const repositories = await repositoriesOf(db);
   const runs = await lastRuns(db);
   const failures: unknown[] = [];
   for (const repository of repositories) {
     try {
-      await reconcileOne(db, logger, source, repository, now, runs.get(repository.id) ?? null, nextId);
+      await reconcileOne(db, logger, source, repository, now, runs.get(repository.id) ?? null, nextId, onRestored);
     } catch (error) {
       logger.error(
         'reconcile.repository_failed',

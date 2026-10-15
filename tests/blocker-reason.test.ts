@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { STALE_DAYS } from '../src/config/constants.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../src/domain/shared/errors.ts';
-import { projectCalendarDate, projectDaysBetween } from '../src/domain/shared/project-time.ts';
+import { projectCalendarDate, projectDaysBetween, workingDaysBetween } from '../src/domain/shared/project-time.ts';
 import { withBlockerReason } from '../src/domain/tasks/blocker.ts';
 import { questionReplyForTask } from '../src/domain/tasks/blocker-answer.ts';
 import { GITHUB_FACT_TYPES } from '../src/domain/tasks/github-origin.ts';
@@ -64,9 +64,9 @@ const quietReviewId = '00000000-0000-4000-8000-0000000000b6';
 const blockerId = '00000000-0000-4000-8000-0000000000c1';
 
 const created = new Date('2026-09-27T20:00:00.000Z');
-const now = new Date('2026-09-28T22:00:00.000Z');
-const nextDay = new Date('2026-09-29T22:00:00.000Z');
-const twoDaysLater = new Date('2026-09-30T22:00:00.000Z');
+const now = new Date('2026-09-29T22:00:00.000Z');
+const nextDay = new Date('2026-10-01T22:00:00.000Z');
+const twoDaysLater = new Date('2026-10-04T22:00:00.000Z');
 const topic = 42;
 const telegramChatId = '-1001234567890';
 const questionDay = 3;
@@ -361,7 +361,7 @@ describe('напоминание руководителям', () => {
   });
 
   it('INV-10 напоминание только о REVIEW дольше STALE_DAYS и не чаще того же порога', () => {
-    expect(projectDaysBetween(created, now, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(workingDaysBetween(created, now, 'Europe/Moscow')).toBe(STALE_DAYS);
     expect(projectDaysBetween(created, now, 'Etc/UTC')).toBe(STALE_DAYS - 1);
     const waiting = [{ type: EVENT_TYPES.TASK_CHECKED, occurredAt: created }];
     expect(reviewWaitingSince(waiting)?.toISOString()).toBe(created.toISOString());
@@ -418,7 +418,7 @@ describe('напоминание руководителям', () => {
       leadIds: [leadId],
       now: nextDay,
     })).toBeNull();
-    expect(projectDaysBetween(now, twoDaysLater, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(workingDaysBetween(now, twoDaysLater, 'Europe/Moscow')).toBe(STALE_DAYS);
     expect(decideReviewReminder({
       status: TASK_STATUS_REVIEW,
       taskId: reviewId,
@@ -477,7 +477,7 @@ describe('напоминание руководителям', () => {
     expect(await eventsOf(handle.db, EVENT_TYPES.REVIEW_REMINDED)).toHaveLength(1);
     await remindStaleReviews(handle.db, silentLogger, twoDaysLater, async () => undefined);
     expect(await eventsOf(handle.db, EVENT_TYPES.REVIEW_REMINDED)).toHaveLength(2);
-    expect(projectDaysBetween(now, nextDay, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
+    expect(workingDaysBetween(now, nextDay, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
   });
 
   it('INV-22 повтор хода не пишет второе напоминание', async () => {

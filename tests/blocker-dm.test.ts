@@ -5,7 +5,7 @@ import { blockerAnswerRelay, privateBlockerQuestionText } from '../src/projectio
 import { privateChatMissing, sendPrivateBlockerQuestion } from '../src/telegram/blocker-question.ts';
 
 describe('вопрос о блокере в личку', () => {
-  it('R-1066 R-1067 вопрос в личку без кнопки, в тексте проект и номер', async () => {
+  it('R-963 R-1066 R-1067 вопрос в личку без кнопки и без звука', async () => {
     const calls: Array<{ chat: string; text: string; extra: unknown }> = [];
     const api = {
       sendMessage: async (chat: string | number, text: string, extra?: object) => {
@@ -24,7 +24,7 @@ describe('вопрос о блокере в личку', () => {
       {
         chat: '7620103880',
         text: privateBlockerQuestionText(7, 3, 'Rhythm layer'),
-        extra: undefined,
+        extra: { disable_notification: true },
       },
     ]);
     expect(calls[0]?.text).toContain('Rhythm layer');
