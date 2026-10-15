@@ -110,8 +110,8 @@ export function attachTaskPlan(bot: Bot, actions: TaskPlanning, canvas?: CanvasR
         );
         await releaseCanvasPress(
           async () => {
-            await ctx.answerCallbackQuery();
             released = true;
+            await ctx.answerCallbackQuery();
           },
           steered !== null && canvas !== undefined
             ? () =>

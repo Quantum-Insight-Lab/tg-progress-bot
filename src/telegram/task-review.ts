@@ -108,8 +108,8 @@ export function attachTaskReview(bot: Bot, actions: TaskReviewing, canvas?: Canv
       );
       await releaseCanvasPress(
         async () => {
-          await ctx.answerCallbackQuery();
           released = true;
+          await ctx.answerCallbackQuery();
         },
         reviewed !== null && canvas !== undefined
           ? () =>

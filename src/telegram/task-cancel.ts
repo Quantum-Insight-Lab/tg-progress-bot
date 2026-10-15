@@ -95,8 +95,8 @@ export function attachTaskCancel(bot: Bot, actions: TaskCancelling, canvas?: Can
       );
       await releaseCanvasPress(
         async () => {
-          await ctx.answerCallbackQuery();
           released = true;
+          await ctx.answerCallbackQuery();
         },
         cancelled !== null && canvas !== undefined
           ? () =>

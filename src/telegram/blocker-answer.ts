@@ -185,8 +185,8 @@ export function attachBlockerAnswer(
       );
       await releaseCanvasPress(
         async () => {
-          await ctx.answerCallbackQuery();
           released = true;
+          await ctx.answerCallbackQuery();
         },
         dismissed !== null && dismissed.applied && canvas !== undefined
           ? () =>

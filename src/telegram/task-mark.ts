@@ -100,8 +100,8 @@ export function attachTaskMark(bot: Bot, actions: TaskMarking, canvas?: CanvasRe
       );
       await releaseCanvasPress(
         async () => {
-          await ctx.answerCallbackQuery();
           released = true;
+          await ctx.answerCallbackQuery();
         },
         marked !== null && canvas !== undefined
           ? () =>
