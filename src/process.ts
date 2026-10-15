@@ -362,7 +362,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     deliverReports = (now) =>
       deliverDueReports(database, logger, now, renderReportDocuments, async (message) => {
         const pictures = message.pictures;
-        const method = pictures !== undefined && pictures.length > 0 ? 'sendRichMessage' : 'sendMessage';
+        const middle = message.middle;
+        const rich = (pictures !== undefined && pictures.length > 0) || (middle !== undefined && middle.length > 0);
+        const method = rich ? 'sendRichMessage' : 'sendMessage';
         await callTelegram(method, message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
       });
     bindRejectionNote({

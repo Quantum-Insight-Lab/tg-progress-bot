@@ -8,7 +8,7 @@ import {
   CANVAS_PICTURE_WIDTH,
 } from '../config/constants.ts';
 import { topicDivergenceShown, type TopicProjectView } from '../projections/topic-canvas.ts';
-import { BLOCKER_DEFAULT_BRANCH_CI, blockerPullRequestText } from '../projections/blockers-block.ts';
+import { blockerPullRequestText } from '../projections/blockers-block.ts';
 import { DIVERGENCE_LINE } from '../projections/divergence-line.ts';
 import { GITHUB_LINE_DISCONNECTED, GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
 
@@ -144,10 +144,6 @@ export function githubHtml(projects: readonly TopicProjectView[]): string {
       rows.push(
         `<div class="reponame">${escapeHtml(line.name)}</div>${ciCell(line.ci)}<div class="count"><b>${String(line.openPullRequests)}</b> <span class="muted">PR</span></div><div class="count"><b>${String(line.commitsOnDay)}</b> <span class="muted">комм.</span></div>`,
       );
-      const repo = `${line.owner}/${line.name}`;
-      if (project.defaultBranchCiRed) {
-        reds.push(`<div class="line" data-row><span class="dot bad"></span><div><b>${escapeHtml(repo)}:</b> ${escapeHtml(BLOCKER_DEFAULT_BRANCH_CI)}</div></div>`);
-      }
       for (const pullRequest of project.stalledPullRequests) {
         reds.push(`<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(blockerPullRequestText(pullRequest))}</div></div>`);
       }

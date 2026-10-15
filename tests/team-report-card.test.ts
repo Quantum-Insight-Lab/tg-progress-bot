@@ -9,12 +9,13 @@ import {
   nowLine,
   quietLine,
   repoLine,
+  reportDetailBlocks,
   tasksLine,
   teamReportCard,
   type TeamReportInput,
   type TeamReportProject,
 } from '../src/projections/team-report-card.ts';
-import { reportPictureRich } from '../src/telegram/report.ts';
+import { reportMessageBlocks } from '../src/telegram/report.ts';
 
 const emptyShare = { completed: 0, remaining: 0, ratio: null };
 
@@ -250,6 +251,12 @@ describe('карточка командного отчёта', () => {
     expect(html).toContain('class="warn"');
     expect(html).toContain('#A04A00');
     expect(nowLine(card.cards[0]!)).not.toContain('#');
+    const progress = reportDetailBlocks(card).find((block) => JSON.stringify(block).includes('tg-progress-bot'));
+    const text = JSON.stringify(progress);
+    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'Сейчас:' }));
+    expect(text).toContain(JSON.stringify({ type: 'bold', text: '3-й день' }));
+    expect(text).toContain('1-й день');
+    expect(text).not.toContain(JSON.stringify({ type: 'bold', text: '1-й день' }));
   });
 
   it('R-1171 «Дальше:» без номера, не больше трёх, дальше «ещё K»', () => {
@@ -264,6 +271,7 @@ describe('карточка командного отчёта', () => {
     expect(only.cards).toHaveLength(1);
     expect(only.quiet).toHaveLength(0);
     expect(blockerLines(only.cards[0]!)).toEqual(['Блокер: нет доступа']);
+    expect(JSON.stringify(reportDetailBlocks(only))).toContain(JSON.stringify({ type: 'bold', text: 'Блокер:' }));
     expect(cardsHtml(only)).toContain('Блокер: нет доступа');
     expect(cardsHtml(only)).not.toContain('CI красный');
     expect(cardPhrases(card)).not.toContain('Блокер:');
@@ -342,12 +350,21 @@ describe('карточка командного отчёта', () => {
     ).toThrow(/не складываются/);
   });
 
-  it('R-1158 картинки карточки без клавиатуры канваса', () => {
-    const rich = reportPictureRich(3);
-    expect(rich.blocks).toHaveLength(3);
-    expect(rich.blocks.every((block) => block.type === 'photo')).toBe(true);
+  it('R-1158 шапка и репозитории — картинки, проекты посередине — details, не картинка', () => {
+    const middle = reportDetailBlocks(card);
+    const rich = reportMessageBlocks(2, middle);
+    expect(rich.blocks[0]).toEqual({ type: 'photo', photo: { type: 'photo', media: 'attach://shot0' } });
+    expect(rich.blocks.at(-1)).toEqual({ type: 'photo', photo: { type: 'photo', media: 'attach://shot1' } });
+    const names = middle.filter((block) => JSON.stringify(block).includes('"type":"details"'));
+    expect(names.length).toBeGreaterThan(0);
+    expect(middle.some((block) => JSON.stringify(block).includes('tg-progress-bot'))).toBe(true);
     expect(JSON.stringify(rich)).not.toContain('reply_markup');
     expect(JSON.stringify(rich)).not.toContain('Добавить задачу');
+    expect(JSON.stringify(middle)).toContain(JSON.stringify({ type: 'bold', text: 'Без движения:' }));
+    expect(JSON.stringify(middle)).toContain(JSON.stringify({ type: 'bold', text: 'Закрыто 3:' }));
+    expect(JSON.stringify(middle)).toContain(JSON.stringify({ type: 'bold', text: 'Задачи:' }));
+    expect(JSON.stringify(middle)).toContain(JSON.stringify({ type: 'bold', text: 'Дальше:' }));
+    expect(JSON.stringify(middle)).not.toContain(JSON.stringify({ type: 'bold', text: 'дальше:' }));
   });
 });
 

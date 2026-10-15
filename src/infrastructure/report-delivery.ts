@@ -31,7 +31,7 @@ import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } fro
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
-import { projectCalendarDate, projectDaysBetween } from '../domain/shared/project-time.ts';
+import { isTeamFriday, projectCalendarDate, projectDaysBetween, teamPeriodOpening, weekDayDates } from '../domain/shared/project-time.ts';
 import {
   TASK_STATUS_BLOCKED,
   TASK_STATUS_CANCELLED,
@@ -43,15 +43,16 @@ import {
 import { TASK_CANCEL_SYSTEM_ACTOR } from '../domain/tasks/cancel-task.ts';
 import { EVENT_TYPES } from '../events/index.ts';
 import { REPORT_CANCELLED_BY_SYSTEM } from '../projections/report-tasks-line.ts';
-import { teamReportCard } from '../projections/team-report-card.ts';
-import { paintTeamReport } from './report-card-picture.ts';
+import { reportDetailBlocks, teamReportCard } from '../projections/team-report-card.ts';
+import { weekReportBody, weekReportCard } from '../projections/week-report-card.ts';
+import { paintTeamReport, paintWeekReport } from './report-card-picture.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { observeReportDeliveryFailure } from './stability.ts';
-import { reportWindows } from './zoned-day.ts';
+import { reportWindows, teamReportWindows } from './zoned-day.ts';
 
 interface ProjectRow {
   id: string;
@@ -536,6 +537,31 @@ async function backlogsByRepository(
   return found;
 }
 
+async function completedByDay(
+  db: Kysely<Database>,
+  repositoryIds: readonly string[],
+  timezone: string,
+  friday: string,
+): Promise<number[]> {
+  const dates = weekDayDates(friday);
+  const counts = dates.map(() => 0);
+  if (repositoryIds.length === 0 || !(await issuesTableReady(db))) return counts;
+  const rows = await db
+    .selectFrom('issues')
+    .select(['state', 'state_reason', 'closed_at'])
+    .where('repository_id', 'in', [...repositoryIds])
+    .execute();
+  for (const row of rows) {
+    if (row.state !== BACKLOG_ISSUE_CLOSED || row.state_reason !== BACKLOG_ISSUE_COMPLETED || row.closed_at === null) continue;
+    const day = projectCalendarDate(instantOf(row.closed_at), timezone);
+    const index = dates.indexOf(day);
+    const current = counts[index];
+    if (index < 0 || current === undefined) continue;
+    counts[index] = current + 1;
+  }
+  return counts;
+}
+
 async function documentsOf(db: Kysely<Database>, sections: readonly ReportSection[], now: Date): Promise<ReportDocument[]> {
   const documents: ReportDocument[] = [];
   for (const section of sections) {
@@ -549,6 +575,7 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
       shareAtEnd: loaded.shareAtEnd,
       remainderAtEnd: loaded.remainderAtEnd,
       projects: loaded.projects,
+      ...(loaded.weekColumns === null ? {} : { weekColumns: loaded.weekColumns }),
     });
   }
   return documents;
@@ -563,9 +590,16 @@ async function projectFacts(
   shareAtStart: ReportShareFact;
   shareAtEnd: ReportShareFact;
   remainderAtEnd: ReportRemainderFact | null;
+  weekColumns: readonly number[] | null;
 }> {
   if (section.projectIds.length === 0) {
-    return { projects: [], shareAtStart: EMPTY_REPORT_SHARE, shareAtEnd: EMPTY_REPORT_SHARE, remainderAtEnd: null };
+    return {
+      projects: [],
+      shareAtStart: EMPTY_REPORT_SHARE,
+      shareAtEnd: EMPTY_REPORT_SHARE,
+      remainderAtEnd: null,
+      weekColumns: section.audience === 'team' && isTeamFriday(section.date) ? await completedByDay(db, [], section.timezone, section.date) : null,
+    };
   }
   const rows = await sql<ProjectRow>`
     SELECT id::text AS id, name, timezone, chat_id::text AS chat_id, repository_id
@@ -637,6 +671,7 @@ async function projectFacts(
         title: task.title,
         assigneeId: assignee.get(task.key) ?? '',
       })),
+      planned: current.planned.map((task) => ({ title: task.title, assigneeName: task.assigneeName })),
       reasons: current.reasons.map((reason) => ({ text: reason.text })),
       divergence: divergence.has(ref.id),
       repository: repositoryId === null ? null : (repositories.get(repositoryId) ?? null),
@@ -647,6 +682,10 @@ async function projectFacts(
     shareAtStart: overall.shareAtStart,
     shareAtEnd: overall.shareAtEnd,
     remainderAtEnd: overall.remainderAtEnd,
+    weekColumns:
+      section.audience === 'team' && isTeamFriday(section.date)
+        ? await completedByDay(db, repositoryIds, section.timezone, section.date)
+        : null,
   };
 }
 
@@ -663,22 +702,56 @@ async function commitReport(
   });
 }
 
-function messageOf(telegramChatId: string, topicId: number | null, text: string, pictures?: readonly Buffer[]): ReportMessage {
-  if (pictures === undefined || pictures.length === 0) return { telegramChatId, topicId, text };
-  return { telegramChatId, topicId, text, pictures };
+function messageOf(
+  telegramChatId: string,
+  topicId: number | null,
+  text: string,
+  delivery?: { pictures: readonly Buffer[]; middle: readonly unknown[] },
+): ReportMessage {
+  if (delivery === undefined) return { telegramChatId, topicId, text };
+  const message: ReportMessage = { telegramChatId, topicId, text };
+  if (delivery.pictures.length > 0) message.pictures = delivery.pictures;
+  if (delivery.middle.length > 0) message.middle = delivery.middle;
+  return message;
 }
 
-/** Командный суточный отчёт — картинки. Личный остаётся текстом. Без снимка остаётся прежний текст. */
-async function teamPictures(documents: readonly ReportDocument[], nowMs: number): Promise<readonly Buffer[] | undefined> {
+/** Командный суточный отчёт: шапка и репозитории картинкой, проекты — details. Личный остаётся текстом. */
+async function teamDelivery(
+  documents: readonly ReportDocument[],
+  nowMs: number,
+): Promise<{ pictures: Buffer[]; middle: unknown[] } | undefined> {
   if (!documents.some((document) => document.audience === 'team')) return undefined;
-  const shots: Buffer[] = [];
+  const pictures: Buffer[] = [];
+  const middle: unknown[] = [];
   for (const document of documents) {
     if (document.audience !== 'team') continue;
-    const painted = await paintTeamReport(teamReportCard(document), nowMs);
+    if (document.weekColumns !== undefined) {
+      const painted = await paintWeekReport(
+        weekReportCard({ ...document, monday: teamPeriodOpening(document.date), friday: document.date, columns: document.weekColumns }),
+        weekReportBody(
+          document.projects.map((project) => ({
+            name: project.name,
+            closed: project.backlog.closed,
+            confirmed: project.tasks.confirmed,
+            created: project.tasks.created,
+            now: project.now,
+            planned: project.planned,
+          })),
+        ),
+        nowMs,
+      );
+      if (painted === null) return undefined;
+      pictures.push(...painted);
+      continue;
+    }
+    const card = teamReportCard(document);
+    const painted = await paintTeamReport(card, nowMs);
     if (painted === null) return undefined;
-    shots.push(...painted);
+    pictures.push(...painted);
+    middle.push(...reportDetailBlocks(card));
   }
-  return shots.length === 0 ? undefined : shots;
+  if (pictures.length === 0 && middle.length === 0) return undefined;
+  return { pictures, middle };
 }
 
 /** `/report` в личке или в группе. Текст — проекция фактов, повтор ключа молчит. */
@@ -721,12 +794,12 @@ export function createReportCommands(db: Kysely<Database>, logger: Logger, clock
         group,
         projects: refs,
         idempotencyKey: input.idempotencyKey,
-        windows: reportWindows(now),
+        windows: teamReportWindows(now),
       });
       const documents = await documentsOf(db, command.sections, now);
       const applied = await commitReport(db, logger, now, command);
       if (!applied) return null;
-      return messageOf(command.telegramChatId, command.topicId, render(documents), await teamPictures(documents, now.getTime()));
+      return messageOf(command.telegramChatId, command.topicId, render(documents), await teamDelivery(documents, now.getTime()));
     },
   };
 }
@@ -766,7 +839,7 @@ export async function deliverDueReports(db: Kysely<Database>, logger: Logger, no
         rows.map((row) => row.id),
         now,
         sent,
-        reportWindows(now),
+        teamReportWindows(now),
       );
       if (decision === null) continue;
       const documents = await documentsOf(
@@ -780,6 +853,7 @@ export async function deliverDueReports(db: Kysely<Database>, logger: Logger, no
             projectIds: decision.projectIds,
             periodStart: decision.periodStart,
             periodEnd: decision.periodEnd,
+            timezone: slot.timezone,
           },
         ],
         now,
@@ -800,7 +874,7 @@ export async function deliverDueReports(db: Kysely<Database>, logger: Logger, no
       if (!applied) continue;
       sent.add(decision.idempotencyKey);
       try {
-        await send(messageOf(decision.telegramChatId, decision.topicId, render(documents), await teamPictures(documents, now.getTime())));
+        await send(messageOf(decision.telegramChatId, decision.topicId, render(documents), await teamDelivery(documents, now.getTime())));
       } catch (error) {
         await observeReportDeliveryFailure(db, logger, now, {
           target: 'group',

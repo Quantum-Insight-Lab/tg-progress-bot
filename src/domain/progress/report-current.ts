@@ -100,6 +100,14 @@ export interface ReportNextTask {
   title: string;
 }
 
+/** Все задачи `PLANNED`, в том же порядке, что «Дальше», без обрезки. */
+export interface ReportPlannedTask {
+  key: string;
+  number: number;
+  title: string;
+  assigneeName: string | null;
+}
+
 /** Причина блокера. Текст ответа, без номера задачи. */
 export interface ReportRiskReason {
   key: string;
@@ -122,6 +130,7 @@ export interface ReportRiskPullRequest {
 export interface ReportCurrent {
   now: ReportNowTask[];
   next: ReportNextTask[];
+  planned: ReportPlannedTask[];
   reasons: ReportRiskReason[];
   defaultBranchCiRed: boolean;
   pullRequests: ReportRiskPullRequest[];
@@ -295,11 +304,12 @@ export function reportCurrent(facts: readonly ReportCurrentFact[]): ReportCurren
       assigneeName: task.assigneeName,
     }));
 
-  const next = tasks
+  const planned = tasks
     .filter((task) => task.status === STATUS_PLANNED)
     .sort(nextFirst)
-    .slice(0, REPORT_NEXT_TASKS)
-    .map((task) => ({ key: task.key, number: task.number, title: task.title }));
+    .map((task) => ({ key: task.key, number: task.number, title: task.title, assigneeName: task.assigneeName }));
+
+  const next = planned.slice(0, REPORT_NEXT_TASKS).map((task) => ({ key: task.key, number: task.number, title: task.title }));
 
   const reasons: ReportRiskReason[] = [];
   const blocked = tasks.filter((task) => task.status === STATUS_BLOCKED).sort(byNumber);
@@ -315,5 +325,5 @@ export function reportCurrent(facts: readonly ReportCurrentFact[]): ReportCurren
     return 0;
   });
 
-  return { now, next, reasons, defaultBranchCiRed, pullRequests };
+  return { now, next, planned, reasons, defaultBranchCiRed, pullRequests };
 }
