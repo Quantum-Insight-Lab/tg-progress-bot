@@ -1,6 +1,7 @@
 import { CANVAS_PICTURE_WIDTH } from '../config/constants.ts';
 import { canvasPictureFresh, paintHtml, PICTURE_FONTS } from './canvas-picture.ts';
 import {
+  blockerLines,
   closedLine,
   nextLine,
   quietLine,
@@ -86,8 +87,9 @@ function cardHtml(card: TeamReportProjectCard): string {
   const closed = closedLine(card);
   const tasks = tasksLine(card);
   const now = card.now.length === 0 ? '' : `<p>Сейчас: ${card.now.map(runHtml).join(' · ')}</p>`;
+  const blockers = blockerLines(card).map((line) => marked(line)).join('');
   const next = nextLine(card);
-  return `<article class="card" data-row><h2>${escapeHtml(card.name)}</h2>${closed === null ? '' : marked(closed)}${tasks === null ? '' : marked(tasks)}${now}${next === null ? '' : marked(next)}</article>`;
+  return `<article class="card" data-row><h2>${escapeHtml(card.name)}</h2>${closed === null ? '' : marked(closed)}${tasks === null ? '' : marked(tasks)}${now}${blockers}${next === null ? '' : marked(next)}</article>`;
 }
 
 /** Тёмная шапка: дата, общая доля, полоса на проект с репозиторием. */

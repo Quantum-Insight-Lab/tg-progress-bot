@@ -23,6 +23,8 @@ export interface TeamReportProject {
   };
   now: readonly { title: string; day: number; assigneeName: string | null }[];
   next: readonly { title: string }[];
+  /** Непустые причины блокеров. Красный CI и тихие PR сюда не входят. */
+  reasons: readonly { text: string }[];
   repository: TeamReportRepository | null;
 }
 
@@ -77,6 +79,7 @@ export interface TeamReportProjectCard {
   created: number;
   showTasks: boolean;
   now: readonly TeamReportNowRun[];
+  blockers: readonly string[];
   nextTitles: readonly string[];
   nextMore: number;
 }
@@ -168,8 +171,21 @@ function nowRuns(project: TeamReportProject): TeamReportNowRun[] {
   return runs;
 }
 
+function blockerTexts(project: TeamReportProject): string[] {
+  return project.reasons.flatMap((reason) => {
+    const text = reason.text.trim();
+    return text.length === 0 ? [] : [text];
+  });
+}
+
 function hasCard(project: TeamReportProject): boolean {
-  return project.backlog.closed.length > 0 || project.tasks.confirmed > 0 || project.tasks.created > 0 || project.now.length > 0;
+  return (
+    project.backlog.closed.length > 0 ||
+    project.tasks.confirmed > 0 ||
+    project.tasks.created > 0 ||
+    project.now.length > 0 ||
+    blockerTexts(project).length > 0
+  );
 }
 
 function cardOf(project: TeamReportProject): TeamReportProjectCard {
@@ -184,6 +200,7 @@ function cardOf(project: TeamReportProject): TeamReportProjectCard {
     created: project.tasks.created,
     showTasks: project.tasks.confirmed > 0 || project.tasks.created > 0,
     now: nowRuns(project),
+    blockers: blockerTexts(project),
     nextTitles: next.titles,
     nextMore: next.more,
   };
@@ -299,6 +316,11 @@ export function nowLine(card: TeamReportProjectCard): string | null {
   return `Сейчас: ${card.now.map(runText).join(' · ')}`;
 }
 
+/** «Блокер:» — текст причины, без номера задачи. Пустая причина строку не занимает. */
+export function blockerLines(card: TeamReportProjectCard): string[] {
+  return card.blockers.map((text) => `Блокер: ${text}`);
+}
+
 /** «Дальше:» без номеров, не больше трёх названий. */
 export function nextLine(card: TeamReportProjectCard): string | null {
   if (card.nextTitles.length === 0 && card.nextMore < 1) return null;
@@ -332,7 +354,9 @@ export function cardPhrases(card: TeamReportCard): string {
   const bars = card.bars.map((bar) => `${bar.name} ${bar.right}${bar.closed > 0 ? ` +${String(bar.closed)} закрыто` : ''}`);
   const loose = card.withoutRepo === null ? [] : [`без репо: ${card.withoutRepo}`];
   const cards = card.cards.flatMap((item) =>
-    [item.name, closedLine(item), tasksLine(item), nowLine(item), nextLine(item)].filter((line): line is string => line !== null),
+    [item.name, closedLine(item), tasksLine(item), nowLine(item), ...blockerLines(item), nextLine(item)].filter(
+      (line): line is string => line !== null,
+    ),
   );
   const quiet = quietLine(card.quiet);
   return [head, ...bars, ...loose, ...cards, ...(quiet === null ? [] : [quiet]), ...card.repos.map(repoLine)].join('\n');

@@ -26,7 +26,7 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   };
   const flushReasons = (): void => {
     if (reasons.length === 0) return;
-    const summary: unknown[] = [{ type: 'bold', text: `⛔️ ${BLOCKERS_BLOCK_HEADING}` }];
+    const summary: unknown[] = [{ type: 'bold', text: BLOCKERS_BLOCK_HEADING }];
     for (const text of reasons) summary.push('\n', text);
     blocks.push({
       type: 'details',
