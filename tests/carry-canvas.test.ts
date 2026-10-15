@@ -67,7 +67,7 @@ const yesterdayItemId = '00000000-0000-4000-8000-0000000000d1';
 
 const early = new Date('2026-09-28T20:30:00.000Z');
 const later = new Date('2026-09-28T22:00:00.000Z');
-const staleFrom = new Date('2026-09-27T20:00:00.000Z');
+const staleFrom = new Date('2026-09-24T20:00:00.000Z');
 
 const moscowYesterday: Canvas = {
   id: moscowYesterdayId,
