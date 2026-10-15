@@ -3,12 +3,20 @@ import { taskDayMark } from './tasks-block.ts';
 /** Кнопка под вопросом о блокере. Нажатие разбирает следующий акт. */
 export const NO_BLOCKER_LABEL = 'нет блокера';
 
+/** Как ответить в личке: отдельное сообщение бот не считает ответом. */
+export const BLOCKER_REPLY_HINT = 'Ответьте реплаем на это сообщение.';
+
 /** «задача N не двигается K-й день, что мешает?» Имя проекта стоит перед этой фразой, когда оно есть. */
 export function blockerQuestionText(taskNumber: number, day: number, projectName?: string): string {
   const line = `задача ${String(taskNumber)} не двигается ${taskDayMark(day)}, что мешает?`;
   const name = projectName?.trim() ?? '';
   if (name.length === 0) return line;
   return `${name}: ${line}`;
+}
+
+/** Вопрос в личку: та же фраза и строка, что делать. */
+export function privateBlockerQuestionText(taskNumber: number, day: number, projectName?: string): string {
+  return `${blockerQuestionText(taskNumber, day, projectName)}\n${BLOCKER_REPLY_HINT}`;
 }
 
 /** Пересказ ответа руководителю: кто, проект, номер и текст. */
@@ -21,7 +29,7 @@ export function noBlockerButton(taskNumber: number): { label: string; callbackDa
   return { label: NO_BLOCKER_LABEL, callbackData: `task:noblock:${String(taskNumber)}` };
 }
 
-const QUESTION = /^(?:(.+): )?(?:задача )?([1-9]\d*) не двигается ([1-9]\d*)-й день, что мешает\?$/;
+const QUESTION = /^(?:(.+): )?(?:задача )?([1-9]\d*) не двигается ([1-9]\d*)-й день, что мешает\?(?:\n[\s\S]*)?$/;
 const NO_BLOCKER_DATA = /^task:noblock:([1-9]\d*)$/;
 
 /** Вопрос бота о блокере. Чужой текст вопросом не считается. */

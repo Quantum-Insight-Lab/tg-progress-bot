@@ -43,6 +43,8 @@ import {
 import { TASK_CANCEL_SYSTEM_ACTOR } from '../domain/tasks/cancel-task.ts';
 import { EVENT_TYPES } from '../events/index.ts';
 import { REPORT_CANCELLED_BY_SYSTEM } from '../projections/report-tasks-line.ts';
+import { teamReportCard } from '../projections/team-report-card.ts';
+import { paintTeamReport } from './report-card-picture.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
@@ -661,8 +663,22 @@ async function commitReport(
   });
 }
 
-function messageOf(telegramChatId: string, topicId: number | null, text: string): ReportMessage {
-  return { telegramChatId, topicId, text };
+function messageOf(telegramChatId: string, topicId: number | null, text: string, pictures?: readonly Buffer[]): ReportMessage {
+  if (pictures === undefined || pictures.length === 0) return { telegramChatId, topicId, text };
+  return { telegramChatId, topicId, text, pictures };
+}
+
+/** Командный суточный отчёт — картинки. Личный остаётся текстом. Без снимка остаётся прежний текст. */
+async function teamPictures(documents: readonly ReportDocument[], nowMs: number): Promise<readonly Buffer[] | undefined> {
+  if (!documents.some((document) => document.audience === 'team')) return undefined;
+  const shots: Buffer[] = [];
+  for (const document of documents) {
+    if (document.audience !== 'team') continue;
+    const painted = await paintTeamReport(teamReportCard(document), nowMs);
+    if (painted === null) return undefined;
+    shots.push(...painted);
+  }
+  return shots.length === 0 ? undefined : shots;
 }
 
 /** `/report` в личке или в группе. Текст — проекция фактов, повтор ключа молчит. */
@@ -710,7 +726,7 @@ export function createReportCommands(db: Kysely<Database>, logger: Logger, clock
       const documents = await documentsOf(db, command.sections, now);
       const applied = await commitReport(db, logger, now, command);
       if (!applied) return null;
-      return messageOf(command.telegramChatId, command.topicId, render(documents));
+      return messageOf(command.telegramChatId, command.topicId, render(documents), await teamPictures(documents, now.getTime()));
     },
   };
 }
@@ -784,7 +800,7 @@ export async function deliverDueReports(db: Kysely<Database>, logger: Logger, no
       if (!applied) continue;
       sent.add(decision.idempotencyKey);
       try {
-        await send(messageOf(decision.telegramChatId, decision.topicId, render(documents)));
+        await send(messageOf(decision.telegramChatId, decision.topicId, render(documents), await teamPictures(documents, now.getTime())));
       } catch (error) {
         await observeReportDeliveryFailure(db, logger, now, {
           target: 'group',

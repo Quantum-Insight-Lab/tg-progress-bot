@@ -24,7 +24,7 @@ import { createMembership } from '../src/infrastructure/membership.ts';
 import { createProjectCreation } from '../src/infrastructure/projects.ts';
 import { createBlockerAnswerActions, createTaskActions } from '../src/infrastructure/tasks.ts';
 import { createUserRegistration } from '../src/infrastructure/users.ts';
-import { blockerQuestionText, parseBlockerQuestion } from '../src/projections/blocker-question.ts';
+import { blockerQuestionText, parseBlockerQuestion, privateBlockerQuestionText } from '../src/projections/blocker-question.ts';
 import { replyToBlockerReason, replyToNoBlocker } from '../src/telegram/blocker-answer.ts';
 import { silentLogger } from './log-lines.ts';
 
@@ -67,6 +67,10 @@ describe('вопрос о блокере', () => {
     expect(text).toBe('ЭКГ-патч: задача 1 не двигается 3-й день, что мешает?');
     expect(parseBlockerQuestion(text)).toEqual({ taskNumber: 1, day: 3 });
     expect(blockerQuestionText(7, 3)).toBe('задача 7 не двигается 3-й день, что мешает?');
+    expect(parseBlockerQuestion(privateBlockerQuestionText(2, 4, 'progress-bot'))).toEqual({
+      taskNumber: 2,
+      day: 4,
+    });
     expect(parseBlockerQuestion('progress-bot: задача 2 не двигается 4-й день, что мешает?')).toEqual({
       taskNumber: 2,
       day: 4,

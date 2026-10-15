@@ -67,7 +67,7 @@ import { attachChatBinding, sendSupergroupRequest } from './telegram/chat-bindin
 import { attachExecutorTopic } from './telegram/executor-topic.ts';
 import { attachReportsTopic } from './telegram/reports-topic.ts';
 import { attachSchedule } from './telegram/schedule.ts';
-import { attachReport, renderReportDocuments } from './telegram/report.ts';
+import { attachReport, renderReportDocuments, sendReportMessage } from './telegram/report.ts';
 import { attachProjectRepository, deliverProjectRepositoryStep } from './telegram/connect-repository.ts';
 import { attachInstallationRepositories } from './telegram/installation-repositories.ts';
 import { attachCanvasSettings, attachCanvasSettingsGate } from './telegram/canvas-settings.ts';
@@ -361,13 +361,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments));
     deliverReports = (now) =>
       deliverDueReports(database, logger, now, renderReportDocuments, async (message) => {
-        await callTelegram('sendMessage', message.telegramChatId, null, async () => {
-          if (message.topicId === null) {
-            await bot.api.sendMessage(message.telegramChatId, message.text);
-            return;
-          }
-          await bot.api.sendMessage(message.telegramChatId, message.text, { message_thread_id: message.topicId });
-        });
+        const pictures = message.pictures;
+        const method = pictures !== undefined && pictures.length > 0 ? 'sendRichMessage' : 'sendMessage';
+        await callTelegram(method, message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
       });
     bindRejectionNote({
       note(error, idempotencyKey, telegramUserId) {

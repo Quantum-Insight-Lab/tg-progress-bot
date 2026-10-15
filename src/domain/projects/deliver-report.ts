@@ -213,11 +213,12 @@ export interface ReportDocument {
   projects: readonly ReportProjectFacts[];
 }
 
-/** Куда уходит уже собранный текст. */
+/** Куда уходит уже собранный текст. Картинки командного отчёта заменяют текст, не дополняют его. */
 export interface ReportMessage {
   telegramChatId: string;
   topicId: number | null;
   text: string;
+  pictures?: readonly Buffer[];
 }
 
 export type ReportRenderer = (documents: readonly ReportDocument[]) => string;

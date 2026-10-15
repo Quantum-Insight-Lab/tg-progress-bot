@@ -1,5 +1,6 @@
 import { InlineKeyboard, type Api } from 'grammy';
 import type { CanvasRichMessage } from '../projections/canvas-message.ts';
+import { BLOCKERS_BLOCK_HEADING } from '../projections/blockers-block.ts';
 import { ADD_TASK_DATA, ADD_TASK_LABEL, CANVAS_SETTINGS_DATA, CANVAS_SETTINGS_LABEL } from '../projections/tasks-block.ts';
 
 export interface CanvasPictureFile {
@@ -12,6 +13,7 @@ export interface CanvasPictureFile {
 export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unknown[] } {
   const blocks: unknown[] = [];
   let group: { name: unknown; blocks: unknown[] } | null = null;
+  let reasons: unknown[] = [];
   const flush = (): void => {
     if (group === null) return;
     if (group.blocks.length > 0) {
@@ -22,7 +24,24 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
     }
     group = null;
   };
+  const flushReasons = (): void => {
+    if (reasons.length === 0) return;
+    const summary: unknown[] = [{ type: 'bold', text: `⛔️ ${BLOCKERS_BLOCK_HEADING}` }];
+    for (const text of reasons) summary.push('\n', text);
+    blocks.push({
+      type: 'details',
+      summary,
+      blocks: [{ type: 'paragraph', text: '' }],
+    });
+    reasons = [];
+  };
   for (const block of message.blocks) {
+    if (block.type === 'paragraph' && block.blockers === true) {
+      flush();
+      reasons.push(block.text);
+      continue;
+    }
+    flushReasons();
     if (block.type === 'paragraph' && block.group === 'start') {
       flush();
       group = { name: block.text, blocks: [] };
@@ -35,6 +54,7 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
     flush();
     blocks.push(block);
   }
+  flushReasons();
   flush();
   return { blocks };
 }

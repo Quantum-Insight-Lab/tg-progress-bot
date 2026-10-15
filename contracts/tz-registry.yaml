@@ -857,14 +857,7 @@ atoms:
   R-695: { kind: rule, scope: R-034 }
 
   # §7.2 Еженедельный отчёт — «Дальше» (R-055)
-  R-696:
-    kind: view
-    scope: R-055
-    decision: clarify
-    defect: D-5
-    note: >-
-      «Тот же состав за семь суток», но в макете нет строк «Сейчас», CI и счётчика «встало в блок»,
-      а «Риск» назван «Что замедлило». Не блокирует MVP — решается вместе с недельным отчётом.
+  R-696: { kind: view, scope: R-001 }
   R-697: { kind: rule, scope: R-055, decision: deferred }
   R-698: { kind: view, scope: R-055, decision: deferred }
   R-699: { kind: view, scope: R-055, decision: deferred }
@@ -1457,3 +1450,30 @@ atoms:
   R-1183: { kind: view, scope: R-001 }
   R-1184: { kind: view, scope: R-001 }
   R-1185: { kind: view, scope: R-001 }
+
+  # §7.2 пятничная карточка недели
+  R-1186: { kind: view, scope: R-001 }
+  R-1187: { kind: view, scope: R-001 }
+  R-1188: { kind: view, scope: R-001 }
+  R-1189: { kind: view, scope: R-001 }
+  R-1190: { kind: view, scope: R-001 }
+  R-1191: { kind: view, scope: R-001 }
+  R-1192: { kind: view, scope: R-001 }
+  R-1193: { kind: view, scope: R-001 }
+  R-1194: { kind: view, scope: R-001 }
+  R-1195: { kind: view, scope: R-001 }
+  R-1196: { kind: view, scope: R-001 }
+  R-1197: { kind: view, scope: R-001 }
+  R-1198: { kind: view, scope: R-001 }
+  R-1199: { kind: view, scope: R-001 }
+  R-1200: { kind: view, scope: R-001 }
+  R-1201: { kind: view, scope: R-001 }
+  R-1202: { kind: view, scope: R-001 }
+
+  # §5 канвас следует за событием, кнопка картинку не ждёт
+  R-1203: { kind: view, scope: R-001 }
+  R-1204: { kind: view, scope: R-001 }
+  R-1205: { kind: view, scope: R-001 }
+  R-1206: { kind: view, scope: R-001 }
+  R-1207: { kind: view, scope: R-001 }
+  R-1208: { kind: view, scope: R-001 }
