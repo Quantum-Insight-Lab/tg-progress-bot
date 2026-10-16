@@ -9,6 +9,9 @@ import { canvasHeading, type CanvasParagraph } from './canvas-message.ts';
 /** Заголовок блока. Пустой список абзац не занимает. */
 export const BLOCKERS_BLOCK_HEADING = 'Блокеры';
 
+/** Метка причины, чтобы соседние строки не сливались. */
+export const BLOCKER_REASON_MARK = '•';
+
 /** Красный CI основной git-ветки. Номера задачи в строке нет. */
 export const BLOCKER_DEFAULT_BRANCH_CI = 'CI основной ветки красный';
 

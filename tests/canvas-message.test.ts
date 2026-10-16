@@ -14,12 +14,14 @@ import {
 } from '../src/projections/canvas-message.ts';
 import { createTelegramBot } from '../src/telegram/bot.ts';
 import {
+  canvasDeliveryBlocks,
   canvasPhotoFileIds,
   canvasPhotos,
   editCanvasMessage,
   rememberPressedCanvasPhotos,
   sendCanvasMessage,
 } from '../src/telegram/canvas-message.ts';
+import { BLOCKER_REASON_MARK } from '../src/projections/blockers-block.ts';
 import { testBotInfo } from './bot-info.ts';
 
 const taskParagraph = renderCanvasMessage([
@@ -205,6 +207,29 @@ describe('B-6 канвас уходит в топик', () => {
         { text: 'Добавить задачу', callback_data: 'task:add' },
         { text: '🔐 Настройки', callback_data: 'canvas:settings' },
       ]],
+    });
+  });
+});
+
+describe('причины блокеров', () => {
+  it('R-1112 каждая причина начинается с •', () => {
+    const message = renderCanvasMessage([
+      { pieces: [{ kind: 'text', text: 'страшно' }], blockers: true },
+      { pieces: [{ kind: 'text', text: 'дизайн' }], blockers: true },
+    ]);
+    const delivered = canvasDeliveryBlocks(message).blocks;
+    expect(delivered).toContainEqual({
+      type: 'details',
+      summary: [
+        { type: 'bold', text: 'Блокеры' },
+        '\n',
+        `${BLOCKER_REASON_MARK} `,
+        'страшно',
+        '\n',
+        `${BLOCKER_REASON_MARK} `,
+        'дизайн',
+      ],
+      blocks: [{ type: 'paragraph', text: '' }],
     });
   });
 });

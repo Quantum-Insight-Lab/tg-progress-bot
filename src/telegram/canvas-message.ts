@@ -1,6 +1,6 @@
 import { InlineKeyboard, type Api } from 'grammy';
 import type { CanvasRichMessage } from '../projections/canvas-message.ts';
-import { BLOCKERS_BLOCK_HEADING } from '../projections/blockers-block.ts';
+import { BLOCKER_REASON_MARK, BLOCKERS_BLOCK_HEADING } from '../projections/blockers-block.ts';
 import { ADD_TASK_DATA, ADD_TASK_LABEL, CANVAS_SETTINGS_DATA, CANVAS_SETTINGS_LABEL } from '../projections/tasks-block.ts';
 
 export interface CanvasPictureFile {
@@ -27,7 +27,7 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   const flushReasons = (): void => {
     if (reasons.length === 0) return;
     const summary: unknown[] = [{ type: 'bold', text: BLOCKERS_BLOCK_HEADING }];
-    for (const text of reasons) summary.push('\n', text);
+    for (const text of reasons) summary.push('\n', `${BLOCKER_REASON_MARK} `, text);
     blocks.push({
       type: 'details',
       summary,

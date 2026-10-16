@@ -118,6 +118,7 @@ export function attachTaskReview(bot: Bot, actions: TaskReviewing, canvas?: Canv
                 assigneeId: reviewed.task.assigneeId,
                 causationId: reviewed.eventId,
                 cause: String(ctx.update.update_id),
+                ...(parsed.act === TASK_TRANSITION_CONFIRM ? { refreshPictures: true } : {}),
                 ...(messageId === undefined ? {} : { messageId }),
               })
           : null,
