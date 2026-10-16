@@ -757,7 +757,7 @@ describe('канвас выставляется в топик', () => {
     expect(text.indexOf('высокий поздний')).toBeLessThan(text.indexOf('обычный'));
     expect(text.indexOf('обычный')).toBeLessThan(text.indexOf('низкий'));
     expect(text).not.toMatch(/\n\d+ — /);
-    expect(text).toContain('в работу');
+    expect(text).not.toContain('в работу');
     expect(text).not.toContain('отменить');
     expect(text).not.toContain('task:priority:');
     expect(text).not.toContain('Чужой план');
@@ -1017,7 +1017,7 @@ describe('канвас выставляется в топик', () => {
     });
     expect(message.blocks.map((block) => visibleCanvas(block.text))).toEqual([
       'ПРОЕКТ: Альфа · 28.09',
-      '⚪️ Классификация сигнала · в план',
+      '⚪️ Классификация сигнала ⏬',
     ]);
   });
 

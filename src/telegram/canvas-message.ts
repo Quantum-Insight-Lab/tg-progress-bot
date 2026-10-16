@@ -2,6 +2,7 @@ import { InlineKeyboard, type Api } from 'grammy';
 import type { CanvasRichMessage } from '../projections/canvas-message.ts';
 import { BLOCKER_REASON_MARK, BLOCKERS_BLOCK_HEADING } from '../projections/blockers-block.ts';
 import { ADD_TASK_DATA, ADD_TASK_LABEL, CANVAS_SETTINGS_DATA, CANVAS_SETTINGS_LABEL } from '../projections/tasks-block.ts';
+import { customEmojiRejected, statusRingBlocks } from './canvas-status-ring.ts';
 
 export interface CanvasPictureFile {
   field: string;
@@ -151,23 +152,47 @@ export function canvasAddTaskKeyboard(): InlineKeyboard {
  * B-6. Канвас уходит методом `sendRichMessage` в топик (`message_thread_id`).
  * `sendChecklist` не вызывается. Под сообщением одна кнопка «Добавить задачу».
  */
-export async function sendCanvasMessage(
+async function sendRich(
   api: Pick<Api, 'sendRichMessage'>,
   topic: CanvasTopic,
-  message: CanvasRichMessage,
+  rich: { blocks: unknown[] },
 ): Promise<number> {
-  assertNoChecklist(message);
-  const sent = await api.sendRichMessage(topic.chatId, canvasDeliveryBlocks(message) as CanvasRichMessage, {
+  const sent = await api.sendRichMessage(topic.chatId, rich as CanvasRichMessage, {
     message_thread_id: topic.messageThreadId,
     reply_markup: canvasAddTaskKeyboard(),
   });
   return sent.message_id;
 }
 
+export async function sendCanvasMessage(
+  api: Pick<Api, 'sendRichMessage'>,
+  topic: CanvasTopic,
+  message: CanvasRichMessage,
+): Promise<number> {
+  assertNoChecklist(message);
+  const plain = canvasDeliveryBlocks(message);
+  const rings = statusRingBlocks(plain);
+  try {
+    return await sendRich(api, topic, rings);
+  } catch (error) {
+    if (rings === plain || !customEmojiRejected(error)) throw error;
+    return await sendRich(api, topic, plain);
+  }
+}
+
 /**
  * B-6. Уже выставленный канвас правится на месте: `editMessageText` с `rich_message`.
  * Второе сообщение не создаётся. Под сообщением остаётся кнопка «Добавить задачу».
  */
+async function editRich(
+  api: Pick<Api, 'editMessageText'>,
+  topic: CanvasTopic,
+  messageId: number,
+  rich: { blocks: unknown[] },
+): Promise<void> {
+  await api.editMessageText(topic.chatId, messageId, rich as CanvasRichMessage, { reply_markup: canvasAddTaskKeyboard() });
+}
+
 export async function editCanvasMessage(
   api: Pick<Api, 'editMessageText'>,
   topic: CanvasTopic,
@@ -176,12 +201,18 @@ export async function editCanvasMessage(
   photos?: CanvasPhotoIds,
 ): Promise<void> {
   assertNoChecklist(message);
-  const rich = photos === undefined ? canvasDeliveryBlocks(message) : canvasWithFileIds(message, photos);
-  await api.editMessageText(topic.chatId, messageId, rich as CanvasRichMessage, { reply_markup: canvasAddTaskKeyboard() });
+  const plain = photos === undefined ? canvasDeliveryBlocks(message) : canvasWithFileIds(message, photos);
+  const rings = statusRingBlocks(plain);
+  try {
+    await editRich(api, topic, messageId, rings);
+  } catch (error) {
+    if (rings === plain || !customEmojiRejected(error)) throw error;
+    await editRich(api, topic, messageId, plain);
+  }
 }
 
 /** Картинки уходят файлами `attach://`. grammY из вложенного rich message их не достаёт. */
-export async function postRichCanvas(
+async function postRichOnce(
   token: string,
   method: 'sendRichMessage' | 'editMessageText',
   fields: Record<string, string>,
@@ -205,8 +236,11 @@ export async function postRichCanvas(
   );
   for (const file of files) add(file.field, new Blob([new Uint8Array(file.data)]), file.name);
   const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
-  const body = (await response.json()) as { ok?: boolean; description?: string; result?: { message_id?: number } | boolean };
-  if (body.ok !== true) throw new Error(body.description ?? method);
+  const body = (await response.json()) as { ok?: boolean; error_code?: number; description?: string; result?: { message_id?: number } | boolean };
+  if (body.ok !== true) {
+    const description = body.description ?? method;
+    throw Object.assign(new Error(description), { error_code: body.error_code ?? 400, description });
+  }
   if (typeof body.result === 'boolean') return 0;
   const messageId = body.result?.message_id;
   if (method === 'sendRichMessage' && messageId === undefined) throw new Error(method);
@@ -216,4 +250,20 @@ export async function postRichCanvas(
     rememberCanvasPhotos(fields.chat_id, storedId, photos);
   }
   return messageId ?? 0;
+}
+
+export async function postRichCanvas(
+  token: string,
+  method: 'sendRichMessage' | 'editMessageText',
+  fields: Record<string, string>,
+  rich: { blocks: unknown[] },
+  files: readonly CanvasPictureFile[],
+): Promise<number> {
+  const rings = statusRingBlocks(rich);
+  try {
+    return await postRichOnce(token, method, fields, rings, files);
+  } catch (error) {
+    if (rings === rich || !customEmojiRejected(error)) throw error;
+    return await postRichOnce(token, method, fields, rich, files);
+  }
 }
