@@ -61,13 +61,72 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
 
 /** Табло сверху, GitHub снизу, между ними текст. */
 export function canvasWithPictures(message: CanvasRichMessage): { blocks: unknown[] } {
+  return canvasWithPhotoMedia(message, 'attach://board', 'attach://github');
+}
+
+/** Уже загруженные картинки: правка строк их не снимает и файл заново не шлёт. */
+export interface CanvasPhotoIds {
+  board: string;
+  github: string;
+}
+
+/** Табло и GitHub по `file_id`, без новой загрузки. */
+function canvasWithFileIds(message: CanvasRichMessage, photos: CanvasPhotoIds): { blocks: unknown[] } {
+  return canvasWithPhotoMedia(message, photos.board, photos.github);
+}
+
+function canvasWithPhotoMedia(message: CanvasRichMessage, board: string, github: string): { blocks: unknown[] } {
   return {
     blocks: [
-      { type: 'photo', photo: { type: 'photo', media: 'attach://board' } },
+      { type: 'photo', photo: { type: 'photo', media: board } },
       ...canvasDeliveryBlocks(message).blocks,
-      { type: 'photo', photo: { type: 'photo', media: 'attach://github' } },
+      { type: 'photo', photo: { type: 'photo', media: github } },
     ],
   };
+}
+
+const rememberedPhotos = new Map<string, CanvasPhotoIds>();
+
+function photoKey(chatId: string, messageId: number): string {
+  return `${chatId}:${String(messageId)}`;
+}
+
+/** `file_id` картинок этого сообщения. Пусто, пока канвас их не присылал. */
+export function canvasPhotos(chatId: string, messageId: number): CanvasPhotoIds | null {
+  return rememberedPhotos.get(photoKey(chatId, messageId)) ?? null;
+}
+
+export function rememberCanvasPhotos(chatId: string, messageId: number, photos: CanvasPhotoIds): void {
+  rememberedPhotos.set(photoKey(chatId, messageId), photos);
+}
+
+/** Две первые фотографии сообщения: табло и GitHub. */
+export function canvasPhotoFileIds(message: unknown): CanvasPhotoIds | null {
+  if (typeof message !== 'object' || message === null || !('rich_message' in message)) return null;
+  const rich = message.rich_message;
+  if (typeof rich !== 'object' || rich === null || !('blocks' in rich) || !Array.isArray(rich.blocks)) return null;
+  const ids: string[] = [];
+  for (const block of rich.blocks) {
+    if (typeof block !== 'object' || block === null || !('type' in block) || block.type !== 'photo' || !('photo' in block)) continue;
+    const photo = block.photo;
+    if (!Array.isArray(photo) || photo.length === 0) continue;
+    const last = photo[photo.length - 1];
+    if (typeof last !== 'object' || last === null || !('file_id' in last) || typeof last.file_id !== 'string' || last.file_id.length === 0) continue;
+    ids.push(last.file_id);
+  }
+  const board = ids[0];
+  const github = ids[1];
+  if (board === undefined || github === undefined) return null;
+  return { board, github };
+}
+
+/** Нажатие несёт сообщение канваса: запоминаем картинки, чтобы правка строк их не ждала. */
+export function rememberPressedCanvasPhotos(message: unknown, chatId: string | number | undefined): void {
+  if (chatId === undefined || typeof message !== 'object' || message === null || !('message_id' in message)) return;
+  if (typeof message.message_id !== 'number') return;
+  const photos = canvasPhotoFileIds(message);
+  if (photos === null) return;
+  rememberCanvasPhotos(String(chatId), message.message_id, photos);
 }
 
 /** Куда уходит канвас: чат супергруппы и топик исполнителя. */
@@ -114,9 +173,11 @@ export async function editCanvasMessage(
   topic: CanvasTopic,
   messageId: number,
   message: CanvasRichMessage,
+  photos?: CanvasPhotoIds,
 ): Promise<void> {
   assertNoChecklist(message);
-  await api.editMessageText(topic.chatId, messageId, canvasDeliveryBlocks(message) as CanvasRichMessage, { reply_markup: canvasAddTaskKeyboard() });
+  const rich = photos === undefined ? canvasDeliveryBlocks(message) : canvasWithFileIds(message, photos);
+  await api.editMessageText(topic.chatId, messageId, rich as CanvasRichMessage, { reply_markup: canvasAddTaskKeyboard() });
 }
 
 /** Картинки уходят файлами `attach://`. grammY из вложенного rich message их не достаёт. */
@@ -149,5 +210,10 @@ export async function postRichCanvas(
   if (typeof body.result === 'boolean') return 0;
   const messageId = body.result?.message_id;
   if (method === 'sendRichMessage' && messageId === undefined) throw new Error(method);
+  const storedId = messageId ?? Number(fields.message_id);
+  const photos = canvasPhotoFileIds(body.result);
+  if (fields.chat_id !== undefined && Number.isInteger(storedId) && storedId > 0 && photos !== null) {
+    rememberCanvasPhotos(fields.chat_id, storedId, photos);
+  }
   return messageId ?? 0;
 }

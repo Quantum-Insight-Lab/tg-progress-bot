@@ -83,6 +83,8 @@ export interface CanvasHome {
   /** Все проекты топика. Пусто — рисуется только текущий проект, как раньше. */
   topicProjects?: readonly CanvasTopicProject[];
   tempo?: number;
+  /** Ложь — правка только строк. Пусто и истина — картинка того же сообщения догоняет следом. */
+  refreshPictures?: boolean;
 }
 
 export interface ShownCanvas {
@@ -110,6 +112,8 @@ export interface ShowCanvasInput {
   drop?(telegramChatId: string, messageId: number): Promise<void>;
   /** Кнопка: править это сообщение, следующие сутки не выставлять. */
   messageId?: number;
+  /** Ложь — нажатие меняет строки и картинку не рисует. */
+  refreshPictures?: boolean;
 }
 
 interface SlotRow {
@@ -481,6 +485,7 @@ export async function showCanvas(db: Kysely<Database>, logger: Logger, input: Sh
           canvasDate: move.canvas.canvasDate,
           ...facts,
           ...(await topicPaint(db, move.canvas.topicId, input.assigneeId, move.canvas.canvasDate, telegramChatId, input.now)),
+          refreshPictures: input.refreshPictures !== false,
         },
         move.canvas.messageId,
       ),

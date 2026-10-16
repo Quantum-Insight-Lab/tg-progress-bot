@@ -77,7 +77,9 @@ import { attachGithubLogin, deliverGithubLoginPrompt } from './telegram/github-l
 import { attachParticipants } from './telegram/members.ts';
 import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
-import { canvasWithPictures, editCanvasMessage, postRichCanvas, sendCanvasMessage, type CanvasPictureFile } from './telegram/canvas-message.ts';
+import { canvasWithPictures, canvasPhotos, editCanvasMessage, postRichCanvas, rememberPressedCanvasPhotos, sendCanvasMessage, type CanvasPictureFile } from './telegram/canvas-message.ts';
+import { createCanvasRefresh } from './telegram/canvas-refresh.ts';
+import type { CanvasRichMessage } from './projections/canvas-message.ts';
 import { telegramProfilePhoto } from './telegram/profile-photo.ts';
 import { backlogShareParagraphs } from './projections/backlog-line.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
@@ -90,7 +92,7 @@ import { personLineFromPlace, personLineParagraphs } from './projections/person-
 import { planBlockParagraphs } from './projections/plan-block.ts';
 import { tasksBlockParagraphs } from './projections/tasks-block.ts';
 import { prepareCanvasMessage, prepareTopicCanvas } from './telegram/canvas-fit.ts';
-import { canvasPictures } from './infrastructure/canvas-picture.ts';
+import { canvasPictureCached, canvasPictures } from './infrastructure/canvas-picture.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
 import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
 import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
@@ -216,18 +218,28 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   const logger = config.logger;
   const bot = config.botInfo === undefined ? createTelegramBot(config.botToken) : createTelegramBot(config.botToken, config.botInfo);
   attachUpdateLog(bot, logger, config.clock);
+  bot.use((ctx, next) => {
+    rememberPressedCanvasPhotos(ctx.callbackQuery?.message, ctx.chat?.id);
+    return next();
+  });
+  const pictureKey = (home: CanvasHome): string => `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}`;
+  const loadPictures = (home: CanvasHome) => {
+    const projects = home.topicProjects;
+    if (projects === undefined || projects.length === 0) return Promise.resolve(null);
+    return canvasPictures(
+      pictureKey(home),
+      config.clock.now().getTime(),
+      projects,
+      home.tempo ?? 0,
+      home.person.name,
+      () => telegramProfilePhoto(config.botToken, home.person.telegramUserId),
+    );
+  };
   const paint = async (home: CanvasHome) => {
     const projects = home.topicProjects;
     if (projects !== undefined && projects.length > 0) {
       const tempo = home.tempo ?? 0;
-      const pictures = await canvasPictures(
-        `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}`,
-        config.clock.now().getTime(),
-        projects,
-        tempo,
-        home.person.name,
-        () => telegramProfilePhoto(config.botToken, home.person.telegramUserId),
-      );
+      const pictures = await loadPictures(home);
       const prepared = prepareTopicCanvas(topicCanvasRows(projects, tempo, pictures !== null, home.person.name));
       if (prepared.status === 'full' || pictures === null) return prepared;
       const files: CanvasPictureFile[] = [
@@ -264,6 +276,61 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       throw error;
     }
   }
+  const pictureFiles = (pictures: { board: Buffer; github: Buffer }): CanvasPictureFile[] => [
+    { field: 'board', data: pictures.board, name: 'board.png' },
+    { field: 'github', data: pictures.github, name: 'github.png' },
+  ];
+  const canvasRefresh = createCanvasRefresh<{
+    key: string;
+    eventId: string;
+    refreshPictures: boolean;
+    home: CanvasHome;
+    messageId: number;
+    message: CanvasRichMessage;
+  }>({
+    async editRows(wake) {
+      const ids = canvasPhotos(wake.home.telegramChatId, wake.messageId);
+      const topic = { chatId: wake.home.telegramChatId, messageThreadId: wake.home.topicId };
+      if (ids !== null) {
+        await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
+          editCanvasMessage(bot.api, topic, wake.messageId, wake.message, ids),
+        );
+        return;
+      }
+      const pictures = canvasPictureCached(pictureKey(wake.home)) ?? (await loadPictures(wake.home));
+      if (pictures !== null) {
+        await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
+          postRichCanvas(
+            config.botToken,
+            'editMessageText',
+            { chat_id: wake.home.telegramChatId, message_id: String(wake.messageId) },
+            canvasWithPictures(wake.message),
+            pictureFiles(pictures),
+          ).then(() => undefined),
+        );
+        return;
+      }
+      await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
+        editCanvasMessage(bot.api, topic, wake.messageId, wake.message),
+      );
+    },
+    paint: (wake) => loadPictures(wake.home),
+    async editPictures(wake, pictures) {
+      await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
+        postRichCanvas(
+          config.botToken,
+          'editMessageText',
+          { chat_id: wake.home.telegramChatId, message_id: String(wake.messageId) },
+          canvasWithPictures(wake.message),
+          pictureFiles(pictures),
+        ).then(() => undefined),
+      );
+    },
+    same: (left, right) => left.board.equals(right.board) && left.github.equals(right.github),
+    onPictureError(error) {
+      logger.error('canvas.picture', {}, error);
+    },
+  });
   const deliverCanvas = {
     async send(home: CanvasHome) {
       const painted = await paint(home);
@@ -287,30 +354,28 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       return { status: 'sent' as const, messageId, shrunk: painted.shrunk };
     },
     async edit(home: CanvasHome, messageId: number) {
-      const painted = await paint(home);
-      if (painted.status === 'full') return { status: 'full' as const };
-      if ('files' in painted && painted.files !== undefined) {
-        const files = painted.files;
+      const projects = home.topicProjects;
+      if (projects === undefined || projects.length === 0) {
+        const painted = await paint(home);
+        if (painted.status === 'full') return { status: 'full' as const };
         await callTelegram('editMessageText', home.telegramChatId, messageId, () =>
-          postRichCanvas(
-            config.botToken,
-            'editMessageText',
-            { chat_id: home.telegramChatId, message_id: String(messageId) },
-            canvasWithPictures(painted.message),
-            files,
-          ).then(() => undefined),
+          editCanvasMessage(bot.api, { chatId: home.telegramChatId, messageThreadId: home.topicId }, messageId, painted.message),
         );
         return { status: 'edited' as const, shrunk: painted.shrunk };
       }
-      await callTelegram('editMessageText', home.telegramChatId, messageId, () =>
-        editCanvasMessage(
-          bot.api,
-          { chatId: home.telegramChatId, messageThreadId: home.topicId },
-          messageId,
-          painted.message,
-        ),
-      );
-      return { status: 'edited' as const, shrunk: painted.shrunk };
+      const known = canvasPhotos(home.telegramChatId, messageId) !== null || canvasPictureCached(pictureKey(home)) !== null;
+      const layoutPictures = known || (await loadPictures(home)) !== null;
+      const prepared = prepareTopicCanvas(topicCanvasRows(projects, home.tempo ?? 0, layoutPictures, home.person.name));
+      if (prepared.status === 'full') return { status: 'full' as const };
+      await canvasRefresh.edit({
+        key: `${home.telegramChatId}:${String(home.topicId)}`,
+        eventId: randomUUID(),
+        refreshPictures: home.refreshPictures !== false && canvasPhotos(home.telegramChatId, messageId) !== null,
+        home,
+        messageId,
+        message: prepared.message,
+      });
+      return { status: 'edited' as const, shrunk: prepared.shrunk };
     },
   };
   let ensureToday: ((now: Date) => Promise<void>) | undefined;
@@ -412,6 +477,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       causationId: string;
       cause?: string;
       messageId?: number;
+      refreshPictures: boolean;
     }>(async (wake) => {
       try {
         await canvas.show({
@@ -422,6 +488,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           cause: wake.cause ?? null,
           send: deliverCanvas.send,
           edit: deliverCanvas.edit,
+          refreshPictures: wake.refreshPictures,
           ...(wake.messageId === undefined ? {} : { messageId: wake.messageId }),
         });
       } catch (error) {
@@ -440,8 +507,20 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       }
     });
     const redrawTaskCanvas = {
-      redraw(input: { projectId: string; assigneeId: string; causationId: string; cause?: string; messageId?: number }) {
-        return followCanvas.follow({ key: input.assigneeId, eventId: input.causationId, ...input });
+      redraw(input: {
+        projectId: string;
+        assigneeId: string;
+        causationId: string;
+        cause?: string;
+        messageId?: number;
+        refreshPictures?: boolean;
+      }) {
+        return followCanvas.follow({
+          key: input.assigneeId,
+          eventId: input.causationId,
+          ...input,
+          refreshPictures: input.refreshPictures === true,
+        });
       },
     };
     wakeRepository = async (repositoryId) => {
@@ -453,6 +532,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
             assigneeId: target.assigneeId,
             causationId: randomUUID(),
             cause: repositoryId,
+            refreshPictures: true,
           }),
         ),
       );
