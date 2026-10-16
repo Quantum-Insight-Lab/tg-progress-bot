@@ -297,6 +297,7 @@ describe('пятничная шапка', () => {
     expect(body.longest[0]?.warn).toBe(true);
     const text = JSON.stringify(weekDetailBlocks(body));
     expect(text).toContain('Дольше всех в работе');
+    expect(text).not.toContain('"type":"divider"');
     expect(text).toContain(JSON.stringify({ type: 'bold', text: '12' }));
     expect(text).not.toContain('ещё');
     expect(text).not.toContain('короткая');
@@ -344,7 +345,11 @@ describe('пятничная шапка', () => {
       { name: 'тихий', closed: [], confirmed: 0, created: 0, now: [], planned: [{ title: 'потом', assigneeName: 'Максим' }] },
     ]);
     expect(body.quiet).toBe('Без движения всю неделю: тихий');
-    expect(JSON.stringify(weekDetailBlocks(body))).not.toContain('дальше:');
+    const blocks = weekDetailBlocks(body) as { type: string }[];
+    expect(JSON.stringify(blocks)).not.toContain('дальше:');
+    const lastCard = blocks.map((block) => block.type).lastIndexOf('details');
+    expect(blocks[lastCard + 1]?.type).toBe('paragraph');
+    expect(blocks.filter((block) => block.type === 'divider')).toHaveLength(2);
   });
 
   it('R-1199 нет риска, бэклога, снято, сейчас и названий новых issues', () => {
