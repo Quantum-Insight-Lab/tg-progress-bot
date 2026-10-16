@@ -44,7 +44,7 @@ import { TASK_CANCEL_SYSTEM_ACTOR } from '../domain/tasks/cancel-task.ts';
 import { EVENT_TYPES } from '../events/index.ts';
 import { REPORT_CANCELLED_BY_SYSTEM } from '../projections/report-tasks-line.ts';
 import { reportDetailBlocks, teamReportCard } from '../projections/team-report-card.ts';
-import { weekReportBody, weekReportCard } from '../projections/week-report-card.ts';
+import { weekDetailBlocks, weekReportBody, weekReportCard } from '../projections/week-report-card.ts';
 import { paintTeamReport, paintWeekReport } from './report-card-picture.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
@@ -728,20 +728,24 @@ async function teamDelivery(
     if (document.weekColumns !== undefined) {
       const painted = await paintWeekReport(
         weekReportCard({ ...document, monday: teamPeriodOpening(document.date), friday: document.date, columns: document.weekColumns }),
-        weekReportBody(
-          document.projects.map((project) => ({
-            name: project.name,
-            closed: project.backlog.closed,
-            confirmed: project.tasks.confirmed,
-            created: project.tasks.created,
-            now: project.now,
-            planned: project.planned,
-          })),
-        ),
         nowMs,
       );
       if (painted === null) return undefined;
       pictures.push(...painted);
+      middle.push(
+        ...weekDetailBlocks(
+          weekReportBody(
+            document.projects.map((project) => ({
+              name: project.name,
+              closed: project.backlog.closed,
+              confirmed: project.tasks.confirmed,
+              created: project.tasks.created,
+              now: project.now,
+              planned: project.planned,
+            })),
+          ),
+        ),
+      );
       continue;
     }
     const card = teamReportCard(document);

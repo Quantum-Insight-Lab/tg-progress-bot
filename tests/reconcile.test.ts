@@ -389,7 +389,7 @@ describe('сверка пропущенной доставки', () => {
     };
     const snapshot = await remoteMirrorFromApi(api, { owner: 'acme', name: 'bot', defaultBranch: 'main' }, now);
     expect(snapshot.issues.map((item) => item.number)).toEqual([4]);
-    expect(snapshot.pullRequests).toMatchObject([{ number: 5, state: 'merged', ciStatus: CI_STATUS_SUCCESS, headBranch: 'feature' }]);
+    expect(snapshot.pullRequests).toMatchObject([{ number: 5, state: 'merged', ciStatus: CI_STATUS_SUCCESS, headBranch: 'feature', mergedAt: now.toISOString() }]);
     expect(snapshot.commits.map((item) => item.sha)).toEqual(['aaa']);
     expect(snapshot.defaultBranchCi).toBe(CI_STATUS_FAILURE);
     const missed = missedMirrorFacts(repositoryId, emptyMirror(), snapshot, now);
@@ -400,6 +400,39 @@ describe('сверка пропущенной доставки', () => {
       RECONCILE_FACT_COMMIT,
       RECONCILE_FACT_DEFAULT_BRANCH_CI,
     ]);
+  });
+
+  it('список pull request без флага merged, но с merged_at — смерженный', async () => {
+    const api: GithubReconcileApi = {
+      async issues() {
+        return [];
+      },
+      async pullRequests() {
+        return [
+          {
+            number: 401,
+            title: 'Кольца',
+            state: 'closed',
+            merged: null,
+            user: { login: 'ada' },
+            updated_at: now.toISOString(),
+            merged_at: now.toISOString(),
+            head: { ref: 'main', sha: 'abc' },
+          },
+        ];
+      },
+      async branches() {
+        return ['main'];
+      },
+      async commits() {
+        return [];
+      },
+      async latestConclusion() {
+        return null;
+      },
+    };
+    const snapshot = await remoteMirrorFromApi(api, { owner: 'acme', name: 'bot', defaultBranch: 'main' }, now);
+    expect(snapshot.pullRequests).toMatchObject([{ number: 401, state: 'merged', mergedAt: now.toISOString() }]);
   });
 
   it('INV-22 сверка догоняет коммит с другой git-ветки и не двоит общий sha', async () => {
