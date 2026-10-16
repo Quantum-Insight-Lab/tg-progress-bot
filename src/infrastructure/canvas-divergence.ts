@@ -1,6 +1,5 @@
 import { sql, type Kysely } from 'kysely';
 import {
-  canvasDivergenceDate,
   projectDiverges,
   type DivergenceCommit,
   type DivergenceIssue,
@@ -130,7 +129,7 @@ async function tasksOf(db: Kysely<Database>, projectId: string): Promise<Diverge
 
 /**
  * Горит ли строка расхождения на канвасе этой даты.
- * Чтение фактов. Статусы задач, блокеры и журнал не меняются.
+ * Сутки — дата канваса, не вчера. Статусы задач, блокеры и журнал не меняются.
  */
 export async function loadCanvasDivergence(
   db: Kysely<Database>,
@@ -140,7 +139,7 @@ export async function loadCanvasDivergence(
 ): Promise<boolean> {
   const repositoryId = await repositoryOf(db, projectId);
   if (repositoryId === null) return false;
-  const date = canvasDivergenceDate(canvasDate);
+  const date = canvasDate;
   return projectDiverges({
     project: { projectId, timezone, repositoryId },
     date,

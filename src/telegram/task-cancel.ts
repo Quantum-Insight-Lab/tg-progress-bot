@@ -105,6 +105,7 @@ export function attachTaskCancel(bot: Bot, actions: TaskCancelling, canvas?: Can
                 assigneeId: cancelled.task.assigneeId,
                 causationId: cancelled.eventId,
                 cause: String(ctx.update.update_id),
+                refreshPictures: true,
                 ...(messageId === undefined ? {} : { messageId }),
               })
           : null,

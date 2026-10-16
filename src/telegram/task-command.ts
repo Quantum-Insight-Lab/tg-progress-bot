@@ -132,6 +132,7 @@ async function finishCreated(
       assigneeId: created.task.assigneeId,
       causationId: created.eventId,
       cause: idempotencyKey,
+      refreshPictures: true,
       ...(canvasMessageId === undefined ? {} : { messageId: canvasMessageId }),
     });
   }

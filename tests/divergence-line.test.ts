@@ -1,7 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
-import { canvasDivergenceDate } from '../src/domain/progress/divergence.ts';
 import type { Database } from '../src/infrastructure/database.ts';
 import { assumeJournalRole } from '../src/infrastructure/db.ts';
 import { loadCanvasDivergence } from '../src/infrastructure/canvas-divergence.ts';
@@ -147,8 +146,7 @@ describe('строка расхождения на канвасе', () => {
     await Promise.all(opened.splice(0).map((item) => item.close()));
   });
 
-  it('INV-15 строка смотрит на закрытые сутки перед датой канваса', () => {
-    expect(canvasDivergenceDate(canvasDate)).toBe('2026-09-28');
+  it('INV-15 строка смотрит на сутки канваса', () => {
     expect(divergenceLineParagraphs(false)).toEqual([]);
   });
 
@@ -184,7 +182,7 @@ describe('строка расхождения на канвасе', () => {
     expect(quiet.message.blocks.map((block) => visible(block.text))).not.toContain(DIVERGENCE_LINE);
   });
 
-  it('INV-15 красный CI, чужой логин и ещё открытый день строку не зажигают; сигнал не меняет статусы и не создаёт блокер', async () => {
+  it('INV-15 R-508 сутки канваса зажигают строку, вчерашний день и чужой логин — нет; задача этих суток гасит', async () => {
     const handle = await openDb();
     opened.push(handle);
     await seed(handle.db);
@@ -193,15 +191,26 @@ describe('строка расхождения на канвасе', () => {
     expect(await eventCount(handle.db)).toBe(0);
     expect(await loadCanvasDivergence(handle.db, alphaId, canvasDate, timezone)).toBe(false);
 
-    await insertCommit(handle.db, '00000000-0000-4000-8000-0000000000f1', 'aaa1111', 'grace', closedDay);
+    await insertCommit(handle.db, '00000000-0000-4000-8000-0000000000f1', 'aaa1111', 'grace', openDay);
     expect(await loadCanvasDivergence(handle.db, alphaId, canvasDate, timezone)).toBe(false);
 
-    await insertCommit(handle.db, '00000000-0000-4000-8000-0000000000f2', 'bbb2222', 'ada', openDay);
+    await insertCommit(handle.db, '00000000-0000-4000-8000-0000000000f2', 'bbb2222', 'ada', closedDay);
     expect(await loadCanvasDivergence(handle.db, alphaId, canvasDate, timezone)).toBe(false);
 
-    await insertCommit(handle.db, '00000000-0000-4000-8000-0000000000f3', 'ccc3333', 'ada', closedDay);
+    await insertCommit(handle.db, '00000000-0000-4000-8000-0000000000f3', 'ccc3333', 'ada', openDay);
     expect(await loadCanvasDivergence(handle.db, alphaId, canvasDate, timezone)).toBe(true);
-    expect(await tasksOf(handle.db)).toEqual(tasks);
+
+    await sql`
+      INSERT INTO tasks (
+        id, project_id, number, title, status, priority, assignee_id, created_at, updated_at, completed_at
+      )
+      VALUES (
+        '00000000-0000-4000-8000-0000000000c2'::uuid, ${alphaId}::uuid, 2, 'сегодня', 'IN_PROGRESS', 'normal', ${adaId}::uuid,
+        ${openDay}::timestamptz, ${openDay}::timestamptz, NULL
+      )
+    `.execute(handle.db);
+    expect(await loadCanvasDivergence(handle.db, alphaId, canvasDate, timezone)).toBe(false);
+    expect((await tasksOf(handle.db))[0]?.status).toBe('IN_PROGRESS');
     expect(tasks[0]?.status).toBe('IN_PROGRESS');
     expect(await blockersOf(handle.db)).toEqual(blockers);
     expect(blockers).toHaveLength(1);

@@ -222,7 +222,12 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     rememberPressedCanvasPhotos(ctx.callbackQuery?.message, ctx.chat?.id);
     return next();
   });
-  const pictureKey = (home: CanvasHome): string => `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}`;
+  const pictureKey = (home: CanvasHome): string => {
+    const stamp = (home.topicProjects ?? [])
+      .map((project) => `${project.projectId}:${project.divergence ? '1' : '0'}:${String(project.tasks.length)}:${String(project.plan.length)}`)
+      .join('|');
+    return `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}:${stamp}`;
+  };
   const loadPictures = (home: CanvasHome) => {
     const projects = home.topicProjects;
     if (projects === undefined || projects.length === 0) return Promise.resolve(null);
