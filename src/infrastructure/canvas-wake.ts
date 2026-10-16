@@ -37,7 +37,7 @@ export async function existingCanvasTargets(
     FROM projects AS p
     JOIN project_members AS pm ON pm.project_id = p.id AND pm.topic_id IS NOT NULL
     JOIN canvases AS c ON c.assignee_id = pm.user_id AND c.topic_id = pm.topic_id
-    WHERE p.repository_id = ${repositoryId}::uuid
+    WHERE p.repository_id = ${repositoryId}
     ORDER BY pm.user_id, c.canvas_date DESC
   `.execute(db);
   return rows.rows
