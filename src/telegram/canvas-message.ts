@@ -9,18 +9,18 @@ export interface CanvasPictureFile {
   name: string;
 }
 
-/** Группа проекта уходит цитатой: имя и строки задач в одном блоке. Пустая группа не пишется. */
+/** Группа проекта: жирное имя и строки. Между группами разделитель. Пустая группа не пишется. */
 export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unknown[] } {
   const blocks: unknown[] = [];
   let group: { name: unknown; blocks: unknown[] } | null = null;
   let reasons: unknown[] = [];
+  let separated = false;
   const flush = (): void => {
     if (group === null) return;
     if (group.blocks.length > 0) {
-      blocks.push({
-        type: 'blockquote',
-        blocks: [{ type: 'paragraph', text: group.name }, ...group.blocks],
-      });
+      if (separated) blocks.push({ type: 'divider' });
+      blocks.push({ type: 'paragraph', text: group.name }, ...group.blocks);
+      separated = true;
     }
     group = null;
   };
