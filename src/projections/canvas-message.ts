@@ -49,7 +49,7 @@ export type CanvasRichText = string | CanvasTextButton | CanvasBoldText | Canvas
 export interface CanvasParagraphBlock {
   type: 'paragraph';
   text: CanvasRichText;
-  /** Шапка группы проекта или строка внутри неё. В Telegram уходит цитатой. */
+  /** Шапка группы проекта или строка внутри неё. Между группами в доставке стоит разделитель. */
   group?: 'start' | 'body';
   /** Причина блокера. Доставка собирает такие абзацы в details. */
   blockers?: true;

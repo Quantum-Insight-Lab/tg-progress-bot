@@ -40,6 +40,11 @@ function textOf(rows: ReturnType<typeof topicCanvasRows>): string {
     .join('\n');
 }
 
+function blockType(block: unknown): string {
+  if (typeof block !== 'object' || block === null || !('type' in block)) return '';
+  return typeof block.type === 'string' ? block.type : '';
+}
+
 function callbacks(rows: ReturnType<typeof topicCanvasRows>): string[] {
   return rows.flatMap((row) => row.paragraph.pieces.flatMap((piece) => (piece.kind === 'action' ? [piece.callbackData] : [])));
 }
@@ -138,7 +143,7 @@ describe('канвас топика', () => {
     expect(githubHtml([busy])).not.toContain('репозитории есть движение');
   });
 
-  it('R-1121 задачи проекта лежат в цитате, пустой проект не показывается', () => {
+  it('R-1121 между проектами разделитель, у одного проекта его нет, пустой проект не показывается', () => {
     const rows = topicCanvasRows(
       [...projects, project({ projectName: 'conveyor' })],
       0,
@@ -149,15 +154,18 @@ describe('канвас топика', () => {
     expect(text).toContain('progress-bot');
     expect(text).not.toContain('conveyor');
     expect(text).not.toContain('⬇️');
-    const message = renderCanvasMessage(rows.map((row) => row.paragraph));
-    const delivered = canvasDeliveryBlocks(message).blocks;
-    expect(delivered).toContainEqual({
-      type: 'blockquote',
-      blocks: expect.arrayContaining([
-        { type: 'paragraph', text: { type: 'bold', text: 'progress-bot' } },
-      ]) as unknown[],
-    });
-    expect(delivered.some((block) => JSON.stringify(block).includes('conveyor'))).toBe(false);
+    const delivered = canvasDeliveryBlocks(renderCanvasMessage(rows.map((row) => row.paragraph))).blocks;
+    const kinds = delivered.map((block) => blockType(block));
+    expect(kinds).not.toContain('blockquote');
+    expect(kinds.filter((kind) => kind === 'divider')).toEqual(['divider']);
+    const split = kinds.indexOf('divider');
+    expect(JSON.stringify(delivered.slice(0, split))).toContain('progress-bot');
+    expect(JSON.stringify(delivered.slice(split + 1))).toContain('sensor');
+    expect(JSON.stringify(delivered)).not.toContain('conveyor');
+    const alone = canvasDeliveryBlocks(
+      renderCanvasMessage(topicCanvasRows(projects.slice(0, 1), 0, true, 'Максим').map((row) => row.paragraph)),
+    ).blocks;
+    expect(alone.map((block) => blockType(block))).not.toContain('divider');
     expect(text).toContain('⚪️ Собрать');
     expect(text).toContain('🟡 Потом');
     expect(delivered).toContainEqual({
