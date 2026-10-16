@@ -1482,3 +1482,6 @@ atoms:
   R-1211: { kind: view, scope: R-001 }
   R-1212: { kind: view, scope: R-001 }
   R-1213: { kind: view, scope: R-001 }
+  R-1214: { kind: view, scope: R-001 }
+  R-1215: { kind: view, scope: R-018 }
+  R-1216: { kind: view, scope: R-018 }

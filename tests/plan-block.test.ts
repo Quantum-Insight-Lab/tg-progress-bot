@@ -98,8 +98,8 @@ describe('блок «План»', () => {
 
   it('R-495 его PLANNED', () => {
     expect(block).toHaveLength(2);
-    expect(firstRow(lines[1])).toBe(`${planFirstLine(highLine)} · в работу`);
-    expect(firstRow(lines[2])).toBe('🟡 На потом · в работу');
+    expect(firstRow(lines[1])).toBe(`${planFirstLine(highLine)}`);
+    expect(firstRow(lines[2])).toBe('🟡 На потом');
     expect(lines.join('\n')).toContain('🟡 Классификация сигнала');
     expect(lines.join('\n')).toContain('На потом');
   });
@@ -127,7 +127,8 @@ describe('блок «План»', () => {
         plan: planBlockParagraphs([{ ...highLine, number: 2, priority: TASK_PRIORITY_LOW }]),
       },
     });
-    expect(firstRow(linesOf(low)[1])).toContain('в работу');
+    expect(firstRow(linesOf(low)[1])).toContain('🟡');
+    expect(firstRow(linesOf(low)[1])).not.toContain('в работу');
     expect(secondRow(linesOf(low)[1])).toBe('');
     expect(TASK_PRIORITY_LOW).toBe('low');
     expect(secondRow(lines[2])).not.toMatch(/high|normal|low/);
@@ -135,12 +136,12 @@ describe('блок «План»', () => {
 
   it('R-580 «в работу» стоит в той же строке, что название', () => {
     const text = canvas.blocks[1]?.text ?? '';
-    expect(firstRow(visible(text))).toContain('в работу');
+    expect(firstRow(visible(text))).toContain('Классификация сигнала');
+    expect(firstRow(visible(text))).not.toContain(TASK_RESUME_LABEL);
     expect(secondRow(visible(text))).toBe('');
     const labels = buttonsOf(text).map((button) => button.button.text);
-    expect(labels).toEqual([TASK_RESUME_LABEL]);
-    expect(labels).toEqual(['в работу']);
-    const resume = buttonsOf(text).find((button) => button.button.text === 'в работу');
+    expect(labels).toEqual(['🟡']);
+    const resume = buttonsOf(text).find((button) => button.button.text === '🟡');
     expect(resume?.button.style).toBe(CANVAS_LINK_STYLE);
     expect(resume?.button.style).toBe('link');
     expect(resume?.button.callback_data).toBe(taskCanvasActionData(TASK_RESUME_ACTION, 7));
@@ -155,7 +156,7 @@ describe('блок «План»', () => {
 
   it('R-1054 R-1055 на второй строке плана нет приоритета и «отменить»', () => {
     const text = canvas.blocks[1]?.text ?? '';
-    expect(firstRow(visible(text))).toContain('в работу');
+    expect(firstRow(visible(text))).not.toContain(TASK_RESUME_LABEL);
     expect(secondRow(visible(text))).toBe('');
     expect(JSON.stringify(text)).not.toContain('task:priority:');
     expect(JSON.stringify(text)).not.toContain('task:cancel:');
@@ -169,14 +170,14 @@ describe('блок «План»', () => {
   it('R-1057 «в работу» переносится клиентом, бот строку не рвёт', () => {
     const line = visible(canvas.blocks[1]?.text ?? '');
     expect(line).not.toContain('\n');
-    expect(line.endsWith('в работу')).toBe(true);
+    expect(line.endsWith('Классификация сигнала')).toBe(true);
     expect(line).toContain('Классификация сигнала');
   });
 
   it('R-639 без кнопки галочки', () => {
     const pieces = block[0]?.pieces ?? [];
-    expect(pieces[0]).toEqual({ kind: 'text', text: '🟡 Классификация сигнала · ' });
-    expect(firstRow(lines[1])).toBe('🟡 Классификация сигнала · в работу');
+    expect(pieces[0]).toEqual({ kind: 'action', label: '🟡', callbackData: 'task:resume:7' });
+    expect(firstRow(lines[1])).toBe('🟡 Классификация сигнала');
     expect(firstRow(lines[1]).includes(TASK_OPEN_MARK)).toBe(false);
     expect(firstRow(lines[1]).includes(TASK_REVIEW_MARK)).toBe(false);
     expect(firstRow(lines[1]).includes('⚪️')).toBe(false);
@@ -190,14 +191,14 @@ describe('блок «План»', () => {
 
   it('R-1093 в плане круг 🟡, кнопки у него нет', () => {
     expect(planFirstLine(highLine)).toBe('🟡 Классификация сигнала');
-    expect(firstRow(lines[1])).toBe('🟡 Классификация сигнала · в работу');
-    expect(block[0]?.pieces[0]).toEqual({ kind: 'text', text: '🟡 Классификация сигнала · ' });
-    expect(buttonsOf(canvas.blocks[1]?.text ?? '').map((button) => button.button.text)).not.toContain('🟡');
+    expect(firstRow(lines[1])).toBe('🟡 Классификация сигнала');
+    expect(block[0]?.pieces[0]).toEqual({ kind: 'action', label: '🟡', callbackData: taskCanvasActionData(TASK_RESUME_ACTION, 7) });
+    expect(buttonsOf(canvas.blocks[1]?.text ?? '').map((button) => button.button.text)).toContain('🟡');
   });
 
   it('R-1086 день в плане — точки между названием и «в работу», строка с 🟡', () => {
-    expect(firstRow(lines[1])).toBe('🟡 Классификация сигнала · в работу');
-    expect(firstRow(lines[2])).toBe('🟡 На потом · в работу');
+    expect(firstRow(lines[1])).toBe('🟡 Классификация сигнала');
+    expect(firstRow(lines[2])).toBe('🟡 На потом');
     expect(lines.join('\n')).not.toContain('д.');
     expect(planFirstLine(highLine).startsWith('🟡')).toBe(true);
   });
@@ -217,10 +218,10 @@ describe('блок «План»', () => {
       }),
     );
     expect(rendered.slice(1).map(firstRow)).toEqual([
-      '🟡 высокий ранний · в работу',
-      '🟡 высокий поздний · в работу',
-      '🟡 обычный · в работу',
-      '🟡 низкий · в работу',
+      '🟡 высокий ранний',
+      '🟡 высокий поздний',
+      '🟡 обычный',
+      '🟡 низкий',
     ]);
   });
 });

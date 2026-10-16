@@ -899,7 +899,7 @@ describe('бот подтверждает и возвращает по callback'
     );
     expect(returned).toBe(200);
     expect((await tasksOf(fixture.db))[0]?.status).toBe(TASK_STATUS_IN_PROGRESS);
-    expect(JSON.stringify(calls.filter((call) => call.method === 'editMessageText').at(-1)?.payload)).toContain('в план');
+    expect(JSON.stringify(calls.filter((call) => call.method === 'editMessageText').at(-1)?.payload)).toMatch(/task:plan:(?:[0-9a-f-]{36}:)?1/);
     expect(JSON.stringify(calls.filter((call) => call.method === 'editMessageText').at(-1)?.payload)).not.toContain('task:confirm:1');
 
     await httpStatus(

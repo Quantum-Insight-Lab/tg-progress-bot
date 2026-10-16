@@ -654,7 +654,7 @@ describe('бот принимает план и приоритет по callback
     expect(postedCode).toBe(200);
     const posted = calls.find((call) => call.method === 'sendRichMessage');
     expect(JSON.stringify(posted?.payload)).toMatch(/task:plan:(?:[0-9a-f-]{36}:)?1/);
-    expect(JSON.stringify(posted?.payload)).toContain('в план');
+    expect(JSON.stringify(posted?.payload)).toContain('⏬');
     expect(JSON.stringify(posted?.payload)).not.toContain('task:priority:1');
     expect(JSON.stringify(posted?.payload)).not.toContain('task:cancel:1');
 
@@ -690,7 +690,7 @@ describe('бот принимает план и приоритет по callback
     expect(plannedPayload).not.toContain('План');
     expect(plannedPayload).toContain('Классификация сигнала');
     expect(plannedPayload).toMatch(/task:resume:(?:[0-9a-f-]{36}:)?1/);
-    expect(plannedPayload).toContain('в работу');
+    expect(plannedPayload).not.toContain('в работу');
     expect(plannedPayload).not.toContain('task:priority:1');
     expect(plannedPayload).not.toContain('отменить');
     expect(plannedPayload).not.toContain('high');

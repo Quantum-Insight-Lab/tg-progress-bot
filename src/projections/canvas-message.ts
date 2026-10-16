@@ -11,7 +11,7 @@ export const CANVAS_LINK_STYLE = 'link' as const;
 export type CanvasPiece =
   | { kind: 'text'; text: string }
   | { kind: 'bold'; text: string }
-  | { kind: 'action'; label: string; callbackData: string };
+  | { kind: 'action'; label: string; callbackData: string; markDay?: number };
 
 export interface CanvasParagraph {
   pieces: readonly CanvasPiece[];
@@ -32,6 +32,8 @@ export interface CanvasLinkButton {
   text: string;
   style: typeof CANVAS_LINK_STYLE;
   callback_data: string;
+  /** Календарный день задачи в работе. В Telegram не уходит: доставка ставит кольцо этого дня. */
+  mark_day?: number;
 }
 
 export interface CanvasTextButton {
@@ -91,13 +93,14 @@ function assertCheckboxDrawing(paragraph: CanvasParagraph): void {
   }
 }
 
-function linkButton(label: string, callbackData: string): CanvasTextButton {
+function linkButton(label: string, callbackData: string, markDay?: number): CanvasTextButton {
   return {
     type: 'button',
     button: {
       text: label,
       style: CANVAS_LINK_STYLE,
       callback_data: callbackData,
+      ...(markDay === undefined ? {} : { mark_day: markDay }),
     },
   };
 }
@@ -124,7 +127,7 @@ function paragraphText(pieces: readonly CanvasPiece[]): CanvasRichText {
     }
     hasAction = true;
     flush();
-    nodes.push(linkButton(piece.label, piece.callbackData));
+    nodes.push(linkButton(piece.label, piece.callbackData, piece.markDay));
   }
   if (!hasAction) return plain;
   flush();

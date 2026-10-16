@@ -9,10 +9,10 @@ export const TASK_OPEN_MARK = '⚪️';
 /** Блокер. Та же кнопка, отдельного бейджа нет. */
 export const TASK_BLOCKED_MARK = '🔴';
 
-/** Задача в плане. Кнопки у круга нет. */
+/** Задача в плане. Кнопка: нажатие переводит в работу. */
 export const TASK_PLAN_MARK = '🟡';
 
-/** На подтверждении. Кнопки у круга нет. */
+/** На подтверждении. Кнопка: нажатие подтверждает. */
 export const TASK_REVIEW_MARK = '🟢';
 
 const REVIEW = 'REVIEW';
@@ -29,14 +29,14 @@ export interface TaskFirstLine {
   projectId?: string;
 }
 
-/** «в план» — задача ещё не на подтверждении. */
-export const TASK_PLAN_LABEL = 'в план';
+/** «в план» — запасной знак иконки. Слова на канвасе нет. */
+export const TASK_PLAN_LABEL = '⏬';
 
-/** «подтвердить» — задача на подтверждении. */
+/** «подтвердить» на канвасе не печатается: это нажатие синего кольца. */
 export const TASK_CONFIRM_LABEL = 'подтвердить';
 
-/** «вернуть» — только у задачи на подтверждении. */
-export const TASK_RETURN_LABEL = 'вернуть';
+/** «вернуть» — запасной знак иконки. Слова на канвасе нет. */
+export const TASK_RETURN_LABEL = '↩️';
 
 /** Кнопка под задачами. Проект — тот, чей канвас нажали. */
 export const ADD_TASK_LABEL = 'Добавить задачу';
@@ -50,9 +50,6 @@ export const ADD_TASK_DATA = 'task:add';
 export const CANVAS_SETTINGS_LABEL = '🔐 Настройки';
 
 export const CANVAS_SETTINGS_DATA = 'canvas:settings';
-
-/** Промежуток между «подтвердить» и «вернуть». День задачи сюда не входит. */
-export const TASK_LINE_GAP = ' · ';
 
 const TASK_CANVAS_ACTIONS = {
   plan: TASK_PLAN_LABEL,
@@ -68,7 +65,7 @@ export const TASK_PRIORITY_ACTION = 'priority';
 /** ⚪️ или 🔴 на первой строке. Нажатие уводит на подтверждение. */
 export const TASK_MARK_ACTION = 'mark';
 
-/** «В работу»: возврат из плана. Кнопку рисует блок «План». */
+/** «В работу»: нажатие жёлтого кольца плана. */
 export const TASK_RESUME_ACTION = 'resume';
 
 type TaskCanvasCallback = TaskCanvasAction | 'cancel' | typeof TASK_PRIORITY_ACTION | typeof TASK_MARK_ACTION | typeof TASK_RESUME_ACTION;
@@ -84,12 +81,7 @@ export function taskDayMark(day: number): string {
   return `${String(day)}-й день`;
 }
 
-/** Между названием и кнопкой одна точка. Число дней на канвасе не пишется. */
-export function canvasDayGap(): string {
-  return TASK_LINE_GAP;
-}
-
-/** Круг статуса. У подтверждения это не кнопка. */
+/** Круг статуса. Нажатие синего кольца подтверждает. */
 export function taskStatusMark(status: string): string {
   if (status === REVIEW) return TASK_REVIEW_MARK;
   if (status === BLOCKED) return TASK_BLOCKED_MARK;
@@ -97,7 +89,7 @@ export function taskStatusMark(status: string): string {
 }
 
 /**
- * Первая строка абзаца: отметка и название. День — точки перед кнопкой.
+ * Первая строка абзаца: отметка и название. Между названием и действием точки нет.
  * У проверки дня нет и слов «на подтверждении» нет.
  */
 export function taskFirstLine(task: TaskFirstLine): string {
@@ -109,33 +101,40 @@ function taskAction(action: TaskCanvasAction, taskNumber: number, projectId?: st
 }
 
 /**
- * «в план» стоит в строке названия. «подтвердить» и «вернуть» — следующей.
+ * «в план» стоит в строке названия. «Подтвердить» — нажатие синего кольца, «вернуть» — иконка в той же строке.
  * Слова приоритета и «отменить» нет.
  * Кнопки — внутри абзаца. Номера issue и PR на строку не попадают.
  */
 export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
-  if (task.status === REVIEW) {
-    return [
-      taskAction('confirm', task.number, task.projectId),
-      { kind: 'text', text: TASK_LINE_GAP },
-      taskAction('return', task.number, task.projectId),
-    ];
-  }
+  if (task.status === REVIEW) return [taskAction('return', task.number, task.projectId)];
   return [taskAction('plan', task.number, task.projectId)];
 }
 
 /**
- * Абзац задачи: у работы и блокера круг — кнопка, у подтверждения круг — текст.
- * День — точки перед «в план». У подтверждения кнопки — со следующей.
+ * Абзац задачи: кольцо — кнопка. У подтверждения нажатие кольца подтверждает.
+ * Между названием и действием точки нет.
  */
 export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const review = task.status === REVIEW;
   const mark = taskStatusMark(task.status);
-  const tail = review ? ` ${task.title}\n` : ` ${task.title}${canvasDayGap()}`;
   const pieces: CanvasPiece[] = [];
-  if (review) pieces.push({ kind: 'text', text: mark });
-  else pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId) });
-  pieces.push({ kind: 'text', text: tail });
+  if (review) {
+    pieces.push({
+      kind: 'action',
+      label: mark,
+      callbackData: taskCanvasActionData('confirm', task.number, task.projectId),
+    });
+  } else if (mark === TASK_OPEN_MARK) {
+    pieces.push({
+      kind: 'action',
+      label: mark,
+      callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId),
+      markDay: task.day,
+    });
+  } else {
+    pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId) });
+  }
+  pieces.push({ kind: 'text', text: ` ${task.title} ` });
   pieces.push(...taskSecondLinePieces(task));
   return pieces;
 }
