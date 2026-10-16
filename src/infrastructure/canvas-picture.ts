@@ -34,6 +34,9 @@ function fontFace(family: string, weight: number, file: string): string {
   return `@font-face{font-family:'${family}';font-style:normal;font-weight:${String(weight)};font-display:block;src:url(data:font/ttf;base64,${data}) format('truetype');}`;
 }
 
+/** Корень кадра: макет на 390, ширина — картинка канваса. */
+export const PICTURE_ROOT_FONT = `${String((CANVAS_PICTURE_WIDTH / 390) * 16)}px`;
+
 export const PICTURE_FONTS = [
   fontFace('Golos Text', 400, 'golos-400.ttf'),
   fontFace('Golos Text', 700, 'golos-700.ttf'),
@@ -56,7 +59,7 @@ function escapeHtml(value: string): string {
 function page(body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     ${PICTURE_FONTS}
-    html{font-size:${String(CANVAS_PICTURE_WIDTH / 390 * 16)}px}
+    html{font-size:${PICTURE_ROOT_FONT}}
     html,body{margin:0;height:auto;min-height:0;background:#101613;color:#EAF0EC}
     body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.875rem 1rem 1rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:1rem;line-height:1.35}
     .top{display:flex;justify-content:space-between;align-items:center}

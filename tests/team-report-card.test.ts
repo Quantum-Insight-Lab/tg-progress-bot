@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
+import { boardHtml, PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { cardsHtml, headerHtml, reposHtml } from '../src/infrastructure/report-card-picture.ts';
 import { dailyReport, type DailyReportView } from '../src/projections/daily-report.ts';
 import {
@@ -173,15 +174,23 @@ describe('карточка командного отчёта', () => {
     expect(html).not.toContain('#CFE0C3');
   });
 
-  it('R-1160 слева «За сутки», справа дата днём и месяцем', () => {
+  it('R-1160 слева «За сутки», справа дата днём и месяцем, мельче и приглушённая', () => {
     expect(card.header.heading).toBe('За сутки');
     expect(card.header.date).toBe('14.10');
-    expect(headerHtml(card)).toContain('За сутки');
-    expect(headerHtml(card)).toContain('14.10');
+    const html = headerHtml(card);
+    expect(html).toContain('class="title">За сутки');
+    expect(html).toContain('class="when">14.10');
+    expect(html).toContain('.title{font-size:0.9375rem');
+    expect(html).toContain('.when{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;color:#9AA8A0}');
   });
 
-  it('R-1161 общая доля: было, стрелка, стало; нет доли — строки нет', () => {
+  it('R-1161 доля слева, «все проекты» справа в той же строке, под строкой черта', () => {
     expect(card.header.share).toEqual({ start: 25, end: 55, remaining: 9, total: 20 });
+    const html = headerHtml(card);
+    const band = html.slice(html.indexOf('class="band"'), html.indexOf('class="row"'));
+    expect(band).toContain('class="end">55%');
+    expect(band).toContain('все проекты · осталось 9 из 20');
+    expect(html).toContain('border-bottom:1px solid #26302B');
     expect(headerHtml(card)).toContain('все проекты · осталось 9 из 20');
     const blank = teamReportCard(input([loose], { shareAtStart: emptyShare, shareAtEnd: emptyShare, remainderAtEnd: null }));
     expect(blank.header.share).toBeNull();
@@ -216,6 +225,19 @@ describe('карточка командного отчёта', () => {
     expect(card.withoutRepo).toBe('без имени репо');
     expect(card.cards.some((item) => item.name === 'без имени репо')).toBe(true);
     expect(headerHtml(card)).toContain('без репо: без имени репо');
+  });
+
+  it('R-1217 шапка суток в масштабе канваса, полоса той же высоты', () => {
+    const html = headerHtml(card);
+    const board = boardHtml([], 0, 'Максим', null);
+    expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
+    expect(board).toContain(`font-size:${PICTURE_ROOT_FONT}`);
+    expect(html).toContain('.track{display:flex;gap:0.125rem;height:0.75rem}');
+    expect(board).toContain('height:0.75rem');
+    expect(html).not.toContain('height:28px');
+    const cards = cardsHtml(card);
+    expect(cards).not.toContain(PICTURE_ROOT_FONT);
+    expect(cards).toContain('font-size:28px');
   });
 
   it('R-1166 ширина картинки канваса, рез по строкам', () => {
@@ -299,6 +321,9 @@ describe('карточка командного отчёта', () => {
     expect(html).not.toContain('Проекты:');
     expect(html).not.toContain('смержено');
     expect(repoLine(card.repos[0]!)).toBe('tg-progress-bot CI 2 merged 4 комм.');
+    expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
+    expect(html).toContain('grid-template-columns:minmax(0,1fr) auto auto auto');
+    expect(html).not.toContain('font-size:28px');
   });
 
   it('R-1175 имя репозитория не совпадает с проектом — стрелка и имя', () => {
@@ -314,7 +339,7 @@ describe('карточка командного отчёта', () => {
     expect(repoLine(card.repos[1]!)).toContain('0 merged');
     expect(repoLine(card.repos[1]!)).toContain('0 комм.');
     const html = reposHtml(card) ?? '';
-    expect(html).toContain('class="bad"');
+    expect(html).toContain('class="ci bad"');
     expect(html).toContain('Нет данных');
     expect(html).not.toContain('class="ok">● CI</span><span>Нет данных');
   });

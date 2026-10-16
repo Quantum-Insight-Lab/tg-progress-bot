@@ -87,7 +87,8 @@ function requiredNumber(value: unknown, message: string): number {
 function parsePull(value: unknown): { pullRequest: Omit<RemotePullRequestInput, 'ciStatus'>; sha: string | null } {
   if (!isRecord(value)) throw new DomainError(DOMAIN_ERROR.GITHUB_DELIVERY, 'снимок pull request не прочитан');
   const head = isRecord(value.head) ? value.head : null;
-  const merged = value.merged === true;
+  const mergedAt = value.merged_at === null || value.merged_at === undefined ? null : text(value.merged_at);
+  const merged = value.merged === true || (mergedAt !== null && mergedAt.length > 0);
   const state = text(value.state);
   return {
     sha: head === null ? null : text(head.sha),
@@ -97,7 +98,7 @@ function parsePull(value: unknown): { pullRequest: Omit<RemotePullRequestInput, 
       authorLogin: required(login(value.user), 'у pull request есть автор'),
       state: merged ? STATE_MERGED : required(state, 'состояние pull request'),
       updatedAt: required(text(value.updated_at), 'дата pull request'),
-      mergedAt: value.merged_at === null || value.merged_at === undefined ? null : text(value.merged_at),
+      mergedAt,
       mergedByLogin: value.merged_by === null || value.merged_by === undefined ? null : login(value.merged_by),
       headBranch: head === null ? '' : (text(head.ref) ?? ''),
     },

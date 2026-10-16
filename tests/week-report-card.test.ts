@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
-import { weekCardsHtml, weekHeaderHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
+import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
+import { weekHeaderHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
 import { reportWindows, teamReportWindows } from '../src/infrastructure/zoned-day.ts';
 import { isTeamFriday, teamPeriodOpening, weekDayDates } from '../src/domain/shared/project-time.ts';
-import { weekRangeLabel, weekReportBody, weekReportCard, weekRepoLine } from '../src/projections/week-report-card.ts';
+import { weekDetailBlocks, weekRangeLabel, weekReportBody, weekReportCard, weekRepoLine } from '../src/projections/week-report-card.ts';
 import type { TeamReportProject } from '../src/projections/team-report-card.ts';
 
 const emptyShare = { completed: 0, remaining: 0, ratio: null };
@@ -57,8 +58,9 @@ describe('пятничная шапка', () => {
         projects: [],
       }),
     );
-    expect(html).toContain('Неделя');
-    expect(html).toContain('12–16.10');
+    expect(html).toContain('class="title">Неделя');
+    expect(html).toContain('class="when">12–16.10');
+    expect(html).toContain('.when{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;color:#9AA8A0}');
     expect(html).not.toContain('PROGRESS');
     expect(html).not.toContain('За сутки');
   });
@@ -115,8 +117,14 @@ describe('пятничная шапка', () => {
     expect(html).toContain('чт');
     expect(html).toContain('пт');
     expect(html).toContain('issues закрыто по дням');
-    expect(html.match(/class="col peak"/g)).toHaveLength(2);
-    expect(html.match(/class="shaft"><\/div>/g)).toHaveLength(1);
+    const captionAt = html.indexOf('issues закрыто по дням');
+    const band = html.slice(html.indexOf('class="band"'), captionAt + 'issues закрыто по дням'.length);
+    expect(band).toContain('class="cols"');
+    expect(band).toContain('issues закрыто по дням');
+    expect(html).toContain('border-bottom:1px solid #26302B');
+    expect(html.match(/class="bar peak"/g)).toHaveLength(2);
+    expect(html.match(/class="peak"/g)).toHaveLength(2);
+    expect(html.match(/class="bar hole"/g)).toHaveLength(1);
     expect(html).not.toContain('сб');
     expect(html).not.toContain('вс');
   });
@@ -201,6 +209,33 @@ describe('пятничная шапка', () => {
     expect(html).not.toContain('merged');
   });
 
+  it('R-1217 шапка недели в масштабе канваса, полоса той же высоты', () => {
+    const html = weekHeaderHtml(
+      weekReportCard({
+        date: '2026-10-16',
+        monday: '2026-10-12',
+        friday: '2026-10-16',
+        columns: [1, 0, 0, 0, 0],
+        shareAtStart: share(18, 82),
+        shareAtEnd: share(55, 45),
+        remainderAtEnd: { remaining: 45, total: 100 },
+        projects: [
+          project('progress-bot', {
+            repository: { repositoryId: 'bot', slug: 'Quantum-Insight-Lab/tg-progress-bot', ci: 'success', commits: 0, mergedPullRequests: 0 },
+          }),
+        ],
+      }),
+    );
+    expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
+    expect(html).toContain('.track{display:flex;gap:0.125rem;height:0.75rem}');
+    expect(html).not.toContain('height:28px');
+    const middle = weekDetailBlocks(
+      weekReportBody([{ name: 'progress-bot', closed: [{ title: 'шапка' }], confirmed: 0, created: 0, now: [], planned: [] }]),
+    );
+    expect(JSON.stringify(middle)).toContain('"type":"details"');
+    expect(JSON.stringify(middle)).not.toContain('font-size');
+  });
+
   it('R-1193 карточка есть при закрытом issue или задаче, одно «Сейчас» карточку не даёт', () => {
     const body = weekReportBody([
       { name: 'закрытый', closed: [{ title: 'шапка' }], confirmed: 0, created: 0, now: [], planned: [] },
@@ -222,12 +257,12 @@ describe('пятничная шапка', () => {
         planned: [],
       },
     ]);
-    const html = weekCardsHtml(body) ?? '';
-    const painted = html.slice(html.indexOf('<body>'));
+    const text = JSON.stringify(weekDetailBlocks(body));
     expect(body.cards[0]?.closed).toBe('Закрыто 4: шапка · аватар · отчёт');
-    expect(html).toContain('ещё 1');
-    expect(html).toContain('class="more"');
-    expect(painted).not.toContain('#');
+    expect(text).toContain('ещё 1');
+    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'Закрыто 4:' }));
+    expect(text).toContain('"type":"details"');
+    expect(text).not.toContain('#');
   });
 
   it('R-1195 «Задачи: подтверждено · создано», без отмены и блокера', () => {
@@ -235,9 +270,10 @@ describe('пятничная шапка', () => {
       { name: 'progress-bot', closed: [], confirmed: 1, created: 0, now: [], planned: [] },
     ]);
     expect(body.cards[0]?.tasks).toBe('Задачи: подтверждено 1 · создано 0');
-    const html = weekCardsHtml(body) ?? '';
-    expect(html).not.toContain('отменено');
-    expect(html).not.toContain('встало в блок');
+    const text = JSON.stringify(weekDetailBlocks(body));
+    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'Задачи:' }));
+    expect(text).not.toContain('отменено');
+    expect(text).not.toContain('встало в блок');
   });
 
   it('R-1196 до двух долгих задач, больший день первый, с третьего число выделено', () => {
@@ -259,11 +295,11 @@ describe('пятничная шапка', () => {
     expect(body.longest[0]?.word).toBe('дней');
     expect(body.longest[1]?.word).toBe('дня');
     expect(body.longest[0]?.warn).toBe(true);
-    const html = weekCardsHtml(body) ?? '';
-    expect(html).toContain('Дольше всех в работе');
-    expect(html).toContain('<b class="warn">12</b>');
-    expect(html).not.toContain('ещё');
-    expect(html).not.toContain('короткая');
+    const text = JSON.stringify(weekDetailBlocks(body));
+    expect(text).toContain('Дольше всех в работе');
+    expect(text).toContain(JSON.stringify({ type: 'bold', text: '12' }));
+    expect(text).not.toContain('ещё');
+    expect(text).not.toContain('короткая');
   });
 
   it('R-1197 план по людям, не больше трёх, порядок первого появления', () => {
@@ -295,9 +331,10 @@ describe('пятничная шапка', () => {
     expect(body.next.map((person) => person.name)).toEqual(['Максим', 'Andrew']);
     expect(body.next[0]?.titles).toBe('раз · три · четыре');
     expect(body.next[0]?.more).toBe('ещё 1');
-    const html = weekCardsHtml(body) ?? '';
-    expect(html).toContain('На следующую неделю');
-    expect(html.slice(html.indexOf('<body>'))).not.toContain('#');
+    const text = JSON.stringify(weekDetailBlocks(body));
+    expect(text).toContain('На следующую неделю');
+    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'Максим:' }));
+    expect(text).not.toContain('#');
   });
 
   it('R-1198 тихие проекты без карточки и без «Сейчас», «Дальше» не в скобках', () => {
@@ -307,14 +344,14 @@ describe('пятничная шапка', () => {
       { name: 'тихий', closed: [], confirmed: 0, created: 0, now: [], planned: [{ title: 'потом', assigneeName: 'Максим' }] },
     ]);
     expect(body.quiet).toBe('Без движения всю неделю: тихий');
-    expect(weekCardsHtml(body)).not.toContain('дальше:');
+    expect(JSON.stringify(weekDetailBlocks(body))).not.toContain('дальше:');
   });
 
   it('R-1199 нет риска, бэклога, снято, сейчас и названий новых issues', () => {
     const body = weekReportBody([
       { name: 'progress-bot', closed: [{ title: 'шапка' }], confirmed: 1, created: 0, now: [], planned: [] },
     ]);
-    const html = weekCardsHtml(body) ?? '';
+    const html = JSON.stringify(weekDetailBlocks(body));
     expect(html).not.toContain('Риск');
     expect(html).not.toContain('Что замедлило');
     expect(html).not.toContain('Бэклог');
@@ -344,8 +381,11 @@ describe('пятничная шапка', () => {
     expect(weekRepoLine(card.repos[1]!)).toBe('sensor 0 merged 0 комм.');
     const html = weekReposHtml(card) ?? '';
     const painted = html.slice(html.indexOf('<body>'));
-    expect(html).toContain('0 merged');
-    expect(html).toContain('0 комм.');
+    expect(html).toContain('<b>0</b> <span class="muted">merged</span>');
+    expect(html).toContain('<b>0</b> <span class="muted">комм.</span>');
+    expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
+    expect(html).toContain('grid-template-columns:minmax(0,1fr) auto auto');
+    expect(html).not.toContain('font-size:28px');
     expect(painted).not.toContain('GitHub');
     expect(painted).not.toContain('CI');
     expect(painted).not.toContain('Нет данных');

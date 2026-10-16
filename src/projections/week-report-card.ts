@@ -175,3 +175,48 @@ export function weekReportBody(projects: readonly WeekReportProject[]): WeekRepo
   const quietNames = projects.filter((project) => !hasCard(project) && project.now.length === 0).map((project) => projectName(project.name));
   return { cards, longest, next, quiet: quietNames.length === 0 ? null : `Без движения всю неделю: ${quietNames.join(' · ')}` };
 }
+
+function labeled(line: string): unknown[] {
+  const colon = line.indexOf(':');
+  if (colon < 0) return [line];
+  return [{ type: 'bold', text: line.slice(0, colon + 1) }, line.slice(colon + 1)];
+}
+
+function paragraph(text: unknown[]): { type: 'paragraph'; text: unknown[] } {
+  return { type: 'paragraph', text };
+}
+
+/** Середина недели текстом: details проекта, как у суточного отчёта, затем хвост. */
+export function weekDetailBlocks(body: WeekReportBody): unknown[] {
+  const blocks: unknown[] = [];
+  for (const card of body.cards) {
+    const paragraphs: ReturnType<typeof paragraph>[] = [];
+    if (card.closed !== null) paragraphs.push(paragraph(labeled(card.closedMore === null ? card.closed : `${card.closed} ${card.closedMore}`)));
+    if (card.tasks !== null) paragraphs.push(paragraph(labeled(card.tasks)));
+    if (paragraphs.length === 0) continue;
+    blocks.push({
+      type: 'details',
+      summary: { type: 'bold', text: card.name },
+      is_open: true,
+      blocks: paragraphs,
+    });
+  }
+  if (body.longest.length > 0) {
+    blocks.push(paragraph([{ type: 'bold', text: 'Дольше всех в работе' }]));
+    for (const task of body.longest) {
+      const who = task.assigneeName === null ? '' : `${task.assigneeName}, `;
+      const day = task.warn ? { type: 'bold', text: String(task.day) } : String(task.day);
+      blocks.push(paragraph([`${task.title} — ${who}`, day, ` ${task.word}`]));
+    }
+  }
+  if (body.next.length > 0) {
+    blocks.push(paragraph([{ type: 'bold', text: 'На следующую неделю' }]));
+    for (const person of body.next) {
+      const head = person.name.length === 0 ? [] : [{ type: 'bold', text: `${person.name}:` }, ' '];
+      const more = person.more === null ? [] : [` ${person.more}`];
+      blocks.push(paragraph([...head, person.titles, ...more]));
+    }
+  }
+  if (body.quiet !== null) blocks.push(paragraph(labeled(body.quiet)));
+  return blocks;
+}
