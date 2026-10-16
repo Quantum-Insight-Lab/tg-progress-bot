@@ -209,6 +209,11 @@ export async function paintHtml(html: string): Promise<Buffer | null> {
   }
 }
 
+/** Уже собранная картинка, без нового рисунка. */
+export function canvasPictureCached(key: string): CanvasPicture | null {
+  return cache.get(key)?.picture ?? null;
+}
+
 /** Две картинки канваса. Без Chromium — пусто, сообщение остаётся текстом. Свежая картинка не пересобирается. */
 export async function canvasPictures(
   key: string,

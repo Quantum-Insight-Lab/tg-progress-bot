@@ -98,7 +98,14 @@ export const CANVAS_FULL_REPLY = 'канвас заполнен';
 
 /** После `task.created` канвас того же дня правится или появляется, если его ещё не было. */
 export interface CanvasRedraw {
-  redraw(input: { projectId: string; assigneeId: string; causationId: string; cause?: string; messageId?: number }): Promise<void>;
+  redraw(input: {
+    projectId: string;
+    assigneeId: string;
+    causationId: string;
+    cause?: string;
+    messageId?: number;
+    refreshPictures?: boolean;
+  }): Promise<void>;
 }
 
 /** Факт уже в журнале. Нажатие отпускается до картинки. */

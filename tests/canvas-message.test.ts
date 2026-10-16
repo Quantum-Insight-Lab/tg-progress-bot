@@ -13,7 +13,13 @@ import {
   type CanvasTextButton,
 } from '../src/projections/canvas-message.ts';
 import { createTelegramBot } from '../src/telegram/bot.ts';
-import { editCanvasMessage, sendCanvasMessage } from '../src/telegram/canvas-message.ts';
+import {
+  canvasPhotoFileIds,
+  canvasPhotos,
+  editCanvasMessage,
+  rememberPressedCanvasPhotos,
+  sendCanvasMessage,
+} from '../src/telegram/canvas-message.ts';
 import { testBotInfo } from './bot-info.ts';
 
 const taskParagraph = renderCanvasMessage([
@@ -185,6 +191,39 @@ describe('B-6 канвас уходит в топик', () => {
     });
     expect(JSON.stringify(payload.rich_message)).not.toContain('Добавить задачу');
     expect(calls.some((call) => call.method === 'sendMessage')).toBe(false);
+  });
+
+  it('R-1209 R-1211 правка строк держит картинки по file_id и обе кнопки под сообщением', async () => {
+    await editCanvasMessage(bot.api, { chatId: '-1001', messageThreadId: 42 }, 9, taskParagraph, { board: 'board-file', github: 'github-file' });
+    const payload = fieldsOf(calls[0]?.payload);
+    const rich = payload.rich_message as { blocks: { type: string; photo?: { media: string } }[] };
+    expect(rich.blocks[0]).toEqual({ type: 'photo', photo: { type: 'photo', media: 'board-file' } });
+    expect(rich.blocks[rich.blocks.length - 1]).toEqual({ type: 'photo', photo: { type: 'photo', media: 'github-file' } });
+    expect(JSON.stringify(rich)).not.toContain('attach://');
+    expect(payload.reply_markup).toEqual({
+      inline_keyboard: [[
+        { text: 'Добавить задачу', callback_data: 'task:add' },
+        { text: '🔐 Настройки', callback_data: 'canvas:settings' },
+      ]],
+    });
+  });
+});
+
+describe('картинки нажатия', () => {
+  it('R-1213 нажатие запоминает file_id табло и GitHub', () => {
+    const message = {
+      message_id: 77,
+      rich_message: {
+        blocks: [
+          { type: 'photo', photo: [{ file_id: 'small' }, { file_id: 'board-file' }] },
+          { type: 'paragraph', text: 'задача' },
+          { type: 'photo', photo: [{ file_id: 'github-file' }] },
+        ],
+      },
+    };
+    rememberPressedCanvasPhotos(message, '-1001');
+    expect(canvasPhotoFileIds(message)).toEqual({ board: 'board-file', github: 'github-file' });
+    expect(canvasPhotos('-1001', 77)).toEqual({ board: 'board-file', github: 'github-file' });
   });
 });
 
