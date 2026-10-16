@@ -201,7 +201,9 @@ export function weekDetailBlocks(body: WeekReportBody): unknown[] {
       blocks: paragraphs,
     });
   }
+  let tail = false;
   if (body.longest.length > 0) {
+    tail = true;
     blocks.push(paragraph([{ type: 'bold', text: 'Дольше всех в работе' }]));
     for (const task of body.longest) {
       const who = task.assigneeName === null ? '' : `${task.assigneeName}, `;
@@ -210,6 +212,8 @@ export function weekDetailBlocks(body: WeekReportBody): unknown[] {
     }
   }
   if (body.next.length > 0) {
+    if (tail) blocks.push({ type: 'divider' });
+    tail = true;
     blocks.push(paragraph([{ type: 'bold', text: 'На следующую неделю' }]));
     for (const person of body.next) {
       const head = person.name.length === 0 ? [] : [{ type: 'bold', text: `${person.name}:` }, ' '];
@@ -217,6 +221,9 @@ export function weekDetailBlocks(body: WeekReportBody): unknown[] {
       blocks.push(paragraph([...head, person.titles, ...more]));
     }
   }
-  if (body.quiet !== null) blocks.push(paragraph(labeled(body.quiet)));
+  if (body.quiet !== null) {
+    if (tail) blocks.push({ type: 'divider' });
+    blocks.push(paragraph(labeled(body.quiet)));
+  }
   return blocks;
 }
