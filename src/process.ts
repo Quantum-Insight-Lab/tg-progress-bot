@@ -4,6 +4,7 @@ import type { GithubReconcileSource } from './domain/github/reconcile.ts';
 import type { InstallationRepositorySource } from './domain/github/repository.ts';
 import { unconfiguredInstallationSource } from './domain/github/repository.ts';
 import type { Clock } from './domain/shared/clock.ts';
+import type { ReportMessage } from './domain/projects/deliver-report.ts';
 import type { Logger } from './domain/shared/logger.ts';
 import { createGithubAppClient, readGithubAppCredentials } from './github/client.ts';
 import { createGithubReconcileSource } from './github/reconcile.ts';
@@ -17,7 +18,7 @@ import { createChatBinding } from './infrastructure/chats.ts';
 import { createExecutorTopics } from './infrastructure/executor-topic.ts';
 import { createReportsTopics } from './infrastructure/reports-topic.ts';
 import { createChatSchedule } from './infrastructure/schedule.ts';
-import { createReportCommands, deliverDueReports } from './infrastructure/report-delivery.ts';
+import { chatIdOfProject, chatIdsOfRepository, createReportCommands, deliverDueReports, redrawOpenTeamReport, type TeamReportEditor } from './infrastructure/report-delivery.ts';
 import { createGithubLogin } from './infrastructure/github-login.ts';
 import { createMembership } from './infrastructure/membership.ts';
 import { createProjectCreation } from './infrastructure/projects.ts';
@@ -68,7 +69,7 @@ import { attachChatBinding, sendSupergroupRequest } from './telegram/chat-bindin
 import { attachExecutorTopic } from './telegram/executor-topic.ts';
 import { attachReportsTopic } from './telegram/reports-topic.ts';
 import { attachSchedule } from './telegram/schedule.ts';
-import { attachReport, renderReportDocuments, sendReportMessage } from './telegram/report.ts';
+import { attachReport, editReportMessage, renderReportDocuments, reportFramesRejected, sendReportMessage } from './telegram/report.ts';
 import { attachProjectRepository, deliverProjectRepositoryStep } from './telegram/connect-repository.ts';
 import { attachInstallationRepositories } from './telegram/installation-repositories.ts';
 import { attachCanvasSettings, attachCanvasSettingsGate } from './telegram/canvas-settings.ts';
@@ -393,6 +394,8 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   let deliverReports: ((now: Date) => Promise<void>) | undefined;
   let stability: ReturnType<typeof stabilityActions> | undefined;
   let wakeRepository: ((repositoryId: string) => Promise<void>) | undefined;
+  let wakeReportProject: ((projectId: string, eventId: string) => Promise<void>) | undefined;
+  let wakeReportRepository: ((repositoryId: string, eventId: string) => Promise<void>) | undefined;
   if (config.db !== undefined) {
     const database = config.db;
     attachTopicSpeech(bot, database, config.clock);
@@ -432,15 +435,48 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     const schedule = createChatSchedule(config.db, logger, config.clock);
     attachSchedule(bot, schedule);
     const profilePhoto = (telegramUserId: string) => telegramProfilePhoto(config.botToken, telegramUserId);
-    attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments, profilePhoto));
+    async function replaceTeamReport(message: ReportMessage, previousId: number): Promise<{ messageId: number; replaced: boolean }> {
+      const next = await callTelegram('sendRichMessage', message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
+      if (next === null) throw new Error('живая карточка не встала');
+      await bot.api.deleteMessage(message.telegramChatId, previousId).catch((error: unknown) => {
+        logger.error('report.replace_delete_failed', { messageId: previousId }, error);
+      });
+      return { messageId: next, replaced: true };
+    }
+    const reportEditor: TeamReportEditor = {
+      async edit(message, messageId) {
+        try {
+          await callTelegram('editMessageText', message.telegramChatId, messageId, () =>
+            editReportMessage(config.botToken, message.telegramChatId, messageId, message.pictures ?? [], message.middle ?? []),
+          );
+          return { messageId, replaced: false };
+        } catch (error) {
+          if (!reportFramesRejected(error)) throw error;
+          return replaceTeamReport(message, messageId);
+        }
+      },
+      replace: replaceTeamReport,
+      async discard(telegramChatId, messageId) {
+        await bot.api.deleteMessage(telegramChatId, messageId).catch(() => undefined);
+      },
+    };
+    attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments, profilePhoto, reportEditor));
     deliverReports = (now) =>
-      deliverDueReports(database, logger, now, renderReportDocuments, async (message) => {
-        const pictures = message.pictures;
-        const middle = message.middle;
-        const rich = (pictures !== undefined && pictures.length > 0) || (middle !== undefined && middle.length > 0);
-        const method = rich ? 'sendRichMessage' : 'sendMessage';
-        await callTelegram(method, message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
-      }, profilePhoto);
+      deliverDueReports(
+        database,
+        logger,
+        now,
+        renderReportDocuments,
+        async (message) => {
+          const pictures = message.pictures;
+          const middle = message.middle;
+          const rich = (pictures !== undefined && pictures.length > 0) || (middle !== undefined && middle.length > 0);
+          const method = rich ? 'sendRichMessage' : 'sendMessage';
+          return callTelegram(method, message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
+        },
+        profilePhoto,
+        reportEditor,
+      );
     bindRejectionNote({
       note(error, idempotencyKey, telegramUserId) {
         return recordCommandRejection(createEventJournal(database, logger), config.clock, {
@@ -512,6 +548,31 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         throw error;
       }
     });
+    const followReport = createCanvasFollow<{ key: string; eventId: string; chatId: string; causationId: string }>(async (wake) => {
+      await redrawOpenTeamReport(
+        database,
+        logger,
+        config.clock.now(),
+        wake.chatId,
+        wake.causationId,
+        wake.causationId,
+        renderReportDocuments,
+        reportEditor,
+        profilePhoto,
+      );
+    });
+    async function wakeReportChat(chatId: string, eventId: string): Promise<void> {
+      await followReport.follow({ key: chatId, eventId: `${eventId}+${chatId}`, chatId, causationId: eventId });
+    }
+    wakeReportProject = async (projectId, eventId) => {
+      const chatId = await chatIdOfProject(database, projectId);
+      if (chatId === null) return;
+      await wakeReportChat(chatId, eventId);
+    };
+    wakeReportRepository = async (repositoryId, eventId) => {
+      const chatIds = await chatIdsOfRepository(database, repositoryId);
+      for (const chatId of chatIds) await wakeReportChat(chatId, eventId);
+    };
     const redrawTaskCanvas = {
       redraw(input: {
         projectId: string;
@@ -521,6 +582,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         messageId?: number;
         refreshPictures?: boolean;
       }) {
+        void wakeReportProject?.(input.projectId, input.causationId).catch((error: unknown) => {
+          logger.error('report.wake_failed', { projectId: input.projectId }, error);
+        });
         return followCanvas.follow({
           key: input.assigneeId,
           eventId: input.causationId,
@@ -613,6 +677,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
               .then(() => undefined),
           () => deliverBlockerQuestion(hit),
         );
+        void wakeReportProject?.(hit.projectId, hit.eventId).catch((error: unknown) => {
+          logger.error('report.wake_failed', { projectId: hit.projectId }, error);
+        });
       });
     noticePullRequests = (now) => noticeStalePullRequests(database, logger, now);
     takeSnapshots = (now) => takeProgressSnapshots(database, logger, now); // pragma: allowlist secret
@@ -655,12 +722,14 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           logger,
           isolate: async (run) => {
             const touched: string[] = [];
+            const reportTouched: string[] = [];
             const status = await database.transaction().execute((trx) =>
               run(
                 createEventJournal(trx, logger),
                 async (payload) => {
                   await mirrorGithubIssue(trx, payload, randomUUID());
                   touched.push(payload.repository_id);
+                  reportTouched.push(payload.repository_id);
                 },
                 async (payload) => {
                   await mirrorGithubIssueLink(trx, payload);
@@ -671,6 +740,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
                 async (payload) => {
                   await mirrorGithubPullRequest(trx, payload, randomUUID());
                   touched.push(payload.repository_id);
+                  reportTouched.push(payload.repository_id);
                 },
                 async (payload) => {
                   await mirrorGithubWorkflow(trx, payload);
@@ -679,6 +749,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
                 async (payload) => {
                   await mirrorGithubCommits(trx, payload, config.clock.now(), randomUUID);
                   touched.push(payload.repository_id);
+                  reportTouched.push(payload.repository_id);
                 },
               ),
             );
@@ -686,6 +757,13 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
               for (const repositoryId of new Set(touched)) {
                 await wakeRepository(repositoryId).catch((error: unknown) => {
                   logger.error('canvas.wake_failed', { repositoryId }, error);
+                });
+              }
+            }
+            if (wakeReportRepository !== undefined) {
+              for (const repositoryId of new Set(reportTouched)) {
+                await wakeReportRepository(repositoryId, randomUUID()).catch((error: unknown) => {
+                  logger.error('report.wake_failed', { repositoryId }, error);
                 });
               }
             }
@@ -716,8 +794,15 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     database !== undefined && reconcileSource !== null
       ? startReconcileLoop(
           (now) =>
-            reconcileGithubMirror(database, logger, reconcileSource, now, randomUUID, (repositoryId) =>
-              wakeRepository === undefined ? Promise.resolve() : wakeRepository(repositoryId),
+            reconcileGithubMirror(
+              database,
+              logger,
+              reconcileSource,
+              now,
+              randomUUID,
+              (repositoryId) => (wakeRepository === undefined ? Promise.resolve() : wakeRepository(repositoryId)),
+              (repositoryId) =>
+                wakeReportRepository === undefined ? Promise.resolve() : wakeReportRepository(repositoryId, randomUUID()),
             ),
           config.clock,
           reconcileIntervalMs(),
