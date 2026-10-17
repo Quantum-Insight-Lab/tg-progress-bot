@@ -187,6 +187,23 @@ export function isTeamFriday(date: string): boolean {
   return weekdayNumber(date.trim()) === WEEKDAY_FRIDAY;
 }
 
+/**
+ * Пятница командного отчёта.
+ * Суббота и воскресенье держат пятницу этой недели. Понедельник–четверг — null, остаётся суточный отчёт.
+ */
+export function teamReportFriday(date: string): string | null {
+  let cursor = date.trim();
+  if (isTeamFriday(cursor)) return cursor;
+  if (!skippedWeekday(cursor)) return null;
+  while (!isTeamFriday(cursor)) cursor = calendarDateAfter(cursor, -1);
+  return cursor;
+}
+
+/** Полночь после пятницы: выходные не дописывают неделю. */
+export function teamReportFridayClose(friday: string): string {
+  return calendarDateAfter(friday, 1);
+}
+
 /** Понедельник той же недели, если день — пятница. Иначе тот же день. */
 export function teamPeriodOpening(date: string): string {
   let cursor = date.trim();

@@ -1,4 +1,4 @@
-import { REPORT_NEXT_TASKS, REPORT_WEEK_CLOSED_TITLES, REPORT_WEEK_LONGEST } from '../config/constants.ts';
+import { REPORT_NEXT_TASKS, REPORT_WEEK_LONGEST } from '../config/constants.ts';
 import { teamReportCard, type TeamReportBar, type TeamReportHeader, type TeamReportInput, type TeamReportRepo } from './team-report-card.ts';
 
 const WEEKDAY_LABELS = ['пн', 'вт', 'ср', 'чт', 'пт'] as const;
@@ -66,9 +66,9 @@ export interface WeekReportProject {
 
 export interface WeekReportProjectCard {
   name: string;
-  closed: string | null;
-  closedMore: string | null;
-  tasks: string | null;
+  closed: number;
+  confirmed: number;
+  created: number;
 }
 
 export interface WeekLongestTask {
@@ -109,35 +109,16 @@ function hasCard(project: WeekReportProject): boolean {
   return project.closed.length > 0 || project.confirmed > 0 || project.created > 0;
 }
 
-function closedLine(project: WeekReportProject): { text: string; more: string | null } | null {
-  if (project.closed.length < 1) return null;
-  const titles = project.closed.map((issue) => issue.title.trim());
-  const shown = titles.slice(0, REPORT_WEEK_CLOSED_TITLES);
-  const more = titles.length - shown.length;
-  return {
-    text: `Закрыто ${String(project.closed.length)}: ${shown.join(' · ')}`,
-    more: more > 0 ? `ещё ${String(more)}` : null,
-  };
-}
-
-function tasksLine(project: WeekReportProject): string | null {
-  if (project.confirmed < 1 && project.created < 1) return null;
-  return `Задачи: подтверждено ${String(project.confirmed)} · создано ${String(project.created)}`;
-}
-
 /** Карточки живых проектов и хвост: долгая работа, план, тихие проекты. */
 export function weekReportBody(projects: readonly WeekReportProject[]): WeekReportBody {
   const cards: WeekReportProjectCard[] = [];
   for (const project of projects) {
     if (!hasCard(project)) continue;
-    const closed = closedLine(project);
-    const tasks = tasksLine(project);
-    if (closed === null && tasks === null) continue;
     cards.push({
       name: projectName(project.name),
-      closed: closed?.text ?? null,
-      closedMore: closed?.more ?? null,
-      tasks,
+      closed: project.closed.length,
+      confirmed: project.confirmed,
+      created: project.created,
     });
   }
   const longest = projects
@@ -186,24 +167,24 @@ function paragraph(text: unknown[]): { type: 'paragraph'; text: unknown[] } {
   return { type: 'paragraph', text };
 }
 
-/** Середина недели текстом: details проекта, как у суточного отчёта, затем хвост. */
+function countParts(card: WeekReportProjectCard): string {
+  const parts: string[] = [];
+  if (card.closed > 0) parts.push(`закрыто ${String(card.closed)}`);
+  if (card.confirmed > 0) parts.push(`подтверждено ${String(card.confirmed)}`);
+  if (card.created > 0) parts.push(`создано ${String(card.created)}`);
+  return parts.join(' · ');
+}
+
+/** Середина недели: строка чисел проекта, затем хвост с названиями. */
 export function weekDetailBlocks(body: WeekReportBody): unknown[] {
   const blocks: unknown[] = [];
   for (const card of body.cards) {
-    const paragraphs: ReturnType<typeof paragraph>[] = [];
-    if (card.closed !== null) paragraphs.push(paragraph(labeled(card.closedMore === null ? card.closed : `${card.closed} ${card.closedMore}`)));
-    if (card.tasks !== null) paragraphs.push(paragraph(labeled(card.tasks)));
-    if (paragraphs.length === 0) continue;
-    blocks.push({
-      type: 'details',
-      summary: { type: 'bold', text: card.name },
-      is_open: true,
-      blocks: paragraphs,
-    });
+    blocks.push(paragraph([{ type: 'bold', text: card.name }, ` · ${countParts(card)}`]));
   }
-  let tail = false;
+  let written = blocks.length > 0;
   if (body.longest.length > 0) {
-    tail = true;
+    if (written) blocks.push({ type: 'divider' });
+    written = true;
     blocks.push(paragraph([{ type: 'bold', text: 'Дольше всех в работе' }]));
     for (const task of body.longest) {
       const who = task.assigneeName === null ? '' : `${task.assigneeName}, `;
@@ -212,8 +193,8 @@ export function weekDetailBlocks(body: WeekReportBody): unknown[] {
     }
   }
   if (body.next.length > 0) {
-    if (tail) blocks.push({ type: 'divider' });
-    tail = true;
+    if (written) blocks.push({ type: 'divider' });
+    written = true;
     blocks.push(paragraph([{ type: 'bold', text: 'На следующую неделю' }]));
     for (const person of body.next) {
       const head = person.name.length === 0 ? [] : [{ type: 'bold', text: `${person.name}:` }, ' '];
@@ -222,7 +203,7 @@ export function weekDetailBlocks(body: WeekReportBody): unknown[] {
     }
   }
   if (body.quiet !== null) {
-    if (tail) blocks.push({ type: 'divider' });
+    if (written) blocks.push({ type: 'divider' });
     blocks.push(paragraph(labeled(body.quiet)));
   }
   return blocks;

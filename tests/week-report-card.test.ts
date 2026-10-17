@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { weekHeaderHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
+import { scheduledReport, scheduledReportKey } from '../src/domain/projects/deliver-report.ts';
 import { reportWindows, teamReportWindows } from '../src/infrastructure/zoned-day.ts';
 import { isTeamFriday, teamPeriodOpening, weekDayDates } from '../src/domain/shared/project-time.ts';
 import { weekDetailBlocks, weekRangeLabel, weekReportBody, weekReportCard, weekRepoLine } from '../src/projections/week-report-card.ts';
@@ -41,6 +42,25 @@ describe('пятничная шапка', () => {
     expect(thursday.periodStart).toBe('2026-10-15T00:00:00.000Z');
     expect(teamPeriodOpening('2026-10-16')).toBe('2026-10-12');
     expect(weekDayDates('2026-10-16')).toEqual(['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16']);
+    const saturday = teamReportWindows(new Date('2026-10-17T04:35:14.014Z'))('+420');
+    expect(saturday.date).toBe('2026-10-16');
+    expect(saturday.periodStart).toBe('2026-10-11T17:00:00.000Z');
+    expect(saturday.periodEnd).toBe('2026-10-16T17:00:00.000Z');
+    expect(reportWindows(new Date('2026-10-17T04:35:14.014Z'))('+420').date).toBe('2026-10-17');
+    const sunday = teamReportWindows(new Date('2026-10-18T04:00:00.000Z'))('+420');
+    expect(sunday).toEqual(saturday);
+    const monday = teamReportWindows(new Date('2026-10-19T04:00:00.000Z'))('+420');
+    expect(monday.date).toBe('2026-10-19');
+    expect(monday.periodStart).toBe('2026-10-18T17:00:00.000Z');
+    const slot = {
+      chatId: 'chat',
+      telegramChatId: '-100',
+      timezone: '+420',
+      dailyTime: '18:00',
+      reportsTopicId: 108,
+    };
+    const sent = new Set([scheduledReportKey(slot.chatId, '2026-10-16')]);
+    expect(scheduledReport(slot, [], new Date('2026-10-17T11:00:00.000Z'), sent, teamReportWindows(new Date('2026-10-17T11:00:00.000Z')))).toBeNull();
   });
 
   it('R-1186 R-1187 «Неделя» и диапазон, без PROGRESS', () => {
@@ -232,7 +252,8 @@ describe('пятничная шапка', () => {
     const middle = weekDetailBlocks(
       weekReportBody([{ name: 'progress-bot', closed: [{ title: 'шапка' }], confirmed: 0, created: 0, now: [], planned: [] }]),
     );
-    expect(JSON.stringify(middle)).toContain('"type":"details"');
+    expect(JSON.stringify(middle)).toContain('закрыто 1');
+    expect(JSON.stringify(middle)).not.toContain('"type":"details"');
     expect(JSON.stringify(middle)).not.toContain('font-size');
   });
 
@@ -244,9 +265,12 @@ describe('пятничная шапка', () => {
       { name: 'только план', closed: [], confirmed: 0, created: 0, now: [], planned: [{ title: 'потом', assigneeName: 'Максим' }] },
     ]);
     expect(body.cards.map((card) => card.name)).toEqual(['закрытый', 'созданный']);
+    const text = JSON.stringify(weekDetailBlocks(body));
+    expect(text).toContain(' · создано 1');
+    expect(text).not.toContain('только сейчас');
   });
 
-  it('R-1194 «Закрыто N:» без номера, не больше трёх, дальше «ещё K»', () => {
+  it('R-1194 «закрыто N» — число issues, без названий, ноль не печатается', () => {
     const body = weekReportBody([
       {
         name: 'progress-bot',
@@ -258,20 +282,27 @@ describe('пятничная шапка', () => {
       },
     ]);
     const text = JSON.stringify(weekDetailBlocks(body));
-    expect(body.cards[0]?.closed).toBe('Закрыто 4: шапка · аватар · отчёт');
-    expect(text).toContain('ещё 1');
-    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'Закрыто 4:' }));
-    expect(text).toContain('"type":"details"');
+    expect(body.cards[0]?.closed).toBe(4);
+    expect(text).toContain('закрыто 4');
+    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'progress-bot' }));
+    expect(text).not.toContain('шапка');
+    expect(text).not.toContain('ещё');
+    expect(text).not.toContain('подтверждено');
+    expect(text).not.toContain('создано');
+    expect(text).not.toContain('"type":"details"');
     expect(text).not.toContain('#');
   });
 
-  it('R-1195 «Задачи: подтверждено · создано», без отмены и блокера', () => {
+  it('R-1195 «подтверждено» и «создано» — задачи в той же строке, ноль не печатается', () => {
     const body = weekReportBody([
-      { name: 'progress-bot', closed: [], confirmed: 1, created: 0, now: [], planned: [] },
+      { name: 'progress-bot', closed: [], confirmed: 1, created: 2, now: [], planned: [] },
     ]);
-    expect(body.cards[0]?.tasks).toBe('Задачи: подтверждено 1 · создано 0');
+    expect(body.cards[0]?.confirmed).toBe(1);
+    expect(body.cards[0]?.created).toBe(2);
     const text = JSON.stringify(weekDetailBlocks(body));
-    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'Задачи:' }));
+    expect(text).toContain('подтверждено 1 · создано 2');
+    expect(text).not.toContain('закрыто');
+    expect(text).not.toContain('Задачи:');
     expect(text).not.toContain('отменено');
     expect(text).not.toContain('встало в блок');
   });
@@ -346,10 +377,12 @@ describe('пятничная шапка', () => {
     ]);
     expect(body.quiet).toBe('Без движения всю неделю: тихий');
     const blocks = weekDetailBlocks(body) as { type: string }[];
-    expect(JSON.stringify(blocks)).not.toContain('дальше:');
-    const lastCard = blocks.map((block) => block.type).lastIndexOf('details');
-    expect(blocks[lastCard + 1]?.type).toBe('paragraph');
-    expect(blocks.filter((block) => block.type === 'divider')).toHaveLength(2);
+    const text = JSON.stringify(blocks);
+    expect(text).not.toContain('дальше:');
+    expect(text).not.toContain('шапка');
+    expect(blocks[0]?.type).toBe('paragraph');
+    expect(blocks[1]?.type).toBe('divider');
+    expect(blocks.filter((block) => block.type === 'divider')).toHaveLength(3);
   });
 
   it('R-1199 нет риска, бэклога, снято, сейчас и названий новых issues', () => {
