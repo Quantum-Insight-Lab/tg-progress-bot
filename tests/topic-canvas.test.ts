@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_INTERVAL_MS, CANVAS_PICTURE_MAX_HEIGHT, CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { canvasDayTimezone } from '../src/domain/shared/project-time.ts';
-import { boardHtml, canvasPictureFresh, evenPictureHeight, githubHtml } from '../src/infrastructure/canvas-picture.ts';
+import { boardHtml, canvasPictureFresh, evenPictureHeight, githubHtml, pictureRowGroups } from '../src/infrastructure/canvas-picture.ts';
 import { renderCanvasMessage } from '../src/projections/canvas-message.ts';
 import { canvasDeliveryBlocks } from '../src/telegram/canvas-message.ts';
 import {
@@ -110,6 +110,8 @@ describe('канвас топика', () => {
     expect(CANVAS_PICTURE_MAX_HEIGHT).toBe(1440);
     expect(CANVAS_PICTURE_INTERVAL_MS).toBe(120000);
     expect(evenPictureHeight(173, 1080, 1440)).toBe(174);
+    expect(pictureRowGroups([400, 400, 400], 80, 1080)).toEqual([[0, 1], [2]]);
+    expect(pictureRowGroups([200, 200], 40, 1080)).toEqual([[0, 1]]);
     expect(evenPictureHeight(40, 1080, 1440)).toBe(54);
     expect(canvasPictureFresh(120_000, 0)).toBe(false);
     expect(canvasPictureFresh(119_999, 0)).toBe(true);
