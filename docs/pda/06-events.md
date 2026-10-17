@@ -44,6 +44,7 @@
 | `github.reconciled`, `repo.pr_stalled` | github | система | сверка зеркала, застрявший PR | A-35 |
 | `progress.snapshot_taken` | progress | система | суточная доля | A-32 |
 | `report.sent` | projects | система, пользователь | отчёт в личку или в командный топик | A-12, A-33 |
+| `report.posted`, `report.edited` | projects | система | номер живой карточки в топике и её правка на месте | A-46 |
 | `canvas.rebuild_requested` | tasks | корень | просьба перерисовать сегодняшний канвас; правка — следом `canvas.edited` | A-37 |
 | `command.rejected` | events | система | отказ своему участнику: нет права или запрещённый переход | A-38 |
 | `delivery.duplicate` | events | система | исходный ключ уже был в журнале | A-39 |

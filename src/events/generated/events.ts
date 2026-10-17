@@ -45,6 +45,8 @@ export const EVENT_TYPES = {
   REPO_PR_STALLED: 'repo.pr_stalled',
   PROGRESS_SNAPSHOT_TAKEN: 'progress.snapshot_taken',
   REPORT_SENT: 'report.sent',
+  REPORT_POSTED: 'report.posted',
+  REPORT_EDITED: 'report.edited',
   CANVAS_REBUILD_REQUESTED: 'canvas.rebuild_requested',
   COMMAND_REJECTED: 'command.rejected',
   DELIVERY_DUPLICATE: 'delivery.duplicate',
@@ -101,6 +103,8 @@ export const EVENT_VERSIONS = {
   'repo.pr_stalled': 1,
   'progress.snapshot_taken': 1,
   'report.sent': 1,
+  'report.posted': 1,
+  'report.edited': 1,
   'canvas.rebuild_requested': 1,
   'command.rejected': 1,
   'delivery.duplicate': 1,
@@ -396,6 +400,20 @@ export interface ReportSentPayload {
   trigger: 'schedule' | 'command';
 }
 
+export interface ReportPostedPayload {
+  chat_id: string;
+  topic_id: number | null;
+  report_date: string;
+  message_id: number;
+}
+
+export interface ReportEditedPayload {
+  chat_id: string;
+  report_date: string;
+  message_id: number;
+  replaced: boolean;
+}
+
 export interface CanvasRebuildRequestedPayload {
   canvas_id: string;
   project_id: string;
@@ -495,6 +513,8 @@ export interface PayloadByType {
   'repo.pr_stalled': RepoPrStalledPayload;
   'progress.snapshot_taken': ProgressSnapshotTakenPayload;
   'report.sent': ReportSentPayload;
+  'report.posted': ReportPostedPayload;
+  'report.edited': ReportEditedPayload;
   'canvas.rebuild_requested': CanvasRebuildRequestedPayload;
   'command.rejected': CommandRejectedPayload;
   'delivery.duplicate': DeliveryDuplicatePayload;
@@ -790,6 +810,20 @@ export const ReportSentPayloadSchema = z.strictObject({
   trigger: z.enum(['schedule', 'command']),
 });
 
+export const ReportPostedPayloadSchema = z.strictObject({
+  chat_id: z.string(),
+  topic_id: z.union([z.number().int(), z.null()]),
+  report_date: z.string(),
+  message_id: z.number().int(),
+});
+
+export const ReportEditedPayloadSchema = z.strictObject({
+  chat_id: z.string(),
+  report_date: z.string(),
+  message_id: z.number().int(),
+  replaced: z.boolean(),
+});
+
 export const CanvasRebuildRequestedPayloadSchema = z.strictObject({
   canvas_id: z.string(),
   project_id: z.string(),
@@ -889,6 +923,8 @@ export const payloadSchemaByType = {
   'repo.pr_stalled': RepoPrStalledPayloadSchema,
   'progress.snapshot_taken': ProgressSnapshotTakenPayloadSchema,
   'report.sent': ReportSentPayloadSchema,
+  'report.posted': ReportPostedPayloadSchema,
+  'report.edited': ReportEditedPayloadSchema,
   'canvas.rebuild_requested': CanvasRebuildRequestedPayloadSchema,
   'command.rejected': CommandRejectedPayloadSchema,
   'delivery.duplicate': DeliveryDuplicatePayloadSchema,

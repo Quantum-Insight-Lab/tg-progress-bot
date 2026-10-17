@@ -687,6 +687,38 @@ events:
     projections: [P-12, P-13, P-14]
     owner: max
 
+  - type: report.posted
+    version: 1
+    context: projects
+    actor: system
+    subject: Chat
+    payload:
+      chat_id: string
+      topic_id: int | null
+      report_date: date
+      message_id: int
+    idempotency_key: chat_id + report_date
+    invariants: [INV-22, INV-27]
+    realizes: [R-1224]
+    projections: [P-25, P-26]
+    owner: max
+
+  - type: report.edited
+    version: 1
+    context: projects
+    actor: system
+    subject: Chat
+    payload:
+      chat_id: string
+      report_date: date
+      message_id: int
+      replaced: bool
+    idempotency_key: chat_id + report_date + causation_id
+    invariants: [INV-22, INV-27]
+    realizes: [R-1225, R-1227]
+    projections: [P-25, P-26]
+    owner: max
+
   # наблюдаемость — факты, которых нет в журнале домена; счётчик из них считается, а не хранится
   - type: canvas.rebuild_requested
     version: 1
