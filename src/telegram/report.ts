@@ -117,35 +117,74 @@ export function reportMessageBlocks(pictureCount: number, middle: readonly unkno
   return { blocks };
 }
 
+interface TelegramBody {
+  ok?: boolean;
+  error_code?: number;
+  description?: string;
+  result?: { message_id?: number };
+}
+
+function telegramError(method: string, body: TelegramBody): Error {
+  const description = body.description ?? method;
+  return Object.assign(new Error(description), { error_code: body.error_code ?? 400, description });
+}
+
+/** Правка rich message не смогла сменить число кадров. «Не изменилось» — не отказ. */
+export function reportFramesRejected(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as { error_code?: number }).error_code;
+  if (code !== 400) return false;
+  return !error.message.includes('message is not modified');
+}
+
 async function postReportPictures(
   token: string,
-  chatId: string,
-  topicId: number | null,
+  method: 'sendRichMessage' | 'editMessageText',
+  fields: Record<string, string>,
   pictures: readonly Buffer[],
   middle: readonly unknown[],
-): Promise<void> {
+): Promise<number | null> {
   const form = new FormData();
-  form.append('chat_id', chatId);
-  if (topicId !== null) form.append('message_thread_id', String(topicId));
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
   form.append('rich_message', JSON.stringify(reportMessageBlocks(pictures.length, middle)));
+  if (method === 'sendRichMessage') form.append('disable_notification', 'true');
   pictures.forEach((picture, index) => {
     form.append(`shot${String(index)}`, new Blob([new Uint8Array(picture)]), `shot${String(index)}.png`);
   });
-  const response = await fetch(`https://api.telegram.org/bot${token}/sendRichMessage`, { method: 'POST', body: form });
-  const body = (await response.json()) as { ok?: boolean; description?: string };
-  if (body.ok !== true) throw new Error(body.description ?? 'sendRichMessage');
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
+  const body = (await response.json()) as TelegramBody;
+  if (body.ok !== true) {
+    if (method === 'editMessageText' && (body.description ?? '').includes('message is not modified')) return null;
+    throw telegramError(method, body);
+  }
+  const messageId = body.result?.message_id;
+  if (method === 'sendRichMessage' && messageId === undefined) throw new Error(method);
+  return messageId ?? null;
 }
 
-/** Текст лички или картинки командного отчёта. Картинки текст не дублируют. */
-export async function sendReportMessage(api: Pick<Api, 'sendMessage'>, token: string, message: ReportMessage): Promise<void> {
+/** Текст лички или картинки командного отчёта. Картинки текст не дублируют. Номер — только у картинки. */
+export async function sendReportMessage(api: Pick<Api, 'sendMessage'>, token: string, message: ReportMessage): Promise<number | null> {
   const pictures = message.pictures ?? [];
   const middle = message.middle ?? [];
   if (pictures.length > 0 || middle.length > 0) {
-    await postReportPictures(token, message.telegramChatId, message.topicId, pictures, middle);
-    return;
+    const fields: Record<string, string> = { chat_id: message.telegramChatId };
+    if (message.topicId !== null) fields.message_thread_id = String(message.topicId);
+    return postReportPictures(token, 'sendRichMessage', fields, pictures, middle);
   }
   if (message.topicId === null) await api.sendMessage(message.telegramChatId, message.text);
   else await api.sendMessage(message.telegramChatId, message.text, { message_thread_id: message.topicId });
+  return null;
+}
+
+/** Правка того же сообщения. Новое не ставит. */
+export async function editReportMessage(
+  token: string,
+  chatId: string,
+  messageId: number,
+  pictures: readonly Buffer[],
+  middle: readonly unknown[],
+): Promise<void> {
+  await postReportPictures(token, 'editMessageText', { chat_id: chatId, message_id: String(messageId) }, pictures, middle);
 }
 
 /** Команда `/report` на единственном экземпляре grammY. */
@@ -160,6 +199,16 @@ export function attachReport(bot: Bot, actions: ReportCommands): void {
       actions,
     );
     if (message === null) return;
-    await sendReportMessage(ctx.api, bot.token, message);
+    const messageId = await sendReportMessage(ctx.api, bot.token, message);
+    if (message.live === undefined || messageId === null || actions.remember === undefined) return;
+    const applied = await actions.remember({
+      chatId: message.live.chatId,
+      reportDate: message.live.reportDate,
+      topicId: message.topicId,
+      messageId,
+      frames: message.live.frames,
+      stamp: message.live.stamp,
+    });
+    if (!applied) await ctx.api.deleteMessage(message.telegramChatId, messageId).catch(() => undefined);
   });
 }

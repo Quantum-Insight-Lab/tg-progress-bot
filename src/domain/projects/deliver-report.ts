@@ -227,15 +227,19 @@ export interface ReportMessage {
   pictures?: readonly Buffer[];
   /** Проекты командного отчёта: блоки details между картинками. */
   middle?: readonly unknown[];
+  /** Первая постановка командной картинки: номер пишется после ответа Telegram. */
+  live?: { chatId: string; reportDate: string; frames: number; stamp: string };
 }
 
 export type ReportRenderer = (documents: readonly ReportDocument[]) => string;
 
-export type ReportSender = (message: ReportMessage) => Promise<void>;
+export type ReportSender = (message: ReportMessage) => Promise<number | null | void>;
 
 /** Команда `/report`. Повтор того же обновления возвращает пусто. */
 export interface ReportCommands {
   request(input: { telegramUserId: string; chatType: string; telegramChatId: string; idempotencyKey: string }): Promise<ReportMessage | null>;
+  /** Номер после успешной постановки. Повтор ключа — false, сообщение лишнее. */
+  remember?(input: { chatId: string; reportDate: string; topicId: number | null; messageId: number; frames: number; stamp: string }): Promise<boolean>;
 }
 
 function blank(value: string): boolean {

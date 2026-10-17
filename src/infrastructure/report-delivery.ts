@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { sql, type Kysely } from 'kysely';
 import {
   EMPTY_REPORT_SHARE,
@@ -26,6 +27,14 @@ import {
   type ReportSection,
   type ReportSender,
 } from '../domain/projects/deliver-report.ts';
+import {
+  decideLivingMove,
+  editedReportKey,
+  publishReportEdited,
+  publishReportPosted,
+  reportFrameFits,
+  reportPictureHeld,
+} from '../domain/projects/living-report.ts';
 import { LEAD_ROLE, MEMBER_ROLE } from '../domain/projects/member.ts';
 import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } from '../domain/progress/backlog-share.ts';
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
@@ -1052,12 +1061,153 @@ function messageOf(
   topicId: number | null,
   text: string,
   delivery?: { pictures: readonly Buffer[]; middle: readonly unknown[] },
+  live?: ReportMessage['live'],
 ): ReportMessage {
   if (delivery === undefined) return { telegramChatId, topicId, text };
   const message: ReportMessage = { telegramChatId, topicId, text };
   if (delivery.pictures.length > 0) message.pictures = delivery.pictures;
   if (delivery.middle.length > 0) message.middle = delivery.middle;
+  if (live !== undefined) message.live = live;
   return message;
+}
+
+interface PictureMemory {
+  stamp: string;
+  frames: number;
+  paintedAt: Date;
+}
+
+const pictureMemory = new Map<string, PictureMemory>();
+
+function pictureMemoryKey(chatId: string, reportDate: string): string {
+  return `${chatId}+${reportDate}`;
+}
+
+function pictureStamp(pictures: readonly Buffer[]): string {
+  const hash = createHash('sha256');
+  for (const picture of pictures) hash.update(picture);
+  return hash.digest('hex');
+}
+
+export interface LivingReport {
+  messageId: number;
+  frames: number | null;
+  stamp: string | null;
+  paintedAt: Date | null;
+}
+
+export interface TeamReportEditor {
+  edit(message: ReportMessage, messageId: number): Promise<{ messageId: number; replaced: boolean }>;
+  replace(message: ReportMessage, messageId: number): Promise<{ messageId: number; replaced: boolean }>;
+  discard(telegramChatId: string, messageId: number): Promise<void>;
+}
+
+function payloadRecord(value: unknown): Record<string, unknown> | null {
+  const payload = typeof value === 'string' ? (JSON.parse(value) as unknown) : value;
+  if (typeof payload !== 'object' || payload === null) return null;
+  return payload as Record<string, unknown>;
+}
+
+/** Последний номер живой карточки этого окна. Нет записи — карточка не правится. */
+export async function findLivingReport(db: Kysely<Database>, chatId: string, reportDate: string): Promise<LivingReport | null> {
+  const result = await sql<{ payload: unknown }>`
+    SELECT payload FROM events
+    WHERE event_type IN (${EVENT_TYPES.REPORT_POSTED}, ${EVENT_TYPES.REPORT_EDITED})
+      AND payload->>'chat_id' = ${chatId}
+      AND payload->>'report_date' = ${reportDate}
+    ORDER BY created_at DESC
+    LIMIT 1
+  `.execute(db);
+  const payload = payloadRecord(result.rows[0]?.payload);
+  const messageId = payload?.message_id;
+  if (typeof messageId !== 'number' || !Number.isInteger(messageId) || messageId < 1) return null;
+  const memory = pictureMemory.get(pictureMemoryKey(chatId, reportDate));
+  return {
+    messageId,
+    frames: memory?.frames ?? null,
+    stamp: memory?.stamp ?? null,
+    paintedAt: memory?.paintedAt ?? null,
+  };
+}
+
+async function scheduledEventId(db: Kysely<Database>, idempotencyKey: string): Promise<string | null> {
+  const result = await sql<{ id: string }>`
+    SELECT id::text AS id FROM events WHERE event_type = ${EVENT_TYPES.REPORT_SENT} AND idempotency_key = ${idempotencyKey} LIMIT 1
+  `.execute(db);
+  return result.rows[0]?.id ?? null;
+}
+
+async function editAlreadyRecorded(db: Kysely<Database>, key: string): Promise<boolean> {
+  const result = await sql<{ id: string }>`
+    SELECT id::text AS id FROM events WHERE event_type = ${EVENT_TYPES.REPORT_EDITED} AND idempotency_key = ${key} LIMIT 1
+  `.execute(db);
+  return result.rows.length > 0;
+}
+
+async function rememberPosted(
+  db: Kysely<Database>,
+  logger: Logger,
+  occurredAt: Date,
+  input: { chatId: string; reportDate: string; topicId: number | null; messageId: number; frames: number; stamp: string },
+): Promise<boolean> {
+  const applied = await db.transaction().execute(async (trx) => {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`report:${input.chatId}`})::bigint)`.execute(trx);
+    const published = await publishReportPosted(createEventJournal(trx, logger), {
+      chatId: input.chatId,
+      topicId: input.topicId,
+      reportDate: input.reportDate,
+      messageId: input.messageId,
+      occurredAt,
+    });
+    return published.applied;
+  });
+  if (applied) {
+    pictureMemory.set(pictureMemoryKey(input.chatId, input.reportDate), {
+      stamp: input.stamp,
+      frames: input.frames,
+      paintedAt: occurredAt,
+    });
+  }
+  return applied;
+}
+
+async function placeLivingEdit(
+  db: Kysely<Database>,
+  logger: Logger,
+  now: Date,
+  input: {
+    living: LivingReport;
+    message: ReportMessage;
+    chatId: string;
+    reportDate: string;
+    cause: string;
+    causationId: string | null;
+    editor: TeamReportEditor;
+    stamp: string;
+    frames: number;
+  },
+): Promise<void> {
+  const key = editedReportKey(input.chatId, input.reportDate, input.cause);
+  if (await editAlreadyRecorded(db, key)) return;
+  if (reportPictureHeld(input.living.stamp === input.stamp, input.living.paintedAt, now)) return;
+  const outcome = reportFrameFits(input.living.frames, input.frames)
+    ? await input.editor.edit(input.message, input.living.messageId)
+    : await input.editor.replace(input.message, input.living.messageId);
+  const applied = await db.transaction().execute(async (trx) => {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`report:${input.chatId}`})::bigint)`.execute(trx);
+    const published = await publishReportEdited(createEventJournal(trx, logger), {
+      chatId: input.chatId,
+      reportDate: input.reportDate,
+      messageId: outcome.messageId,
+      replaced: outcome.replaced,
+      cause: input.cause,
+      causationId: input.causationId,
+      occurredAt: now,
+    });
+    return published.applied;
+  });
+  if (!applied) return;
+  pictureMemory.set(pictureMemoryKey(input.chatId, input.reportDate), { stamp: input.stamp, frames: input.frames, paintedAt: now });
 }
 
 /** Командный суточный отчёт: шапка, люди и репозитории картинкой. Личный остаётся текстом. */
@@ -1115,8 +1265,12 @@ export function createReportCommands(
   clock: Clock,
   render: ReportRenderer,
   profilePhoto?: ReportProfilePhoto,
+  editor?: TeamReportEditor,
 ): ReportCommands {
   return {
+    async remember(input) {
+      return rememberPosted(db, logger, clock.now(), input);
+    },
     async request(input) {
       const now = clock.now();
       const actor = await actorOf(db, input.telegramUserId);
@@ -1156,12 +1310,50 @@ export function createReportCommands(
         idempotencyKey: input.idempotencyKey,
         windows: teamReportWindows(now),
       });
+      const section = command.sections[0];
+      const reportDate = section?.date ?? '';
+      const living = reportDate.length === 0 ? null : await findLivingReport(db, command.chatId, reportDate);
+      if (decideLivingMove('team', living !== null) === 'edit') {
+        if (living === null || editor === undefined) return null;
+        const documents = await documentsOf(db, command.sections, now);
+        const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+        if (delivery !== undefined && delivery.pictures.length > 0) {
+          await placeLivingEdit(db, logger, now, {
+            living,
+            message: messageOf(command.telegramChatId, command.topicId, render(documents), delivery),
+            chatId: command.chatId,
+            reportDate,
+            cause: input.idempotencyKey,
+            causationId: null,
+            editor,
+            stamp: pictureStamp(delivery.pictures),
+            frames: delivery.pictures.length,
+          });
+        }
+        return null;
+      }
       const documents = await documentsOf(db, command.sections, now);
       const applied = await commitReport(db, logger, now, command);
       if (!applied) return null;
-      return messageOf(command.telegramChatId, command.topicId, render(documents), await teamDelivery(documents, now.getTime(), profilePhoto));
+      const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+      return messageOf(
+        command.telegramChatId,
+        command.topicId,
+        render(documents),
+        delivery,
+        liveMark(command.chatId, reportDate, delivery),
+      );
     },
   };
+}
+
+function liveMark(
+  chatId: string,
+  reportDate: string,
+  delivery: { pictures: Buffer[]; middle: unknown[] } | undefined,
+): ReportMessage['live'] | undefined {
+  if (delivery === undefined || delivery.pictures.length === 0 || reportDate.length === 0) return undefined;
+  return { chatId, reportDate, frames: delivery.pictures.length, stamp: pictureStamp(delivery.pictures) };
 }
 
 interface SlotRow {
@@ -1183,6 +1375,7 @@ export async function deliverDueReports(
   render: ReportRenderer,
   send: ReportSender,
   profilePhoto?: ReportProfilePhoto,
+  editor?: TeamReportEditor,
 ): Promise<void> {
   const slots = await sql<SlotRow>`
     SELECT id::text AS id, telegram_chat_id, timezone, daily_cron, reports_topic_id FROM chats ORDER BY id
@@ -1209,6 +1402,7 @@ export async function deliverDueReports(
         teamReportWindows(now),
       );
       if (decision === null) continue;
+      const living = await findLivingReport(db, decision.chatId, decision.date);
       const documents = await documentsOf(
         db,
         [
@@ -1241,7 +1435,34 @@ export async function deliverDueReports(
       if (!applied) continue;
       sent.add(decision.idempotencyKey);
       try {
-        await send(messageOf(decision.telegramChatId, decision.topicId, render(documents), await teamDelivery(documents, now.getTime(), profilePhoto)));
+        const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+        if (living !== null && editor !== undefined && delivery !== undefined && delivery.pictures.length > 0) {
+          const sentId = await scheduledEventId(db, decision.idempotencyKey);
+          await placeLivingEdit(db, logger, now, {
+            living,
+            message: messageOf(decision.telegramChatId, decision.topicId, render(documents), delivery),
+            chatId: decision.chatId,
+            reportDate: decision.date,
+            cause: sentId ?? decision.idempotencyKey,
+            causationId: sentId,
+            editor,
+            stamp: pictureStamp(delivery.pictures),
+            frames: delivery.pictures.length,
+          });
+          continue;
+        }
+        const message = messageOf(
+          decision.telegramChatId,
+          decision.topicId,
+          render(documents),
+          delivery,
+          liveMark(decision.chatId, decision.date, delivery),
+        );
+        const messageId = await send(message);
+        if (message.live !== undefined && typeof messageId === 'number') {
+          const kept = await rememberPosted(db, logger, now, { ...message.live, topicId: decision.topicId, messageId });
+          if (!kept) await editor?.discard(message.telegramChatId, messageId);
+        }
       } catch (error) {
         await observeReportDeliveryFailure(db, logger, now, {
           target: 'group',
@@ -1260,4 +1481,78 @@ export async function deliverDueReports(
   const first = failures[0];
   if (first instanceof Error) throw first;
   throw new Error('отчёт по расписанию не отправлен');
+}
+
+/** Чат проекта. Нет привязки — карточку будить некуда. */
+export async function chatIdOfProject(db: Kysely<Database>, projectId: string): Promise<string | null> {
+  const result = await sql<{ chat_id: string | null }>`
+    SELECT chat_id::text AS chat_id FROM projects WHERE id = ${projectId}::uuid
+  `.execute(db);
+  const chatId = result.rows[0]?.chat_id;
+  return chatId === undefined || chatId === null || chatId.length === 0 ? null : chatId;
+}
+
+/** Чаты, чьи проекты смотрят в этот репозиторий. */
+export async function chatIdsOfRepository(db: Kysely<Database>, repositoryId: string): Promise<string[]> {
+  const result = await sql<{ chat_id: string }>`
+    SELECT DISTINCT chat_id::text AS chat_id FROM projects
+    WHERE repository_id = ${repositoryId}::uuid AND chat_id IS NOT NULL
+  `.execute(db);
+  return result.rows.map((row) => row.chat_id);
+}
+
+/**
+ * A-46. Событие открытого окна правит живую карточку.
+ * Нет номера или окно уже закрыто — ничего не шлёт.
+ */
+export async function redrawOpenTeamReport(
+  db: Kysely<Database>,
+  logger: Logger,
+  now: Date,
+  chatId: string,
+  cause: string,
+  causationId: string | null,
+  render: ReportRenderer,
+  editor: TeamReportEditor,
+  profilePhoto?: ReportProfilePhoto,
+): Promise<void> {
+  const slot = await sql<SlotRow>`
+    SELECT id::text AS id, telegram_chat_id, timezone, daily_cron, reports_topic_id FROM chats WHERE id = ${chatId}::uuid
+  `.execute(db);
+  const row = slot.rows[0];
+  if (row === undefined) return;
+  const window = teamReportWindows(now)(row.timezone);
+  const living = await findLivingReport(db, chatId, window.date);
+  if (living === null) return;
+  const projects = await chatProjects(db, chatId);
+  const documents = await documentsOf(
+    db,
+    [
+      {
+        chatId,
+        date: window.date,
+        audience: 'team',
+        memberId: null,
+        projectIds: projects.map((project) => project.id),
+        periodStart: window.periodStart,
+        periodEnd: window.periodEnd,
+        timezone: row.timezone,
+      },
+    ],
+    now,
+  );
+  const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+  if (delivery === undefined || delivery.pictures.length === 0) return;
+  const telegramChatId = asText(row.telegram_chat_id, 'telegram_chat_id');
+  await placeLivingEdit(db, logger, now, {
+    living,
+    message: messageOf(telegramChatId, topicOf(row.reports_topic_id), render(documents), delivery),
+    chatId,
+    reportDate: window.date,
+    cause,
+    causationId,
+    editor,
+    stamp: pictureStamp(delivery.pictures),
+    frames: delivery.pictures.length,
+  });
 }

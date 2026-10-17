@@ -295,10 +295,11 @@ async function reconcileOne(
   lastRunStartedAt: Date | null,
   nextId: () => string,
   onRestored?: (repositoryId: string, restoredFacts: number) => Promise<void>,
+  onReportFacts?: (repositoryId: string) => Promise<void>,
 ): Promise<void> {
   if (!reconcileIsDue(lastRunStartedAt, now)) return;
   const remote = await source.read(repository, now);
-  const restoredFacts = await db.transaction().execute(async (trx) => {
+  const restored = await db.transaction().execute(async (trx) => {
     const key = reconcileIdempotencyKey(repository.id, now);
     if (await alreadyRan(trx, key)) return null;
     const mirror = await snapshotOf(trx, repository.id);
@@ -309,11 +310,15 @@ async function reconcileOne(
       restoredFacts: missed.length,
       runStartedAt: now,
     });
-    return missed.length;
+    const reportFacts = missed.filter(
+      (fact) => fact.kind === RECONCILE_FACT_ISSUE || fact.kind === RECONCILE_FACT_PULL_REQUEST || fact.kind === RECONCILE_FACT_COMMIT,
+    ).length;
+    return { restoredFacts: missed.length, reportFacts };
   });
-  if (restoredFacts === null) return;
-  logger.info('reconcile.repository', { repositoryId: repository.id, readFacts: readFactsOf(remote), restoredFacts });
-  if (restoredFacts > 0 && onRestored !== undefined) await onRestored(repository.id, restoredFacts);
+  if (restored === null) return;
+  logger.info('reconcile.repository', { repositoryId: repository.id, readFacts: readFactsOf(remote), restoredFacts: restored.restoredFacts });
+  if (restored.restoredFacts > 0 && onRestored !== undefined) await onRestored(repository.id, restored.restoredFacts);
+  if (restored.reportFacts > 0 && onReportFacts !== undefined) await onReportFacts(repository.id);
 }
 
 /** Сколько фактов GitHub отдал сверке: issues, pull request, коммиты и CI основной ветки. */
@@ -335,13 +340,14 @@ export async function reconcileGithubMirror(
   now: Date,
   nextId: () => string = randomUUID,
   onRestored?: (repositoryId: string, restoredFacts: number) => Promise<void>,
+  onReportFacts?: (repositoryId: string) => Promise<void>,
 ): Promise<void> {
   const repositories = await repositoriesOf(db);
   const runs = await lastRuns(db);
   const failures: unknown[] = [];
   for (const repository of repositories) {
     try {
-      await reconcileOne(db, logger, source, repository, now, runs.get(repository.id) ?? null, nextId, onRestored);
+      await reconcileOne(db, logger, source, repository, now, runs.get(repository.id) ?? null, nextId, onRestored, onReportFacts);
     } catch (error) {
       logger.error(
         'reconcile.repository_failed',
