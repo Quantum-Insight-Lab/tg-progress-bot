@@ -47,6 +47,7 @@ import { REPORT_CANCELLED_BY_SYSTEM } from '../projections/report-tasks-line.ts'
 import { dayPeople, type DayTaskFact } from '../projections/day-people.ts';
 import { dayHourCounts, teamReportCard } from '../projections/team-report-card.ts';
 import { weekPeople, weekReportCard, type WeekTaskFact } from '../projections/week-report-card.ts';
+import { pictureDataUrl } from './canvas-picture.ts';
 import { paintTeamReport, paintWeekReport } from './report-card-picture.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
@@ -720,6 +721,10 @@ async function completedByDay(
 
 const weekTasksOf = new WeakMap<ReportDocument, readonly WeekTaskFact[]>();
 const dayPeopleOf = new WeakMap<ReportDocument, { tasks: readonly DayTaskFact[]; members: readonly string[] }>();
+const portraitsOf = new WeakMap<ReportDocument, ReadonlyMap<string, string>>();
+
+/** Фото профиля для карточки человека. Нет фото — карточка остаётся с именем. */
+export type ReportProfilePhoto = (telegramUserId: string) => Promise<Buffer | null>;
 
 async function documentsOf(db: Kysely<Database>, sections: readonly ReportSection[], now: Date): Promise<ReportDocument[]> {
   const documents: ReportDocument[] = [];
@@ -739,6 +744,7 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
     };
     if (loaded.weekTasks !== null) weekTasksOf.set(document, loaded.weekTasks);
     if (loaded.dayTasks !== null) dayPeopleOf.set(document, { tasks: loaded.dayTasks, members: loaded.dayMembers });
+    if (loaded.portraits !== null) portraitsOf.set(document, loaded.portraits);
     documents.push(document);
   }
   return documents;
@@ -758,6 +764,7 @@ async function projectFacts(
   dayHours: readonly number[] | null;
   dayTasks: readonly DayTaskFact[] | null;
   dayMembers: readonly string[];
+  portraits: ReadonlyMap<string, string> | null;
 }> {
   if (section.projectIds.length === 0) {
     return {
@@ -770,6 +777,7 @@ async function projectFacts(
       dayHours: section.audience === 'team' && !isTeamFriday(section.date) ? dayHourCounts([]) : null,
       dayTasks: section.audience === 'team' && !isTeamFriday(section.date) ? [] : null,
       dayMembers: [],
+      portraits: section.audience === 'team' ? new Map() : null,
     };
   }
   const rows = await sql<ProjectRow>`
@@ -792,7 +800,7 @@ async function projectFacts(
   const declared = week || dailyTeam ? await declaredMarks(db, taskIds) : [];
   const blockedReasons = week || dailyTeam ? await blockReasons(db, taskIds) : new Map<string, string>();
   const leads = week || dailyTeam ? await leadKeys(db, section.projectIds) : new Set<string>();
-  const members = dailyTeam ? await memberNames(db, section.projectIds) : [];
+  const members = dailyTeam || week ? await memberRows(db, section.projectIds) : [];
   const repositoryIds = [...new Set(rows.rows.map((row) => row.repository_id).filter((id): id is string => id !== null))];
   const repositories = await repositoriesOf(db, repositoryIds, section.periodStart, section.periodEnd);
   const periodStart = new Date(section.periodStart);
@@ -869,7 +877,11 @@ async function projectFacts(
       : null,
     dayHours: dailyTasks === null ? null : dayHourCounts(dailyTasks.flatMap((task) => [...task.actionHours])),
     dayTasks: dailyTasks,
-    dayMembers: members,
+    dayMembers: members.map((member) => member.name),
+    portraits:
+      week || dailyTeam
+        ? await portraitsByName(db, [...new Set([...tasks.map((task) => task.assignee_id), ...members.map((member) => member.userId)])])
+        : null,
   };
 }
 
@@ -884,15 +896,49 @@ function hourInWindow(at: Date, periodStart: Date, periodEnd: Date, zone: string
   return hour;
 }
 
-async function memberNames(db: Kysely<Database>, projectIds: readonly string[]): Promise<string[]> {
+async function memberRows(db: Kysely<Database>, projectIds: readonly string[]): Promise<{ userId: string; name: string }[]> {
   if (projectIds.length === 0) return [];
-  const found = await sql<{ name: string }>`
-    SELECT DISTINCT u.name AS name
+  const found = await sql<{ user_id: string; name: string }>`
+    SELECT DISTINCT u.id::text AS user_id, u.name AS name
     FROM project_members pm
     JOIN users u ON u.id = pm.user_id
     WHERE pm.project_id IN (${sql.join(projectIds.map((id) => sql`${id}::uuid`))})
   `.execute(db);
-  return found.rows.map((row) => row.name.trim()).filter((name) => name.length > 0);
+  return found.rows.flatMap((row) => {
+    const name = row.name.trim();
+    return name.length === 0 ? [] : [{ userId: row.user_id, name }];
+  });
+}
+
+async function portraitsByName(db: Kysely<Database>, userIds: readonly string[]): Promise<Map<string, string>> {
+  const portraits = new Map<string, string>();
+  if (userIds.length === 0) return portraits;
+  const found = await sql<{ name: string; telegram_user_id: string }>`
+    SELECT name, telegram_user_id::text AS telegram_user_id
+    FROM users
+    WHERE id IN (${sql.join(userIds.map((id) => sql`${id}::uuid`))})
+  `.execute(db);
+  for (const row of found.rows) {
+    const name = row.name.trim();
+    const telegramUserId = row.telegram_user_id.trim();
+    if (name.length === 0 || telegramUserId.length === 0) continue;
+    portraits.set(name, telegramUserId);
+  }
+  return portraits;
+}
+
+async function avatarSources(
+  portraits: ReadonlyMap<string, string>,
+  profilePhoto: ReportProfilePhoto | undefined,
+): Promise<Map<string, string>> {
+  const avatars = new Map<string, string>();
+  if (profilePhoto === undefined) return avatars;
+  for (const [name, telegramUserId] of portraits) {
+    const bytes = await profilePhoto(telegramUserId).catch(() => null);
+    if (bytes === null) continue;
+    avatars.set(name, pictureDataUrl(bytes));
+  }
+  return avatars;
 }
 
 function dayTaskFacts(
@@ -1018,6 +1064,7 @@ function messageOf(
 async function teamDelivery(
   documents: readonly ReportDocument[],
   nowMs: number,
+  profilePhoto: ReportProfilePhoto | undefined,
 ): Promise<{ pictures: Buffer[]; middle: unknown[] } | undefined> {
   if (!documents.some((document) => document.audience === 'team')) return undefined;
   const pictures: Buffer[] = [];
@@ -1031,6 +1078,7 @@ async function teamDelivery(
           days: weekDayDates(document.date),
           projects: document.projects.map((project) => project.name),
           tasks: weekTasksOf.get(document) ?? [],
+          avatars: await avatarSources(portraitsOf.get(document) ?? new Map(), profilePhoto),
         }),
         nowMs,
       );
@@ -1046,7 +1094,12 @@ async function teamDelivery(
     const people =
       facts === undefined
         ? null
-        : dayPeople({ projects: document.projects.map((project) => project.name), tasks: facts.tasks, members: facts.members });
+        : dayPeople({
+            projects: document.projects.map((project) => project.name),
+            tasks: facts.tasks,
+            members: facts.members,
+            avatars: await avatarSources(portraitsOf.get(document) ?? new Map(), profilePhoto),
+          });
     const painted = await paintTeamReport(card, people, nowMs);
     if (painted === null) return undefined;
     pictures.push(...painted);
@@ -1056,7 +1109,13 @@ async function teamDelivery(
 }
 
 /** `/report` в личке или в группе. Текст — проекция фактов, повтор ключа молчит. */
-export function createReportCommands(db: Kysely<Database>, logger: Logger, clock: Clock, render: ReportRenderer): ReportCommands {
+export function createReportCommands(
+  db: Kysely<Database>,
+  logger: Logger,
+  clock: Clock,
+  render: ReportRenderer,
+  profilePhoto?: ReportProfilePhoto,
+): ReportCommands {
   return {
     async request(input) {
       const now = clock.now();
@@ -1100,7 +1159,7 @@ export function createReportCommands(db: Kysely<Database>, logger: Logger, clock
       const documents = await documentsOf(db, command.sections, now);
       const applied = await commitReport(db, logger, now, command);
       if (!applied) return null;
-      return messageOf(command.telegramChatId, command.topicId, render(documents), await teamDelivery(documents, now.getTime()));
+      return messageOf(command.telegramChatId, command.topicId, render(documents), await teamDelivery(documents, now.getTime(), profilePhoto));
     },
   };
 }
@@ -1117,7 +1176,14 @@ interface SlotRow {
  * A-33. В час отчёта группы пишет `report.sent` и отдаёт текст в командный топик.
  * Повтор в те же сутки второй раз не шлёт. Сбой одной группы не отменяет остальные.
  */
-export async function deliverDueReports(db: Kysely<Database>, logger: Logger, now: Date, render: ReportRenderer, send: ReportSender): Promise<void> {
+export async function deliverDueReports(
+  db: Kysely<Database>,
+  logger: Logger,
+  now: Date,
+  render: ReportRenderer,
+  send: ReportSender,
+  profilePhoto?: ReportProfilePhoto,
+): Promise<void> {
   const slots = await sql<SlotRow>`
     SELECT id::text AS id, telegram_chat_id, timezone, daily_cron, reports_topic_id FROM chats ORDER BY id
   `.execute(db);
@@ -1175,7 +1241,7 @@ export async function deliverDueReports(db: Kysely<Database>, logger: Logger, no
       if (!applied) continue;
       sent.add(decision.idempotencyKey);
       try {
-        await send(messageOf(decision.telegramChatId, decision.topicId, render(documents), await teamDelivery(documents, now.getTime())));
+        await send(messageOf(decision.telegramChatId, decision.topicId, render(documents), await teamDelivery(documents, now.getTime(), profilePhoto)));
       } catch (error) {
         await observeReportDeliveryFailure(db, logger, now, {
           target: 'group',

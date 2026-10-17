@@ -199,11 +199,6 @@ export function teamReportFriday(date: string): string | null {
   return cursor;
 }
 
-/** Полночь после пятницы: выходные не дописывают неделю. */
-export function teamReportFridayClose(friday: string): string {
-  return calendarDateAfter(friday, 1);
-}
-
 /** Понедельник той же недели, если день — пятница. Иначе тот же день. */
 export function teamPeriodOpening(date: string): string {
   let cursor = date.trim();

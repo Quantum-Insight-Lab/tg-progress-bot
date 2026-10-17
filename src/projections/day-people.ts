@@ -27,7 +27,8 @@ export interface DayTaskFact {
 }
 
 export interface DayPersonCard {
-  letter: string;
+  /** Data URL аватара из Telegram. Нет фото — null, круга нет. */
+  avatar: string | null;
   name: string;
   projects: string;
   tempo: number;
@@ -45,7 +46,8 @@ export interface DayPersonCard {
 }
 
 export interface DayQuietPerson {
-  letter: string;
+  /** Data URL аватара из Telegram. Нет фото — null, круга нет. */
+  avatar: string | null;
   name: string;
 }
 
@@ -79,8 +81,10 @@ function blockWord(count: number): string {
   return 'блоков';
 }
 
-function letterOf(name: string): string {
-  return name.trim().charAt(0).toLocaleUpperCase('ru');
+function avatarOf(name: string, avatars: ReadonlyMap<string, string> | undefined): string | null {
+  const src = avatars?.get(name);
+  if (src === undefined || !src.startsWith('data:image/')) return null;
+  return src;
 }
 
 function millisecondsPerHour(): number {
@@ -192,12 +196,12 @@ function tempoOf(hours: readonly number[]): number {
   return dayHourCounts(hours).reduce((sum, count) => sum + count, 0);
 }
 
-function cardOf(person: PersonFold): DayPersonCard {
+function cardOf(person: PersonFold, avatars: ReadonlyMap<string, string> | undefined): DayPersonCard {
   const counts = dayHourCounts(person.hours);
   const current = longest(person.standing);
   const done = didLine(person.checked);
   return {
-    letter: letterOf(person.name),
+    avatar: avatarOf(person.name, avatars),
     name: person.name,
     projects: person.projects.join(' · '),
     tempo: tempoOf(person.hours),
@@ -224,15 +228,16 @@ export function dayPeople(input: {
   projects: readonly string[];
   tasks: readonly DayTaskFact[];
   members: readonly string[];
+  avatars?: ReadonlyMap<string, string>;
 }): DayPeopleView {
   const order = new Map(input.projects.map((name, index) => [name, index]));
   const people = foldTasks(input.tasks, order).filter(hasCard);
   people.sort((left, right) => tempoOf(right.hours) - tempoOf(left.hours) || left.name.localeCompare(right.name, 'ru'));
-  const cards = people.map(cardOf);
+  const cards = people.map((person) => cardOf(person, input.avatars));
   const shown = new Set(cards.map((card) => card.name));
   const quietNames = [...new Set(input.members.map((name) => name.trim()).filter((name) => name.length > 0 && !shown.has(name)))];
   quietNames.sort((left, right) => left.localeCompare(right, 'ru'));
-  const quiet = quietNames.map((name) => ({ letter: letterOf(name), name }));
+  const quiet = quietNames.map((name) => ({ name, avatar: avatarOf(name, input.avatars) }));
   if (cards.length === 0 && quiet.length === 0) return { cards, legend: null, quiet };
   if (cards[0] !== undefined && cards[0].ticks.length !== dayHourSpan()) throw new Error('штрихи суток — окно часов');
   return { cards, legend: cards.length === 0 ? null : LEGEND, quiet };

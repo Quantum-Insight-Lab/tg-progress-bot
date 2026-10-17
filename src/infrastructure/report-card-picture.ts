@@ -1,5 +1,5 @@
 import { CANVAS_PICTURE_WIDTH } from '../config/constants.ts';
-import { canvasPictureFresh, paintHtml, paintHtmlPages, PICTURE_FONTS, PICTURE_ROOT_FONT } from './canvas-picture.ts';
+import { avatarImg, canvasPictureFresh, paintHtml, paintHtmlPages, PICTURE_AVATAR_CSS, PICTURE_FONTS, PICTURE_ROOT_FONT } from './canvas-picture.ts';
 import {
   dayHourLabels,
   type TeamReportBar,
@@ -223,7 +223,7 @@ function peoplePage(body: string): string {
     .card{display:flex;flex-direction:column;gap:0.625rem;padding:0.75rem;border-radius:0.625rem;background:#19211D}
     .card + .card{margin-top:0.625rem}
     .head{display:flex;align-items:center;gap:0.625rem}
-    .letter{flex:none;width:2rem;height:2rem;border-radius:50%;background:#2E6B48;display:flex;align-items:center;justify-content:center;font-size:0.875rem;font-weight:700}
+    ${PICTURE_AVATAR_CSS}
     .who{flex:1;min-width:0;display:flex;flex-direction:column}
     .name{font-size:0.875rem;font-weight:700}
     .projects{font-size:0.625rem;color:#9AA8A0}
@@ -253,7 +253,6 @@ function peoplePage(body: string): string {
     .tick-labels{display:flex;justify-content:space-between;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.5rem;color:#9AA8A0}
     .wait{color:#6AB3F3;font-weight:700}
     .quiet-person{display:flex;align-items:center;gap:0.625rem;margin-top:0.625rem;padding:0.625rem 0.75rem;border-radius:0.625rem;border:1px dashed #3F4D45;color:#9AA8A0;font-size:0.6875rem}
-    .letter.small{width:1.5rem;height:1.5rem;background:#26302B;color:#9AA8A0;font-size:0.6875rem}
     .quiet-person b{color:#C9D3CE}
   </style></head><body>${body}</body></html>`;
 }
@@ -282,7 +281,7 @@ function personCardHtml(card: WeekPersonCard): string {
     lines.push(`<div><span class="muted">дальше:</span> ${escapeHtml(card.next)}${more}</div>`);
   }
   const body = lines.length === 0 ? '' : `<div class="lines">${lines.join('')}</div>`;
-  return `<article class="card" data-row><div class="head"><div class="letter">${escapeHtml(card.letter)}</div><div class="who"><div class="name">${escapeHtml(card.name)}</div>${projects}</div><div class="pace"><b class="tempo">${escapeHtml(card.tempo)}</b><span>темп</span></div></div><div class="days">${strips}</div><div class="counts"><div><span class="num confirmed">${String(card.confirmed)}</span> <span class="muted">подтверждено</span></div><div><span class="num">${String(card.created)}</span> <span class="muted">создано</span></div><div>${blocks}</div></div>${body}</article>`;
+  return `<article class="card" data-row><div class="head">${avatarImg(card.avatar)}<div class="who"><div class="name">${escapeHtml(card.name)}</div>${projects}</div><div class="pace"><b class="tempo">${escapeHtml(card.tempo)}</b><span>темп</span></div></div><div class="days">${strips}</div><div class="counts"><div><span class="num confirmed">${String(card.confirmed)}</span> <span class="muted">подтверждено</span></div><div><span class="num">${String(card.created)}</span> <span class="muted">создано</span></div><div>${blocks}</div></div>${body}</article>`;
 }
 
 function dayPersonHtml(card: DayPersonCard): string {
@@ -312,7 +311,7 @@ function dayPersonHtml(card: DayPersonCard): string {
     );
   }
   const body = lines.length === 0 ? '' : `<div class="lines">${lines.join('')}</div>`;
-  return `<article class="card" data-row><div class="head"><div class="letter">${escapeHtml(card.letter)}</div><div class="who"><div class="name">${escapeHtml(card.name)}</div>${projects}</div><div class="pace"><b class="tempo">${String(card.tempo)}</b><span>темп</span></div></div><div class="ticks"><div class="tick-row" style="grid-template-columns:repeat(${String(card.ticks.length)},minmax(0,1fr))">${ticks}</div><div class="tick-labels">${labels}</div></div><div class="counts"><div><span class="num confirmed">${String(card.confirmed)}</span> <span class="muted">подтверждено</span></div><div><span class="num">${String(card.created)}</span> <span class="muted">создано</span></div>${blocks}</div>${body}</article>`;
+  return `<article class="card" data-row><div class="head">${avatarImg(card.avatar)}<div class="who"><div class="name">${escapeHtml(card.name)}</div>${projects}</div><div class="pace"><b class="tempo">${String(card.tempo)}</b><span>темп</span></div></div><div class="ticks"><div class="tick-row" style="grid-template-columns:repeat(${String(card.ticks.length)},minmax(0,1fr))">${ticks}</div><div class="tick-labels">${labels}</div></div><div class="counts"><div><span class="num confirmed">${String(card.confirmed)}</span> <span class="muted">подтверждено</span></div><div><span class="num">${String(card.created)}</span> <span class="muted">создано</span></div>${blocks}</div>${body}</article>`;
 }
 
 /** Карточки людей суток. Нет карточек и тихих — картинки нет. */
@@ -322,7 +321,7 @@ export function dayPeopleHtml(view: DayPeopleView): string | null {
   const quiet = view.quiet
     .map(
       (person) =>
-        `<div class="quiet-person" data-row><div class="letter small">${escapeHtml(person.letter)}</div><div><b>${escapeHtml(person.name)}</b> · сегодня без движения</div></div>`,
+        `<div class="quiet-person" data-row>${avatarImg(person.avatar)}<div><b>${escapeHtml(person.name)}</b> · сегодня без движения</div></div>`,
     )
     .join('');
   return peoplePage(`${view.cards.map(dayPersonHtml).join('')}${legend}${quiet}`);

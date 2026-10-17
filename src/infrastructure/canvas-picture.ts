@@ -28,6 +28,9 @@ export function canvasPictureFresh(nowMs: number, paintedAt: number): boolean {
 /** Сторона аватара к кеглю имени. Угол — сторона / φ⁴, то есть кегль / φ³. */
 const GOLDEN = (1 + Math.sqrt(5)) / 2;
 
+/** Аватар личного канваса: квадрат, сторона к кеглю имени как φ. */
+export const PICTURE_AVATAR_CSS = `.avatar{width:calc(0.875rem * ${GOLDEN.toFixed(6)});height:calc(0.875rem * ${GOLDEN.toFixed(6)});border-radius:calc(0.875rem / ${(GOLDEN ** 3).toFixed(6)});object-fit:cover;flex:none;display:block}`;
+
 const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fonts');
 
 function fontFace(family: string, weight: number, file: string): string {
@@ -87,7 +90,7 @@ function page(body: string): string {
     body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.875rem 1rem 1rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:1rem;line-height:1.35}
     .top{display:flex;justify-content:space-between;align-items:center}
     .who{display:flex;align-items:center;gap:calc(0.875rem / ${GOLDEN.toFixed(6)});min-width:0}
-    .avatar{width:calc(0.875rem * ${GOLDEN.toFixed(6)});height:calc(0.875rem * ${GOLDEN.toFixed(6)});border-radius:calc(0.875rem / ${(GOLDEN ** 3).toFixed(6)});object-fit:cover;flex:none;display:block}
+    ${PICTURE_AVATAR_CSS}
     .owner{font-size:0.875rem;font-weight:700;color:#EAF0EC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .tempo{display:flex;align-items:baseline;gap:0.3125rem;color:#9AA8A0;font-size:0.625rem}
     .tempo b{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;font-weight:700;color:#EAF0EC}
@@ -130,7 +133,7 @@ function shareBar(value: number | null, remaining: number | null): string {
   return `<div class="track">${filled}<div class="rest" style="flex:${String(rest)}">${String(remaining)}</div></div>`;
 }
 
-function avatarImg(src: string | null): string {
+export function avatarImg(src: string | null): string {
   if (src === null || !src.startsWith('data:image/')) return '';
   return `<img class="avatar" alt="" src="${escapeHtml(src)}">`;
 }

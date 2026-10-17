@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
-import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
+import { PICTURE_AVATAR_CSS, PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { dayPeopleHtml } from '../src/infrastructure/report-card-picture.ts';
 import { dayPeople, type DayTaskFact } from '../src/projections/day-people.ts';
 import { dayHourSpan } from '../src/projections/team-report-card.ts';
@@ -93,29 +93,35 @@ describe('сутки: картинка людей', () => {
     expect(standing.cards[0]?.tempo).toBe(0);
   });
 
-  it('R-1222 буква, целое темп, штрихи одной высоты, подпись под карточками', () => {
+  it('R-1222 аватар канваса, целое темп, штрихи одной высоты, подпись под карточками', () => {
+    const tasks = [
+      maxim,
+      task({ assignee: 'Andrew', title: 'след', project: 'Rhythm layer', actionHours: [8, 18], status: 'PLANNED' }),
+    ];
     const view = dayPeople({
       projects: ['fast-money-med', 'conveyor'],
-      tasks: [
-        maxim,
-        task({ assignee: 'Andrew', title: 'след', project: 'Rhythm layer', actionHours: [8, 18], status: 'PLANNED' }),
-      ],
+      tasks,
       members: ['Максим', 'Andrew'],
     });
     expect(view.cards.map((card) => card.name)).toEqual(['Максим', 'Andrew']);
-    expect(view.cards[0]).toMatchObject({ letter: 'М', tempo: 3, projects: 'fast-money-med' });
+    expect(view.cards[0]).toMatchObject({ avatar: null, tempo: 3, projects: 'fast-money-med' });
     expect(view.cards[1]?.tempo).toBe(1);
     expect(view.cards[0]?.ticks).toHaveLength(dayHourSpan());
     expect(view.cards[0]?.ticks.filter((tick) => tick === 'peak')).toEqual(['peak']);
     expect(view.cards[0]?.labels).toEqual([9, 12, 15, 18, 21]);
     expect(view.legend).toBe('штрих = час, когда человек двигал задачи; ярче — больше действий');
     const html = dayPeopleHtml(view) ?? '';
-    expect(html).toContain('class="letter"');
+    expect(html).not.toContain('class="letter"');
+    expect(html).not.toContain('<img');
     expect(html).toContain('#2E6B48');
     expect(html).toContain('class="tick zero"');
     expect(html).toContain('class="tick peak"');
     expect(html).not.toContain('strip empty');
     expect(html).not.toContain('фото');
+    const photo = 'data:image/jpeg;base64,aaaa';
+    const withPhoto = dayPeopleHtml(dayPeople({ projects: ['fast-money-med'], tasks: [maxim], members: [], avatars: new Map([['Максим', photo]]) })) ?? '';
+    expect(withPhoto).toContain(PICTURE_AVATAR_CSS);
+    expect(withPhoto).toContain(`<img class="avatar" alt="" src="${photo}">`);
     const onlyQuiet = dayPeople({ projects: [], tasks: [], members: ['Яков'] });
     expect(onlyQuiet.legend).toBeNull();
     expect(dayPeopleHtml(onlyQuiet)).toContain('Яков');
@@ -129,12 +135,12 @@ describe('сутки: картинка людей', () => {
       members: ['Яков', 'Максим', 'Andrew'],
     });
     expect(view.quiet).toEqual([
-      { letter: 'Я', name: 'Яков' },
-      { letter: 'A', name: 'Andrew' },
+      { avatar: null, name: 'Яков' },
+      { avatar: null, name: 'Andrew' },
     ]);
     const html = dayPeopleHtml(view) ?? '';
     expect(html).toContain('<b>Яков</b> · сегодня без движения');
-    expect(html).toContain('class="letter small"');
+    expect(html).not.toContain('class="letter"');
     expect(html).not.toContain('Без движения');
     expect(html).not.toContain('дальше:');
   });
