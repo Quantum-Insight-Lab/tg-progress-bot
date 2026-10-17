@@ -143,17 +143,17 @@ atoms:
   R-108: { kind: view, scope: R-001 }
   R-109: { kind: view, scope: R-016 }
   R-110: { kind: view, scope: R-013 }
-  R-111: { kind: view, scope: R-015 }
-  R-112: { kind: view, scope: R-015 }
-  R-113: { kind: view, scope: R-015 }
-  R-114: { kind: view, scope: R-015 }
-  R-115: { kind: view, scope: R-017 }
-  R-116: { kind: view, scope: R-017 }
-  R-117: { kind: view, scope: R-017 }
-  R-118: { kind: view, scope: R-017 }
-  R-119: { kind: view, scope: R-017 }
-  R-120: { kind: view, scope: R-017 }
-  R-121: { kind: view, scope: R-017 }
+  R-111: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
+  R-112: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
+  R-113: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
+  R-114: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
+  R-115: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-116: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-117: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-118: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-119: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-120: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-121: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
   R-122: { kind: view, scope: R-018 }
   R-123: { kind: view, scope: R-018 }
   R-124: { kind: view, scope: R-018 }
@@ -173,7 +173,7 @@ atoms:
   R-138: { kind: view, scope: R-021 }
   # §1 · после макета
   R-139: { kind: rule, scope: R-017 }
-  R-140: { kind: view, scope: R-017 }
+  R-140: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
   R-141: { kind: view, scope: R-018 }
   R-142: { kind: view, scope: R-018, decision: same_as, same_as: R-123 }
   R-143: { kind: view, scope: R-010 }
@@ -186,9 +186,9 @@ atoms:
 
   # §1 · ответы на вопросы прохода 2
   R-150: { kind: rule, scope: R-001 }
-  R-151: { kind: view, scope: R-017 }
-  R-152: { kind: view, scope: R-017 }
-  R-153: { kind: view, scope: R-017 }
+  R-151: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-152: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-153: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
   R-154: { kind: act, scope: R-018 }
   R-155: { kind: act, scope: R-018 }
 
@@ -478,7 +478,7 @@ atoms:
   R-383: { kind: view, scope: R-017 }
   R-384: { kind: entity, scope: R-017 }
   R-385: { kind: entity, scope: R-017 }
-  R-386: { kind: view, scope: R-017 }
+  R-386: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
   R-387: { kind: rule, scope: R-019 }
 
   # §3.2 Чьи это факты
@@ -536,11 +536,11 @@ atoms:
   R-427: { kind: rule, scope: R-015 }
   R-428: { kind: rule, scope: R-015 }
   R-429: { kind: rule, scope: R-015 }
-  R-430: { kind: view, scope: R-015 }
+  R-430: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
   R-431: { kind: rule, scope: R-008, decision: same_as, same_as: R-286 }
   R-432: { kind: rule, scope: R-015 }
   R-433: { kind: rule, scope: R-012 }
-  R-434: { kind: view, scope: R-015 }
+  R-434: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
 
   # Ответы на вопросы прохода 4
   R-435: { kind: scope, release: out }
@@ -596,11 +596,11 @@ atoms:
   R-479: { kind: view, scope: R-013, decision: same_as, same_as: R-110 }
   R-480: { kind: view, scope: R-015, decision: same_as, same_as: R-111 }
   R-481: { kind: view, scope: R-017, decision: same_as, same_as: R-115 }
-  R-482: { kind: view, scope: R-017 }
+  R-482: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
   R-483: { kind: view, scope: R-017, decision: same_as, same_as: R-117 }
-  R-484: { kind: view, scope: R-017 }
+  R-484: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
   R-485: { kind: view, scope: R-017, decision: same_as, same_as: R-120 }
-  R-486: { kind: view, scope: R-017 }
+  R-486: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
   R-487: { kind: view, scope: R-018, decision: same_as, same_as: R-122 }
   R-488: { kind: view, scope: R-018 }
   R-489: { kind: view, scope: R-018 }
@@ -620,8 +620,8 @@ atoms:
   R-503: { kind: view, scope: R-025 }
   R-504: { kind: view, scope: R-021, decision: same_as, same_as: R-357 }
   R-505: { kind: view, scope: R-021, decision: same_as, same_as: R-182 }
-  R-506: { kind: view, scope: R-022 }
-  R-507: { kind: view, scope: R-022 }
+  R-506: { kind: view, scope: R-022 , decision: same_as, same_as: R-1105 }
+  R-507: { kind: view, scope: R-022 , decision: same_as, same_as: R-1105 }
   R-508: { kind: view, scope: R-045 }
   R-509: { kind: view, scope: R-018 }
   R-510: { kind: view, scope: R-018, decision: same_as, same_as: R-509 }
@@ -718,7 +718,7 @@ atoms:
   R-579: { kind: act, scope: R-019 }
   R-580: { kind: view, scope: R-019 }
   R-581: { kind: view, scope: R-018, decision: same_as, same_as: R-131 }
-  R-582: { kind: view, scope: R-022 }
+  R-582: { kind: view, scope: R-022 , decision: same_as, same_as: R-1105 }
   R-583: { kind: rule, scope: R-439 }
   R-584: { kind: act, scope: R-439 }
   R-585: { kind: reaction, scope: R-033 }
@@ -1197,7 +1197,7 @@ atoms:
   R-976: { kind: view, scope: R-001 }
   R-977: { kind: view, scope: R-001 }
   R-978: { kind: view, scope: R-001 }
-  R-979: { kind: view, scope: R-015 }
+  R-979: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
   R-980: { kind: rule, scope: R-042 }
   R-981: { kind: act, scope: R-027 }
   R-982: { kind: rule, scope: R-042 }
@@ -1208,19 +1208,19 @@ atoms:
   R-987: { kind: act, scope: R-027 }
   R-988: { kind: rule, scope: R-027 }
   R-989: { kind: view, scope: R-016 }
-  R-990: { kind: view, scope: R-001 }
-  R-991: { kind: view, scope: R-001 }
-  R-992: { kind: view, scope: R-001 }
-  R-993: { kind: view, scope: R-001 }
+  R-990: { kind: view, scope: R-001 , decision: same_as, same_as: R-1104 }
+  R-991: { kind: view, scope: R-001 , decision: same_as, same_as: R-1103 }
+  R-992: { kind: view, scope: R-001 , decision: same_as, same_as: R-1104 }
+  R-993: { kind: view, scope: R-001 , decision: same_as, same_as: R-1105 }
   R-994: { kind: view, scope: R-001 }
-  R-995: { kind: view, scope: R-015 }
-  R-996: { kind: view, scope: R-015 }
+  R-995: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
+  R-996: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
   R-997: { kind: view, scope: R-021 }
   R-998: { kind: rule, scope: R-036 }
   R-999: { kind: rule, scope: R-033 }
   R-1000: { kind: rule, scope: R-033 }
-  R-1001: { kind: view, scope: R-022 }
-  R-1002: { kind: view, scope: R-022 }
+  R-1001: { kind: view, scope: R-022 , decision: same_as, same_as: R-1105 }
+  R-1002: { kind: view, scope: R-022 , decision: same_as, same_as: R-1105 }
 
   # Кнопка на канвасе меняет задачу этого канваса
   R-1003: { kind: rule, scope: R-018 }
@@ -1254,12 +1254,12 @@ atoms:
   R-1025: { kind: rule, scope: R-016 }
   R-1026: { kind: view, scope: R-016 }
   R-1027: { kind: view, scope: R-016 }
-  R-1028: { kind: view, scope: R-015 }
+  R-1028: { kind: view, scope: R-015 , decision: same_as, same_as: R-1103 }
   R-1029: { kind: rule, scope: R-015 }
-  R-1030: { kind: view, scope: R-017 }
-  R-1031: { kind: view, scope: R-017 }
-  R-1032: { kind: view, scope: R-017 }
-  R-1033: { kind: view, scope: R-001 }
+  R-1030: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-1031: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-1032: { kind: view, scope: R-017 , decision: same_as, same_as: R-1104 }
+  R-1033: { kind: view, scope: R-001 , decision: same_as, same_as: R-1104 }
 
   # День задачи на канвасе с третьего
   R-1034: { kind: view, scope: R-029 }
