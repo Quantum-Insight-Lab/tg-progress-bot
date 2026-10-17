@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
+import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
+import { dayPeopleHtml } from '../src/infrastructure/report-card-picture.ts';
+import { dayPeople, type DayTaskFact } from '../src/projections/day-people.ts';
+import { dayHourSpan } from '../src/projections/team-report-card.ts';
+import { dailyReport, type DailyReportView } from '../src/projections/daily-report.ts';
+
+const HOUR = 60 * 60_000;
+
+function task(extra: Partial<DayTaskFact> & Pick<DayTaskFact, 'assignee' | 'title'>): DayTaskFact {
+  return {
+    project: extra.project ?? 'conveyor',
+    assignee: extra.assignee,
+    title: extra.title,
+    status: extra.status ?? 'PLANNED',
+    day: extra.day ?? 1,
+    reason: extra.reason ?? null,
+    created: extra.created ?? false,
+    confirmed: extra.confirmed ?? false,
+    blocked: extra.blocked ?? false,
+    actionHours: extra.actionHours ?? [],
+    checkedAt: extra.checkedAt ?? null,
+    openWait: extra.openWait ?? null,
+    lead: extra.lead ?? false,
+  };
+}
+
+const maxim = task({
+  assignee: 'Максим',
+  title: 'Начать по плану',
+  project: 'fast-money-med',
+  status: 'IN_PROGRESS',
+  day: 6,
+  actionHours: [12, 12, 15],
+  created: true,
+  confirmed: true,
+  blocked: true,
+  reason: 'страшно. очень страшно',
+});
+
+describe('сутки: картинка людей', () => {
+  it('R-1158 середина — карточки людей, личный отчёт остаётся текстом', () => {
+    const view = dayPeople({
+      projects: ['fast-money-med'],
+      tasks: [maxim],
+      members: ['Максим'],
+    });
+    const html = dayPeopleHtml(view) ?? '';
+    expect(html).toContain('Максим');
+    expect(html).not.toContain('type="details"');
+    expect(html).not.toContain('Закрыто');
+    const personal: DailyReportView = {
+      chatId: 'group',
+      date: '2026-10-16',
+      audience: 'dm',
+      memberId: 'max',
+      shareAtStart: { completed: 0, remaining: 0, ratio: null },
+      shareAtEnd: { completed: 0, remaining: 0, ratio: null },
+      remainderAtEnd: null,
+      projects: [],
+    };
+    expect(dailyReport(personal).startsWith('За сутки · ')).toBe(true);
+  });
+
+  it('R-1166 кадр людей в ширине канваса, шов по карточке, подписи и тихой строке', () => {
+    const html =
+      dayPeopleHtml(
+        dayPeople({
+          projects: ['conveyor'],
+          tasks: [maxim],
+          members: ['Максим', 'Яков'],
+        }),
+      ) ?? '';
+    expect(html).toContain(`width:${String(CANVAS_PICTURE_WIDTH)}px`);
+    expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
+    expect(html).toContain('<article class="card" data-row>');
+    expect(html).toContain('<div class="legend" data-row>');
+    expect(html).toContain('<div class="quiet-person" data-row>');
+  });
+
+  it('R-1167 карточка от действия или работы, только план карточки не даёт', () => {
+    const planned = task({ assignee: 'Яков', title: 'потом', status: 'PLANNED', project: 'aeon' });
+    const quiet = dayPeople({ projects: ['aeon'], tasks: [planned], members: ['Яков'] });
+    expect(quiet.cards).toHaveLength(0);
+    expect(quiet.quiet.map((person) => person.name)).toEqual(['Яков']);
+    const standing = dayPeople({
+      projects: ['aeon'],
+      tasks: [task({ assignee: 'Яков', title: 'сейчас', status: 'BLOCKED', day: 2 })],
+      members: ['Яков'],
+    });
+    expect(standing.cards.map((card) => card.name)).toEqual(['Яков']);
+    expect(standing.cards[0]?.tempo).toBe(0);
+  });
+
+  it('R-1222 буква, целое темп, штрихи одной высоты, подпись под карточками', () => {
+    const view = dayPeople({
+      projects: ['fast-money-med', 'conveyor'],
+      tasks: [
+        maxim,
+        task({ assignee: 'Andrew', title: 'след', project: 'Rhythm layer', actionHours: [8, 18], status: 'PLANNED' }),
+      ],
+      members: ['Максим', 'Andrew'],
+    });
+    expect(view.cards.map((card) => card.name)).toEqual(['Максим', 'Andrew']);
+    expect(view.cards[0]).toMatchObject({ letter: 'М', tempo: 3, projects: 'fast-money-med' });
+    expect(view.cards[1]?.tempo).toBe(1);
+    expect(view.cards[0]?.ticks).toHaveLength(dayHourSpan());
+    expect(view.cards[0]?.ticks.filter((tick) => tick === 'peak')).toEqual(['peak']);
+    expect(view.cards[0]?.labels).toEqual([9, 12, 15, 18, 21]);
+    expect(view.legend).toBe('штрих = час, когда человек двигал задачи; ярче — больше действий');
+    const html = dayPeopleHtml(view) ?? '';
+    expect(html).toContain('class="letter"');
+    expect(html).toContain('#2E6B48');
+    expect(html).toContain('class="tick zero"');
+    expect(html).toContain('class="tick peak"');
+    expect(html).not.toContain('strip empty');
+    expect(html).not.toContain('фото');
+    const onlyQuiet = dayPeople({ projects: [], tasks: [], members: ['Яков'] });
+    expect(onlyQuiet.legend).toBeNull();
+    expect(dayPeopleHtml(onlyQuiet)).toContain('Яков');
+    expect(dayPeopleHtml(onlyQuiet)).not.toContain('штрих =');
+  });
+
+  it('R-1172 участник без карточки — «имя · сегодня без движения»', () => {
+    const view = dayPeople({
+      projects: ['conveyor'],
+      tasks: [maxim],
+      members: ['Яков', 'Максим', 'Andrew'],
+    });
+    expect(view.quiet).toEqual([
+      { letter: 'Я', name: 'Яков' },
+      { letter: 'A', name: 'Andrew' },
+    ]);
+    const html = dayPeopleHtml(view) ?? '';
+    expect(html).toContain('<b>Яков</b> · сегодня без движения');
+    expect(html).toContain('class="letter small"');
+    expect(html).not.toContain('Без движения');
+    expect(html).not.toContain('дальше:');
+  });
+
+  it('R-1169 нули подтверждено и создано печатаются, ноль блоков нет', () => {
+    const view = dayPeople({
+      projects: ['conveyor'],
+      tasks: [task({ assignee: 'Andrew', title: 'в работе', status: 'IN_PROGRESS', day: 1 })],
+      members: ['Andrew'],
+    });
+    expect(view.cards[0]).toMatchObject({ confirmed: 0, created: 0, blocked: 0, blockedWord: null });
+    const html = dayPeopleHtml(view) ?? '';
+    expect(html).toContain('>0</span> <span class="muted">подтверждено');
+    expect(html).toContain('>0</span> <span class="muted">создано');
+    expect(html).not.toContain('блок');
+    const hot = dayPeople({
+      projects: ['conveyor'],
+      tasks: [task({ assignee: 'Максим', title: 'а', status: 'IN_PROGRESS', blocked: true, reason: 'одна' })],
+      members: ['Максим'],
+    });
+    expect(hot.cards[0]?.blockedWord).toBe('блок');
+    expect(dayPeopleHtml(hot)).toContain('class="num blocks hot"');
+  });
+
+  it('R-1168 «сделал:» до трёх названий, дальше «ещё K»', () => {
+    const checks = ['раз', 'два', 'три', 'четыре'].map((title, index) =>
+      task({ assignee: 'Максим', title, status: 'IN_PROGRESS', checkedAt: 1_000 + index, actionHours: [10] }),
+    );
+    const view = dayPeople({ projects: ['conveyor'], tasks: checks, members: ['Максим'] });
+    expect(view.cards[0]?.did).toBe('четыре · три · два');
+    expect(view.cards[0]?.didMore).toBe('ещё 1');
+    expect(dayPeopleHtml(view)).toContain('сделал:</span> четыре · три · два');
+  });
+
+  it('R-1170 «сейчас:» одна самая долгая, «N-й день», с третьего дня выделен', () => {
+    const view = dayPeople({
+      projects: ['conveyor'],
+      tasks: [
+        task({ assignee: 'Максим', title: 'короткая', status: 'IN_PROGRESS', day: 1, actionHours: [10] }),
+        task({ assignee: 'Максим', title: 'длинная', status: 'BLOCKED', day: 6, actionHours: [11] }),
+      ],
+      members: ['Максим'],
+    });
+    expect(view.cards[0]?.current).toEqual({ title: 'длинная', day: '6-й день', warn: true });
+    const html = dayPeopleHtml(view) ?? '';
+    expect(html).toContain('сейчас:</span> длинная');
+    expect(html).toContain('class="warn"');
+    expect(html).not.toContain('короткая');
+    expect(html).not.toContain('Дольше всех');
+  });
+
+  it('R-1171 «мешало:» все причины, первой причина самой долгой', () => {
+    const view = dayPeople({
+      projects: ['conveyor'],
+      tasks: [
+        task({ assignee: 'Максим', title: 'новая', status: 'IN_PROGRESS', day: 1, blocked: true, reason: 'короче', actionHours: [10] }),
+        task({ assignee: 'Максим', title: 'старая', status: 'DONE', day: 4, blocked: true, reason: 'дольше', actionHours: [11] }),
+        task({ assignee: 'Максим', title: 'пустая', status: 'IN_PROGRESS', day: 9, blocked: true, reason: '  ', actionHours: [12] }),
+      ],
+      members: ['Максим'],
+    });
+    expect(view.cards[0]?.blockedReasons).toEqual(['дольше', 'короче']);
+    expect(dayPeopleHtml(view)).toContain('мешало:</span> «дольше» · «короче»');
+  });
+
+  it('R-1223 «ждёт подтверждения:» одна задача и часы; руководитель не ждёт', () => {
+    const view = dayPeople({
+      projects: ['conveyor', 'ритм'],
+      tasks: [
+        task({ assignee: 'Andrew', title: 'короче', status: 'REVIEW', openWait: 2 * HOUR, actionHours: [10] }),
+        task({ assignee: 'Andrew', title: 'дольше', status: 'REVIEW', openWait: 5 * HOUR, actionHours: [11] }),
+        task({ assignee: 'Andrew', title: 'минуты', status: 'REVIEW', openWait: HOUR - 1, actionHours: [12] }),
+        task({ assignee: 'Максим', title: 'лид', status: 'REVIEW', openWait: 7 * HOUR, actionHours: [15], lead: true }),
+      ],
+      members: ['Andrew', 'Максим'],
+    });
+    const andrew = view.cards.find((card) => card.name === 'Andrew');
+    const lead = view.cards.find((card) => card.name === 'Максим');
+    expect(andrew?.waiting).toEqual({ title: 'дольше', hours: 5 });
+    expect(lead?.waiting).toBeNull();
+    const html = dayPeopleHtml(view) ?? '';
+    expect(html).toContain('ждёт подтверждения:</span> дольше <span class="wait">5 ч</span>');
+    expect(html).not.toContain('в среднем');
+    expect(html).not.toContain('ждал подтверждения');
+  });
+
+  it('R-1173 на картинке людей нет прежних заголовков и названий issues', () => {
+    const html = dayPeopleHtml(dayPeople({ projects: ['conveyor'], tasks: [maxim], members: ['Максим', 'Яков'] })) ?? '';
+    for (const word of ['Риск', 'Открыто новых', 'Бэклог', 'Снято', 'Закрыто', 'Дальше', 'Блокер', 'расхож']) {
+      expect(html).not.toContain(word);
+    }
+  });
+});

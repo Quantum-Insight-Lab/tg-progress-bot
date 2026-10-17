@@ -31,7 +31,7 @@ import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } fro
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
-import { isTeamFriday, projectCalendarDate, projectDaysBetween, teamPeriodOpening, weekDayDates } from '../domain/shared/project-time.ts';
+import { isTeamFriday, projectCalendarDate, projectClock, projectDaysBetween, teamPeriodOpening, weekDayDates } from '../domain/shared/project-time.ts';
 import {
   TASK_STATUS_BLOCKED,
   TASK_STATUS_CANCELLED,
@@ -41,9 +41,11 @@ import {
   TASK_STATUS_REVIEW,
 } from '../domain/tasks/status.ts';
 import { TASK_CANCEL_SYSTEM_ACTOR } from '../domain/tasks/cancel-task.ts';
+import { REPORT_DAY_FIRST_HOUR, REPORT_DAY_LAST_HOUR } from '../config/constants.ts';
 import { EVENT_TYPES } from '../events/index.ts';
 import { REPORT_CANCELLED_BY_SYSTEM } from '../projections/report-tasks-line.ts';
-import { reportDetailBlocks, teamReportCard } from '../projections/team-report-card.ts';
+import { dayPeople, type DayTaskFact } from '../projections/day-people.ts';
+import { dayHourCounts, teamReportCard } from '../projections/team-report-card.ts';
 import { weekPeople, weekReportCard, type WeekTaskFact } from '../projections/week-report-card.ts';
 import { paintTeamReport, paintWeekReport } from './report-card-picture.ts';
 import type { Clock } from '../domain/shared/clock.ts';
@@ -717,6 +719,7 @@ async function completedByDay(
 }
 
 const weekTasksOf = new WeakMap<ReportDocument, readonly WeekTaskFact[]>();
+const dayPeopleOf = new WeakMap<ReportDocument, { tasks: readonly DayTaskFact[]; members: readonly string[] }>();
 
 async function documentsOf(db: Kysely<Database>, sections: readonly ReportSection[], now: Date): Promise<ReportDocument[]> {
   const documents: ReportDocument[] = [];
@@ -732,8 +735,10 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
       remainderAtEnd: loaded.remainderAtEnd,
       projects: loaded.projects,
       ...(loaded.weekColumns === null ? {} : { weekColumns: loaded.weekColumns }),
+      ...(loaded.dayHours === null ? {} : { dayHours: loaded.dayHours }),
     };
     if (loaded.weekTasks !== null) weekTasksOf.set(document, loaded.weekTasks);
+    if (loaded.dayTasks !== null) dayPeopleOf.set(document, { tasks: loaded.dayTasks, members: loaded.dayMembers });
     documents.push(document);
   }
   return documents;
@@ -750,6 +755,9 @@ async function projectFacts(
   remainderAtEnd: ReportRemainderFact | null;
   weekColumns: readonly number[] | null;
   weekTasks: readonly WeekTaskFact[] | null;
+  dayHours: readonly number[] | null;
+  dayTasks: readonly DayTaskFact[] | null;
+  dayMembers: readonly string[];
 }> {
   if (section.projectIds.length === 0) {
     return {
@@ -759,6 +767,9 @@ async function projectFacts(
       remainderAtEnd: null,
       weekColumns: section.audience === 'team' && isTeamFriday(section.date) ? await completedByDay(db, [], section.timezone, section.date) : null,
       weekTasks: section.audience === 'team' && isTeamFriday(section.date) ? [] : null,
+      dayHours: section.audience === 'team' && !isTeamFriday(section.date) ? dayHourCounts([]) : null,
+      dayTasks: section.audience === 'team' && !isTeamFriday(section.date) ? [] : null,
+      dayMembers: [],
     };
   }
   const rows = await sql<ProjectRow>`
@@ -776,10 +787,12 @@ async function projectFacts(
     .map((event) => event.actorId);
   const names = await namesOf(db, [...new Set([...tasks.map((task) => task.assignee_id), ...cancellers])]);
   const week = section.audience === 'team' && isTeamFriday(section.date);
+  const dailyTeam = section.audience === 'team' && !week;
   const taskIds = tasks.map((task) => task.id);
-  const declared = week ? await declaredMarks(db, taskIds) : [];
-  const blockedReasons = week ? await blockReasons(db, taskIds) : new Map<string, string>();
-  const leads = week ? await leadKeys(db, section.projectIds) : new Set<string>();
+  const declared = week || dailyTeam ? await declaredMarks(db, taskIds) : [];
+  const blockedReasons = week || dailyTeam ? await blockReasons(db, taskIds) : new Map<string, string>();
+  const leads = week || dailyTeam ? await leadKeys(db, section.projectIds) : new Set<string>();
+  const members = dailyTeam ? await memberNames(db, section.projectIds) : [];
   const repositoryIds = [...new Set(rows.rows.map((row) => row.repository_id).filter((id): id is string => id !== null))];
   const repositories = await repositoriesOf(db, repositoryIds, section.periodStart, section.periodEnd);
   const periodStart = new Date(section.periodStart);
@@ -842,6 +855,9 @@ async function projectFacts(
       repository: repositoryId === null ? null : (repositories.get(repositoryId) ?? null),
     };
   });
+  const dailyTasks = dailyTeam
+    ? dayTaskFacts(refs, rows.rows, tasks, events, declared, blockedReasons, leads, names, periodStart, periodEnd, now, section.timezone)
+    : null;
   return {
     projects,
     shareAtStart: overall.shareAtStart,
@@ -851,7 +867,125 @@ async function projectFacts(
     weekTasks: week
       ? weekTaskFacts(refs, rows.rows, tasks, events, declared, blockedReasons, leads, names, periodStart, periodEnd, now, section.timezone)
       : null,
+    dayHours: dailyTasks === null ? null : dayHourCounts(dailyTasks.flatMap((task) => [...task.actionHours])),
+    dayTasks: dailyTasks,
+    dayMembers: members,
   };
+}
+
+function clockHour(at: Date, zone: string): number {
+  return Number(projectClock(at, zone).time.slice(0, 2));
+}
+
+function hourInWindow(at: Date, periodStart: Date, periodEnd: Date, zone: string): number | null {
+  if (!during(at, periodStart, periodEnd)) return null;
+  const hour = clockHour(at, zone);
+  if (hour < REPORT_DAY_FIRST_HOUR || hour > REPORT_DAY_LAST_HOUR) return null;
+  return hour;
+}
+
+async function memberNames(db: Kysely<Database>, projectIds: readonly string[]): Promise<string[]> {
+  if (projectIds.length === 0) return [];
+  const found = await sql<{ name: string }>`
+    SELECT DISTINCT u.name AS name
+    FROM project_members pm
+    JOIN users u ON u.id = pm.user_id
+    WHERE pm.project_id IN (${sql.join(projectIds.map((id) => sql`${id}::uuid`))})
+  `.execute(db);
+  return found.rows.map((row) => row.name.trim()).filter((name) => name.length > 0);
+}
+
+function dayTaskFacts(
+  refs: readonly { id: string }[],
+  rows: readonly ProjectRow[],
+  tasks: readonly TaskRow[],
+  events: readonly TaskEvent[],
+  declared: readonly { taskId: string; at: Date }[],
+  blockReason: ReadonlyMap<string, string>,
+  leads: ReadonlySet<string>,
+  names: ReadonlyMap<string, string>,
+  periodStart: Date,
+  periodEnd: Date,
+  now: Date,
+  zone: string,
+): DayTaskFact[] {
+  const byTask = new Map<string, TaskEvent[]>();
+  for (const event of events) {
+    const list = byTask.get(event.taskId);
+    if (list === undefined) byTask.set(event.taskId, [event]);
+    else list.push(event);
+  }
+  const declaredByTask = new Map<string, Date[]>();
+  for (const mark of declared) {
+    const list = declaredByTask.get(mark.taskId);
+    if (list === undefined) declaredByTask.set(mark.taskId, [mark.at]);
+    else list.push(mark.at);
+  }
+  const facts: DayTaskFact[] = [];
+  for (const ref of refs) {
+    const row = rows.find((item) => item.id === ref.id);
+    const projectZone = row?.timezone ?? 'UTC';
+    const project = row?.name ?? '';
+    for (const task of tasks) {
+      if (task.project_id !== ref.id) continue;
+      const assignee = names.get(task.assignee_id)?.trim() ?? '';
+      if (assignee.length === 0) continue;
+      const own = byTask.get(task.id) ?? [];
+      const hours: number[] = [];
+      let created = during(instantOf(task.created_at), periodStart, periodEnd);
+      let statusAtStart: string | null = TASK_STATUS_IN_PROGRESS;
+      let enteredBlocked = false;
+      let confirmed = false;
+      let checkedAt: number | null = null;
+      let lastCheck: Date | null = null;
+      for (const event of own) {
+        if (event.type === EVENT_TYPES.TASK_CREATED) {
+          created = during(event.at, periodStart, periodEnd);
+          const hour = hourInWindow(event.at, periodStart, periodEnd, zone);
+          if (hour !== null) hours.push(hour);
+          continue;
+        }
+        const next = STATUS_EVENT[event.type];
+        if (next !== undefined) {
+          if (event.at.getTime() < periodStart.getTime()) statusAtStart = next;
+          else if (during(event.at, periodStart, periodEnd) && next === TASK_STATUS_BLOCKED) enteredBlocked = true;
+        }
+        if (PERSON_ACTIONS.has(event.type)) {
+          const hour = hourInWindow(event.at, periodStart, periodEnd, zone);
+          if (hour !== null) hours.push(hour);
+        }
+        if (event.type === EVENT_TYPES.TASK_CONFIRMED && during(event.at, periodStart, periodEnd)) confirmed = true;
+        if (event.type === EVENT_TYPES.TASK_CHECKED) {
+          if (during(event.at, periodStart, periodEnd)) checkedAt = event.at.getTime();
+          if (event.at.getTime() <= now.getTime()) lastCheck = event.at;
+        }
+      }
+      for (const at of declaredByTask.get(task.id) ?? []) {
+        const hour = hourInWindow(at, periodStart, periodEnd, zone);
+        if (hour !== null) hours.push(hour);
+      }
+      const blocked = enteredBlocked && statusAtStart !== TASK_STATUS_BLOCKED;
+      const lead = leads.has(`${ref.id}:${task.assignee_id}`);
+      const waiting = !lead && task.status === TASK_STATUS_REVIEW && lastCheck !== null ? now.getTime() - lastCheck.getTime() : null;
+      const reason = blocked ? (blockReason.get(task.id)?.trim() ?? '') : '';
+      facts.push({
+        project,
+        assignee,
+        title: task.title,
+        status: task.status,
+        day: standingDay(instantOf(task.created_at), now, projectZone),
+        reason: reason.length === 0 ? null : reason,
+        created,
+        confirmed,
+        blocked,
+        actionHours: hours,
+        checkedAt,
+        openWait: waiting !== null && waiting >= 0 ? waiting : null,
+        lead,
+      });
+    }
+  }
+  return facts;
 }
 
 async function commitReport(
@@ -880,7 +1014,7 @@ function messageOf(
   return message;
 }
 
-/** Командный суточный отчёт: шапка и репозитории картинкой, проекты — details. Личный остаётся текстом. */
+/** Командный суточный отчёт: шапка, люди и репозитории картинкой. Личный остаётся текстом. */
 async function teamDelivery(
   documents: readonly ReportDocument[],
   nowMs: number,
@@ -904,11 +1038,18 @@ async function teamDelivery(
       pictures.push(...painted);
       continue;
     }
-    const card = teamReportCard(document);
-    const painted = await paintTeamReport(card, nowMs);
+    const card = teamReportCard({
+      ...document,
+      ...(document.dayHours === undefined ? {} : { hours: document.dayHours }),
+    });
+    const facts = dayPeopleOf.get(document);
+    const people =
+      facts === undefined
+        ? null
+        : dayPeople({ projects: document.projects.map((project) => project.name), tasks: facts.tasks, members: facts.members });
+    const painted = await paintTeamReport(card, people, nowMs);
     if (painted === null) return undefined;
     pictures.push(...painted);
-    middle.push(...reportDetailBlocks(card));
   }
   if (pictures.length === 0 && middle.length === 0) return undefined;
   return { pictures, middle };

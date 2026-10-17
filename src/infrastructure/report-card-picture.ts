@@ -1,66 +1,18 @@
 import { CANVAS_PICTURE_WIDTH } from '../config/constants.ts';
 import { canvasPictureFresh, paintHtml, paintHtmlPages, PICTURE_FONTS, PICTURE_ROOT_FONT } from './canvas-picture.ts';
 import {
-  blockerLines,
-  closedLine,
-  nextLine,
-  quietLine,
-  tasksLine,
+  dayHourLabels,
   type TeamReportBar,
   type TeamReportCard,
-  type TeamReportNowRun,
-  type TeamReportProjectCard,
   type TeamReportRepo,
 } from '../projections/team-report-card.ts';
+import { type DayPeopleView, type DayPersonCard } from '../projections/day-people.ts';
 import { type WeekPeopleView, type WeekPersonCard, type WeekReportCard } from '../projections/week-report-card.ts';
 
 const cache = new Map<string, { at: number; png: Buffer }>();
 
 function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
-function page(body: string, surface: 'dark' | 'light'): string {
-  const background = surface === 'dark' ? '#101613' : '#F4F7F8';
-  const color = surface === 'dark' ? '#EAF0EC' : '#163038';
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-    ${PICTURE_FONTS}
-    html,body{margin:0;background:${background};color:${color}}
-    body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:28px 32px 32px;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:28px;line-height:1.35}
-    .top{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:34px}
-    .muted{color:#8EA097}
-    .end{color:#5BD68C;font-size:40px}
-    .share{display:flex;gap:18px;align-items:baseline;margin-top:18px}
-    .row{display:grid;grid-template-columns:220px minmax(0,1fr) 240px;column-gap:16px;align-items:center;margin-top:16px}
-    .name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .track{display:flex;height:28px;border-radius:6px;overflow:hidden;background:#1C2822}
-    .track i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:16px}
-    .was{background:#2E6B48}
-    .gain{background:#5BD68C}
-    .left{box-sizing:border-box;border:2px solid #F2B04A;color:#F2B04A}
-    .empty{border:2px dashed #8EA097;height:28px;border-radius:6px}
-    .right{text-align:right;font-variant-numeric:tabular-nums}
-    .right b{color:#5BD68C}
-    .closed{grid-column:2;color:#5BD68C;font-size:22px;margin-top:4px}
-    .norepo{margin-top:18px;color:#8EA097}
-    h2{margin:18px 0 8px;font-size:30px}
-    .card{background:#E6F2F5;border-left:3px solid #2A8CA8;border-radius:8px;padding:16px 18px;margin-top:14px}
-    .card h2{margin:0 0 8px;font-size:30px}
-    .card p{margin:6px 0}
-    .more{color:#6A7A82}
-    .warn{color:#A04A00}
-    .quiet{margin-top:16px}
-    .cols{display:flex;gap:18px;align-items:flex-end;margin-top:18px}
-    .col{display:flex;flex-direction:column;align-items:center;gap:8px;color:#8EA097}
-    .shaft{height:140px;width:36px;display:flex;align-items:flex-end}
-    .shaft i{display:block;width:36px;background:#2E6B48;border-radius:4px 4px 0 0}
-    .peak{color:#5BD68C;font-weight:700}
-    .peak i{background:#5BD68C}
-    .cap{margin-top:8px;color:#8EA097;font-size:22px}
-    .repo{display:flex;gap:22px;align-items:baseline;margin-top:14px}
-    .ok{color:#5BD68C}
-    .bad{color:#E15B5B}
-  </style></head><body>${body}</body></html>`;
 }
 
 /** Шапка отчёта в масштабе картинки канваса. Карточки и репозитории остаются на своей шкале. */
@@ -102,6 +54,13 @@ function headerPage(body: string): string {
     .muted{color:#9AA8A0}
     .right b{color:#5BD68C}
     .closed{grid-column:2;color:#5BD68C;font-size:0.625rem;line-height:0.75rem;padding-bottom:0.3125rem}
+    .closed.fresh{color:#F2B04A}
+    .hour-chart{margin-left:auto;display:flex;flex-direction:column;align-items:stretch;gap:0.125rem}
+    .hour-shafts{display:flex;align-items:flex-end;gap:0.125rem;height:2rem}
+    .hour{display:block;width:0.5rem;border-radius:0.0625rem;background:#2E6B48}
+    .hour.zero{background:#26302B;height:0.25rem}
+    .hour.peak{background:#5BD68C}
+    .hour-labels{display:flex;justify-content:space-between;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.5rem;color:#9AA8A0}
     .norepo{margin-top:0.75rem;font-size:0.6875rem;color:#9AA8A0}
   </style></head><body>${body}</body></html>`;
 }
@@ -117,31 +76,37 @@ function rightHtml(right: string): string {
   return `<span class="muted">${escapeHtml(right.slice(0, arrow))}</span><b>${escapeHtml(right.slice(arrow))}</b>`;
 }
 
+function openedWord(count: number): string {
+  return count === 1 ? 'новый' : 'новых';
+}
+
+function dayFoot(bar: TeamReportBar): string {
+  const parts: string[] = [];
+  if (bar.closed > 0) parts.push(`+${String(bar.closed)} закрыто`);
+  if (bar.opened > 0) parts.push(`+${String(bar.opened)} ${openedWord(bar.opened)}`);
+  if (parts.length === 0) return '';
+  return `<div class="closed${bar.opened > 0 ? ' fresh' : ''}">${parts.join(' · ')}</div>`;
+}
+
 function barHtml(bar: TeamReportBar): string {
   const track = bar.known
     ? `<div class="track">${segment('was', bar.dark, '')}${segment('gain', bar.bright, '')}${segment('left', bar.orange, bar.remaining === null ? '' : String(bar.remaining))}</div>`
     : '<div class="empty"></div>';
-  const closed = bar.closed > 0 ? `<div class="closed">+${String(bar.closed)} закрыто</div>` : '';
-  return `<div class="row" data-row><div class="name">${escapeHtml(bar.name)}</div>${track}<div class="right">${bar.known ? rightHtml(bar.right) : escapeHtml(bar.right)}</div>${closed}</div>`;
+  return `<div class="row" data-row><div class="name">${escapeHtml(bar.name)}</div>${track}<div class="right">${bar.known ? rightHtml(bar.right) : escapeHtml(bar.right)}</div>${dayFoot(bar)}</div>`;
 }
 
-function runHtml(run: TeamReportNowRun): string {
-  const mark = run.warn ? `<b class="warn">${escapeHtml(`${String(run.day)}-й день`)}</b>` : escapeHtml(`${String(run.day)}-й день`);
-  const who = run.assignee.length === 0 ? mark : `${escapeHtml(run.assignee)}, ${mark}`;
-  return `${run.titles.map((title) => escapeHtml(title)).join(' · ')} — ${who}`;
-}
-
-function marked(line: string): string {
-  return `<p>${escapeHtml(line).replace(/ещё \d+/, (more) => `<span class="more">${more}</span>`)}</p>`;
-}
-
-function cardHtml(card: TeamReportProjectCard): string {
-  const closed = closedLine(card);
-  const tasks = tasksLine(card);
-  const now = card.now.length === 0 ? '' : `<p>Сейчас: ${card.now.map(runHtml).join(' · ')}</p>`;
-  const blockers = blockerLines(card).map((line) => marked(line)).join('');
-  const next = nextLine(card);
-  return `<article class="card" data-row><h2>${escapeHtml(card.name)}</h2>${closed === null ? '' : marked(closed)}${tasks === null ? '' : marked(tasks)}${now}${blockers}${next === null ? '' : marked(next)}</article>`;
+function hourChart(hours: readonly number[]): string {
+  const peak = hours.reduce((max, count) => (count > max ? count : max), 0);
+  const shafts = hours
+    .map((count) => {
+      if (count <= 0) return '<i class="hour zero"></i>';
+      const height = Math.max(1, Math.round((count * 100) / peak));
+      const bright = count === peak;
+      return `<i class="hour${bright ? ' peak' : ''}" style="height:${String(height)}%"></i>`;
+    })
+    .join('');
+  const labels = dayHourLabels().map((hour) => `<span>${String(hour)}</span>`).join('');
+  return `<div class="hour-chart"><div class="hour-shafts">${shafts}</div><div class="hour-labels">${labels}</div><div class="cap">действия команды по часам</div></div>`;
 }
 
 function shareHtml(start: number, end: number): string {
@@ -151,33 +116,25 @@ function shareHtml(start: number, end: number): string {
 /** Тёмная шапка: дата, общая доля, полоса на проект с репозиторием. */
 export function headerHtml(card: TeamReportCard): string {
   const share = card.header.share;
-  const band =
+  const shareBlock =
     share === null
       ? ''
-      : `<div class="band" data-row>${shareHtml(share.start, share.end)}<div class="aside">все проекты · осталось ${String(share.remaining)} из ${String(share.total)}</div></div>`;
+      : `${shareHtml(share.start, share.end)}<div class="sub">все проекты · осталось ${String(share.remaining)} из ${String(share.total)}</div>`;
   const loose = card.withoutRepo === null ? '' : `<div class="norepo" data-row>без репо: ${escapeHtml(card.withoutRepo)}</div>`;
+  const title = `<div class="title">${escapeHtml(card.header.heading)} <span class="when">${escapeHtml(card.header.date)}</span></div>`;
   return headerPage(
-    `<div class="top" data-row><span class="title">${escapeHtml(card.header.heading)}</span><span class="when">${escapeHtml(card.header.date)}</span></div>${band}${card.bars.map(barHtml).join('')}${loose}`,
+    `<div class="band" data-row><div class="stack">${title}${shareBlock}</div>${hourChart(card.header.hours)}</div>${card.bars.map(barHtml).join('')}${loose}`,
   );
 }
 
-/** Светлые карточки и строка «Без движения». Пусто — картинки нет. */
-export function cardsHtml(card: TeamReportCard): string | null {
-  const quiet = quietLine(card.quiet);
-  if (card.cards.length === 0 && quiet === null) return null;
-  const foot = quiet === null ? '' : `<div class="quiet" data-row>${escapeHtml(quiet)}</div>`;
-  return page(`${card.cards.map(cardHtml).join('')}${foot}`, 'light');
-}
-
 /** Подвал репозиториев в масштабе картинки канваса. Имя занимает остаток, числа стоят справа. */
-function footerPage(body: string, cells: 3 | 4): string {
-  const columns = cells === 4 ? 'minmax(0,1fr) auto auto auto' : 'minmax(0,1fr) auto auto';
+function footerPage(body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     ${PICTURE_FONTS}
     html{font-size:${PICTURE_ROOT_FONT}}
     html,body{margin:0;background:#101613;color:#EAF0EC}
     body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.625rem 0.75rem 0.75rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:0.8125rem;line-height:1.35}
-    .grid{display:grid;grid-template-columns:${columns};column-gap:0.75rem;row-gap:0.625rem;align-items:center}
+    .grid{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:0.75rem;row-gap:0.625rem;align-items:center}
     .name{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .muted{color:#9AA8A0}
     .count{white-space:nowrap}
@@ -198,19 +155,11 @@ function countCell(value: number, label: string): string {
   return `<div class="count"><b>${String(value)}</b> <span class="muted">${label}</span></div>`;
 }
 
-function ciCell(ci: TeamReportRepo['ci']): string {
-  if (ci === 'success') return '<div class="ci ok"><span class="dot ok"></span>CI</div>';
-  if (ci === 'failure') return '<div class="ci bad"><span class="dot bad"></span>CI</div>';
-  return '<div class="muted">Нет данных</div>';
-}
-
-/** Тёмный блок репозиториев без заголовка. Пусто — картинки нет. */
+/** Тёмный блок репозиториев без заголовка и без CI. Пусто — картинки нет. */
 export function reposHtml(card: TeamReportCard): string | null {
   if (card.repos.length === 0) return null;
-  const cells = card.repos
-    .map((repo) => `${repoName(repo)}${ciCell(repo.ci)}${countCell(repo.merged, 'merged')}${countCell(repo.commits, 'комм.')}`)
-    .join('');
-  return footerPage(`<div class="grid" data-row>${cells}</div>`, 4);
+  const cells = card.repos.map((repo) => `${repoName(repo)}${countCell(repo.merged, 'merged')}${countCell(repo.commits, 'комм.')}`).join('');
+  return footerPage(`<div class="grid" data-row>${cells}</div>`);
 }
 
 async function shot(html: string, nowMs: number): Promise<Buffer | null> {
@@ -296,6 +245,16 @@ function peoplePage(body: string): string {
     .lines{display:flex;flex-direction:column;gap:0.1875rem}
     .warn{color:#F2B04A;font-weight:700}
     .legend,.quiet{margin-top:0.625rem;font-size:0.625rem;line-height:1.4;color:#9AA8A0}
+    .ticks{display:flex;flex-direction:column;gap:0.125rem}
+    .tick-row{display:grid;gap:0.125rem}
+    .tick{height:0.375rem;border-radius:0.0625rem;background:#2E6B48}
+    .tick.zero{background:#26302B}
+    .tick.peak{background:#5BD68C}
+    .tick-labels{display:flex;justify-content:space-between;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.5rem;color:#9AA8A0}
+    .wait{color:#6AB3F3;font-weight:700}
+    .quiet-person{display:flex;align-items:center;gap:0.625rem;margin-top:0.625rem;padding:0.625rem 0.75rem;border-radius:0.625rem;border:1px dashed #3F4D45;color:#9AA8A0;font-size:0.6875rem}
+    .letter.small{width:1.5rem;height:1.5rem;background:#26302B;color:#9AA8A0;font-size:0.6875rem}
+    .quiet-person b{color:#C9D3CE}
   </style></head><body>${body}</body></html>`;
 }
 
@@ -326,6 +285,49 @@ function personCardHtml(card: WeekPersonCard): string {
   return `<article class="card" data-row><div class="head"><div class="letter">${escapeHtml(card.letter)}</div><div class="who"><div class="name">${escapeHtml(card.name)}</div>${projects}</div><div class="pace"><b class="tempo">${escapeHtml(card.tempo)}</b><span>темп</span></div></div><div class="days">${strips}</div><div class="counts"><div><span class="num confirmed">${String(card.confirmed)}</span> <span class="muted">подтверждено</span></div><div><span class="num">${String(card.created)}</span> <span class="muted">создано</span></div><div>${blocks}</div></div>${body}</article>`;
 }
 
+function dayPersonHtml(card: DayPersonCard): string {
+  const projects = card.projects.length === 0 ? '' : `<div class="projects">${escapeHtml(card.projects)}</div>`;
+  const ticks = card.ticks.map((tick) => `<i class="tick ${tick}"></i>`).join('');
+  const labels = card.labels.map((hour) => `<span>${String(hour)}</span>`).join('');
+  const blocks =
+    card.blockedWord === null
+      ? ''
+      : `<div><span class="num blocks hot">${String(card.blocked)}</span> <span class="muted">${escapeHtml(card.blockedWord)}</span></div>`;
+  const lines: string[] = [];
+  if (card.did !== null) {
+    const more = card.didMore === null ? '' : ` <span class="muted">${escapeHtml(card.didMore)}</span>`;
+    lines.push(`<div><span class="muted">сделал:</span> ${escapeHtml(card.did)}${more}</div>`);
+  }
+  if (card.current !== null) {
+    const day = `<span class="${card.current.warn ? 'warn' : ''}">${escapeHtml(card.current.day)}</span>`;
+    lines.push(`<div><span class="muted">сейчас:</span> ${escapeHtml(card.current.title)} ${day}</div>`);
+  }
+  if (card.blockedReasons.length > 0) {
+    const reasons = card.blockedReasons.map((reason) => `«${escapeHtml(reason)}»`).join(' · ');
+    lines.push(`<div><span class="muted">мешало:</span> ${reasons}</div>`);
+  }
+  if (card.waiting !== null) {
+    lines.push(
+      `<div><span class="muted">ждёт подтверждения:</span> ${escapeHtml(card.waiting.title)} <span class="wait">${String(card.waiting.hours)} ч</span></div>`,
+    );
+  }
+  const body = lines.length === 0 ? '' : `<div class="lines">${lines.join('')}</div>`;
+  return `<article class="card" data-row><div class="head"><div class="letter">${escapeHtml(card.letter)}</div><div class="who"><div class="name">${escapeHtml(card.name)}</div>${projects}</div><div class="pace"><b class="tempo">${String(card.tempo)}</b><span>темп</span></div></div><div class="ticks"><div class="tick-row" style="grid-template-columns:repeat(${String(card.ticks.length)},minmax(0,1fr))">${ticks}</div><div class="tick-labels">${labels}</div></div><div class="counts"><div><span class="num confirmed">${String(card.confirmed)}</span> <span class="muted">подтверждено</span></div><div><span class="num">${String(card.created)}</span> <span class="muted">создано</span></div>${blocks}</div>${body}</article>`;
+}
+
+/** Карточки людей суток. Нет карточек и тихих — картинки нет. */
+export function dayPeopleHtml(view: DayPeopleView): string | null {
+  if (view.cards.length === 0 && view.quiet.length === 0) return null;
+  const legend = view.legend === null ? '' : `<div class="legend" data-row>${escapeHtml(view.legend)}</div>`;
+  const quiet = view.quiet
+    .map(
+      (person) =>
+        `<div class="quiet-person" data-row><div class="letter small">${escapeHtml(person.letter)}</div><div><b>${escapeHtml(person.name)}</b> · сегодня без движения</div></div>`,
+    )
+    .join('');
+  return peoplePage(`${view.cards.map(dayPersonHtml).join('')}${legend}${quiet}`);
+}
+
 /** Карточки людей недели. Нет карточек — картинки нет. */
 export function weekPeopleHtml(view: WeekPeopleView): string | null {
   if (view.cards.length === 0) return null;
@@ -338,14 +340,24 @@ export function weekPeopleHtml(view: WeekPeopleView): string | null {
 export function weekReposHtml(card: WeekReportCard): string | null {
   if (card.repos.length === 0) return null;
   const cells = card.repos.map((repo) => `${repoName(repo)}${countCell(repo.merged, 'merged')}${countCell(repo.commits, 'комм.')}`).join('');
-  return footerPage(`<div class="grid" data-row>${cells}</div>`, 3);
+  return footerPage(`<div class="grid" data-row>${cells}</div>`);
 }
 
-export async function paintTeamReport(card: TeamReportCard, nowMs: number): Promise<Buffer[] | null> {
-  const pages = [headerHtml(card), reposHtml(card)].filter((html): html is string => html !== null);
+/** Шапка, люди и репозитории суток — картинки одного сообщения. Середина не выше своей ширины. */
+export async function paintTeamReport(card: TeamReportCard, people: DayPeopleView | null, nowMs: number): Promise<Buffer[] | null> {
   const shots: Buffer[] = [];
-  for (const html of pages) {
-    const png = await shot(html, nowMs);
+  const header = await shot(headerHtml(card), nowMs);
+  if (header === null) return null;
+  shots.push(header);
+  const peopleHtml = people === null ? null : dayPeopleHtml(people);
+  if (peopleHtml !== null) {
+    const pages = await paintHtmlPages(peopleHtml, CANVAS_PICTURE_WIDTH, nowMs);
+    if (pages === null) return null;
+    shots.push(...pages);
+  }
+  const repos = reposHtml(card);
+  if (repos !== null) {
+    const png = await shot(repos, nowMs);
     if (png === null) return null;
     shots.push(png);
   }
