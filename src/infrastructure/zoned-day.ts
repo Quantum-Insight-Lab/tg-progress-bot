@@ -1,5 +1,5 @@
 import type { ReportWindow, ReportWindows } from '../domain/projects/deliver-report.ts';
-import { projectCalendarDate, projectClock, isTeamFriday, teamPeriodOpening } from '../domain/shared/project-time.ts';
+import { projectCalendarDate, projectClock, teamPeriodOpening, teamReportFriday, teamReportFridayClose } from '../domain/shared/project-time.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 
 const CALENDAR_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -47,12 +47,15 @@ export function reportWindows(now: Date): ReportWindows {
   };
 }
 
-/** Окно командного отчёта. В пятницу факты — с полуночи понедельника, дата отчёта остаётся пятницей. */
+/** Окно командного отчёта. Пятница и следующие выходные — неделя до полуночи субботы. Дата отчёта остаётся пятницей. */
 export function teamReportWindows(now: Date): ReportWindows {
   const daily = reportWindows(now);
   return (timezone) => {
     const window = daily(timezone);
-    if (!isTeamFriday(window.date)) return window;
-    return { ...window, periodStart: zonedDayStart(teamPeriodOpening(window.date), timezone).toISOString() };
+    const friday = teamReportFriday(window.date);
+    if (friday === null) return window;
+    const periodStart = zonedDayStart(teamPeriodOpening(friday), timezone).toISOString();
+    if (friday === window.date) return { ...window, periodStart };
+    return { date: friday, periodStart, periodEnd: zonedDayStart(teamReportFridayClose(friday), timezone).toISOString() };
   };
 }
