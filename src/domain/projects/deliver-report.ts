@@ -215,6 +215,8 @@ export interface ReportDocument {
   projects: readonly ReportProjectFacts[];
   /** Пять чисел пн–пт. Есть только у командного отчёта в пятницу. */
   weekColumns?: readonly number[];
+  /** Действия команды по часам окна суток. Есть у командного отчёта пн–чт. */
+  dayHours?: readonly number[];
 }
 
 /** Куда уходит уже собранный текст. Картинки командного отчёта заменяют текст, не дополняют его. */

@@ -16,8 +16,6 @@ export const WEEKDAY_FRIDAY = 5;
 export const CANVAS_SLICE_SIZE = 5;
 /** C-3, названий в строке отчёта. */
 export const REPORT_LIST_LIMIT = 5;
-/** C-25, названий в строке «Закрыто» карточки командного отчёта. */
-export const REPORT_CLOSED_TITLES = 2;
 /** C-4, задач в строке «Дальше». */
 export const REPORT_NEXT_TASKS = 3;
 /** C-5, точек в строке динамики. */
@@ -74,3 +72,7 @@ export const CANVAS_MARK_FIFTH_DAY = '5373038837876432781';
 export const CANVAS_ACTION_PLAN = '5372811711415890436';
 /** C-39, иконка «вернуть»: синяя стрелка назад. */
 export const CANVAS_ACTION_RETURN = '5372808588974664006';
+/** C-40, первый час столбцов и штрихов суточного отчёта, в таймзоне чата. */
+export const REPORT_DAY_FIRST_HOUR = 9;
+/** C-41, последний час столбцов и штрихов суточного отчёта, в таймзоне чата. */
+export const REPORT_DAY_LAST_HOUR = 21;
