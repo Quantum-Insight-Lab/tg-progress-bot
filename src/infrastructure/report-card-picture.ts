@@ -1,5 +1,5 @@
 import { CANVAS_PICTURE_WIDTH } from '../config/constants.ts';
-import { canvasPictureFresh, paintHtml, PICTURE_FONTS, PICTURE_ROOT_FONT } from './canvas-picture.ts';
+import { canvasPictureFresh, paintHtml, paintHtmlPages, PICTURE_FONTS, PICTURE_ROOT_FONT } from './canvas-picture.ts';
 import {
   blockerLines,
   closedLine,
@@ -12,7 +12,7 @@ import {
   type TeamReportProjectCard,
   type TeamReportRepo,
 } from '../projections/team-report-card.ts';
-import { type WeekReportCard } from '../projections/week-report-card.ts';
+import { type WeekPeopleView, type WeekPersonCard, type WeekReportCard } from '../projections/week-report-card.ts';
 
 const cache = new Map<string, { at: number; png: Buffer }>();
 
@@ -265,6 +265,75 @@ export function weekHeaderHtml(card: WeekReportCard): string {
   );
 }
 
+function peoplePage(body: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    ${PICTURE_FONTS}
+    html{font-size:${PICTURE_ROOT_FONT}}
+    html,body{margin:0;height:auto;min-height:0;background:#101613;color:#EAF0EC}
+    body{width:${String(CANVAS_PICTURE_WIDTH)}px;box-sizing:border-box;padding:0.625rem 0.75rem 0.75rem;font-family:"Golos Text","DejaVu Sans",sans-serif;font-size:0.6875rem;line-height:1.35}
+    .card{display:flex;flex-direction:column;gap:0.625rem;padding:0.75rem;border-radius:0.625rem;background:#19211D}
+    .card + .card{margin-top:0.625rem}
+    .head{display:flex;align-items:center;gap:0.625rem}
+    .letter{flex:none;width:2rem;height:2rem;border-radius:50%;background:#2E6B48;display:flex;align-items:center;justify-content:center;font-size:0.875rem;font-weight:700}
+    .who{flex:1;min-width:0;display:flex;flex-direction:column}
+    .name{font-size:0.875rem;font-weight:700}
+    .projects{font-size:0.625rem;color:#9AA8A0}
+    .pace{display:flex;flex-direction:column;align-items:flex-end}
+    .tempo{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:1rem;font-weight:700}
+    .pace span{font-size:0.5625rem;color:#9AA8A0}
+    .days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0.25rem}
+    .day{display:flex;flex-direction:column;gap:0.125rem;align-items:center}
+    .strip{width:100%;height:0.375rem;border-radius:0.125rem;box-sizing:border-box}
+    .strip.empty{border:1px solid #3F4D45}
+    .strip.dim{background:#2E6B48}
+    .strip.peak{background:#5BD68C}
+    .day i{font-style:normal;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.5rem;color:#9AA8A0}
+    .counts{display:flex;gap:0.75rem}
+    .num{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-weight:700}
+    .confirmed{color:#5BD68C}
+    .blocks.hot{color:#F2B04A}
+    .muted{color:#9AA8A0}
+    .lines{display:flex;flex-direction:column;gap:0.1875rem}
+    .warn{color:#F2B04A;font-weight:700}
+    .legend,.quiet{margin-top:0.625rem;font-size:0.625rem;line-height:1.4;color:#9AA8A0}
+  </style></head><body>${body}</body></html>`;
+}
+
+function personCardHtml(card: WeekPersonCard): string {
+  const projects = card.projects.length === 0 ? '' : `<div class="projects">${escapeHtml(card.projects)}</div>`;
+  const strips = card.strips
+    .map((strip, index) => {
+      const label = card.labels[index] ?? '';
+      return `<div class="day"><div class="strip ${strip}"></div><i>${escapeHtml(label)}</i></div>`;
+    })
+    .join('');
+  const blocks = `<span class="num blocks${card.blocked > 0 ? ' hot' : ' muted'}">${String(card.blocked)}</span> <span class="muted">${escapeHtml(card.blockedWord)}</span>`;
+  const lines: string[] = [];
+  if (card.longest !== null) {
+    const day = `<span class="${card.longest.warn ? 'warn' : ''}">${String(card.longest.day)} дн.</span>`;
+    lines.push(`<div><span class="muted">дольше всех:</span> ${escapeHtml(card.longest.title)} ${day}</div>`);
+  }
+  if (card.blockedReasons.length > 0) {
+    const quoted = card.blockedReasons.map((reason) => `«${escapeHtml(reason)}»`).join(' · ');
+    lines.push(`<div><span class="muted">мешало:</span> ${quoted}</div>`);
+  }
+  if (card.waitHours !== null) lines.push(`<div><span class="muted">ждал подтверждения:</span> в среднем ${String(card.waitHours)} ч</div>`);
+  if (card.next !== null) {
+    const more = card.more === null ? '' : ` <span class="muted">${escapeHtml(card.more)}</span>`;
+    lines.push(`<div><span class="muted">дальше:</span> ${escapeHtml(card.next)}${more}</div>`);
+  }
+  const body = lines.length === 0 ? '' : `<div class="lines">${lines.join('')}</div>`;
+  return `<article class="card" data-row><div class="head"><div class="letter">${escapeHtml(card.letter)}</div><div class="who"><div class="name">${escapeHtml(card.name)}</div>${projects}</div><div class="pace"><b class="tempo">${escapeHtml(card.tempo)}</b><span>темп</span></div></div><div class="days">${strips}</div><div class="counts"><div><span class="num confirmed">${String(card.confirmed)}</span> <span class="muted">подтверждено</span></div><div><span class="num">${String(card.created)}</span> <span class="muted">создано</span></div><div>${blocks}</div></div>${body}</article>`;
+}
+
+/** Карточки людей недели. Нет карточек — картинки нет. */
+export function weekPeopleHtml(view: WeekPeopleView): string | null {
+  if (view.cards.length === 0) return null;
+  const legend = view.legend === null ? '' : `<div class="legend" data-row>${escapeHtml(view.legend)}</div>`;
+  const quiet = view.quiet === null ? '' : `<div class="quiet" data-row>${escapeHtml(view.quiet)}</div>`;
+  return peoplePage(`${view.cards.map(personCardHtml).join('')}${legend}${quiet}`);
+}
+
 /** Тёмный блок репозиториев недели: без заголовка и без CI. Пусто — картинки нет. */
 export function weekReposHtml(card: WeekReportCard): string | null {
   if (card.repos.length === 0) return null;
@@ -283,14 +352,23 @@ export async function paintTeamReport(card: TeamReportCard, nowMs: number): Prom
   return shots;
 }
 
-/** Шапка и репозитории недели — картинки. Середина в это сообщение не рисуется. */
-export async function paintWeekReport(card: WeekReportCard, nowMs: number): Promise<Buffer[] | null> {
-  const pages = [weekHeaderHtml(card), weekReposHtml(card)].filter((html): html is string => html !== null);
+/** Шапка, люди и репозитории недели — картинки одного сообщения. Середина не выше своей ширины. */
+export async function paintWeekReport(card: WeekReportCard, people: WeekPeopleView | null, nowMs: number): Promise<Buffer[] | null> {
   const shots: Buffer[] = [];
-  for (const html of pages) {
-    const png = await shot(html, nowMs);
+  const header = await shot(weekHeaderHtml(card), nowMs);
+  if (header === null) return null;
+  shots.push(header);
+  const peopleHtml = people === null ? null : weekPeopleHtml(people);
+  if (peopleHtml !== null) {
+    const pages = await paintHtmlPages(peopleHtml, CANVAS_PICTURE_WIDTH, nowMs);
+    if (pages === null) return null;
+    shots.push(...pages);
+  }
+  const repos = weekReposHtml(card);
+  if (repos !== null) {
+    const png = await shot(repos, nowMs);
     if (png === null) return null;
     shots.push(png);
   }
-  return shots.length === 0 ? null : shots;
+  return shots;
 }

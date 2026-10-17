@@ -44,7 +44,7 @@ import { TASK_CANCEL_SYSTEM_ACTOR } from '../domain/tasks/cancel-task.ts';
 import { EVENT_TYPES } from '../events/index.ts';
 import { REPORT_CANCELLED_BY_SYSTEM } from '../projections/report-tasks-line.ts';
 import { reportDetailBlocks, teamReportCard } from '../projections/team-report-card.ts';
-import { weekDetailBlocks, weekReportBody, weekReportCard } from '../projections/week-report-card.ts';
+import { weekPeople, weekReportCard, type WeekTaskFact } from '../projections/week-report-card.ts';
 import { paintTeamReport, paintWeekReport } from './report-card-picture.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
@@ -91,6 +91,15 @@ const STATUS_EVENT: Record<string, string> = {
   [EVENT_TYPES.BLOCKER_DETECTED]: TASK_STATUS_BLOCKED,
   [EVENT_TYPES.BLOCKER_DISMISSED]: TASK_STATUS_IN_PROGRESS,
 };
+
+const PERSON_ACTIONS = new Set<string>([
+  EVENT_TYPES.TASK_CHECKED,
+  EVENT_TYPES.TASK_UNCHECKED,
+  EVENT_TYPES.TASK_PLANNED,
+  EVENT_TYPES.TASK_RESUMED,
+  EVENT_TYPES.TASK_CANCELLED,
+  EVENT_TYPES.BLOCKER_DISMISSED,
+]);
 
 const COUNTER_EVENTS = [
   EVENT_TYPES.TASK_CREATED,
@@ -284,6 +293,151 @@ async function taskEvents(db: Kysely<Database>, taskIds: readonly string[]): Pro
     events.push({ taskId, type: row.event_type, at: instantOf(row.created_at), actorId: row.actor_id });
   }
   return events;
+}
+
+async function declaredMarks(db: Kysely<Database>, taskIds: readonly string[]): Promise<{ taskId: string; at: Date }[]> {
+  if (taskIds.length === 0) return [];
+  const found = await sql<{ task_id: string; created_at: Date | string }>`
+    SELECT b.task_id::text AS task_id, e.created_at
+    FROM events e
+    JOIN blockers b ON b.id::text = e.payload->>'blocker_id'
+    WHERE e.event_type = ${EVENT_TYPES.BLOCKER_DECLARED}
+      AND b.task_id IN (${sql.join(taskIds.map((id) => sql`${id}::uuid`))})
+    ORDER BY e.created_at
+  `.execute(db);
+  return found.rows.map((row) => ({ taskId: row.task_id, at: instantOf(row.created_at) }));
+}
+
+function during(at: Date, periodStart: Date, periodEnd: Date): boolean {
+  const time = at.getTime();
+  return time >= periodStart.getTime() && time <= periodEnd.getTime();
+}
+
+function periodMarks(
+  task: TaskRow,
+  events: readonly TaskEvent[],
+  declared: readonly Date[],
+  periodStart: Date,
+  periodEnd: Date,
+  zone: string,
+): Pick<WeekTaskFact, 'created' | 'confirmed' | 'blocked' | 'actionDates' | 'wait'> {
+  let created = during(instantOf(task.created_at), periodStart, periodEnd);
+  let statusAtStart: string | null = TASK_STATUS_IN_PROGRESS;
+  let enteredBlocked = false;
+  let confirmedAt: Date | null = null;
+  const actionDates: string[] = [];
+  for (const event of events) {
+    if (event.type === EVENT_TYPES.TASK_CREATED) {
+      created = during(event.at, periodStart, periodEnd);
+      if (created) actionDates.push(projectCalendarDate(event.at, zone));
+      continue;
+    }
+    const next = STATUS_EVENT[event.type];
+    if (next !== undefined) {
+      if (event.at.getTime() < periodStart.getTime()) statusAtStart = next;
+      else if (during(event.at, periodStart, periodEnd) && next === TASK_STATUS_BLOCKED) enteredBlocked = true;
+    }
+    if (during(event.at, periodStart, periodEnd) && PERSON_ACTIONS.has(event.type)) actionDates.push(projectCalendarDate(event.at, zone));
+    if (event.type === EVENT_TYPES.TASK_CONFIRMED && during(event.at, periodStart, periodEnd)) confirmedAt = event.at;
+  }
+  for (const at of declared) {
+    if (during(at, periodStart, periodEnd)) actionDates.push(projectCalendarDate(at, zone));
+  }
+  if (created) statusAtStart = null;
+  let checkedAt: Date | null = null;
+  if (confirmedAt !== null) {
+    for (const event of events) {
+      if (event.type === EVENT_TYPES.TASK_CHECKED && event.at.getTime() <= confirmedAt.getTime()) checkedAt = event.at;
+    }
+  }
+  const wait = confirmedAt === null || checkedAt === null ? null : confirmedAt.getTime() - checkedAt.getTime();
+  return {
+    created,
+    confirmed: confirmedAt !== null,
+    blocked: enteredBlocked && statusAtStart !== TASK_STATUS_BLOCKED,
+    actionDates,
+    wait,
+  };
+}
+
+async function leadKeys(db: Kysely<Database>, projectIds: readonly string[]): Promise<Set<string>> {
+  const keys = new Set<string>();
+  if (projectIds.length === 0) return keys;
+  const found = await sql<{ project_id: string; user_id: string }>`
+    SELECT project_id::text AS project_id, user_id::text AS user_id
+    FROM project_members
+    WHERE role = ${LEAD_ROLE}
+      AND project_id IN (${sql.join(projectIds.map((id) => sql`${id}::uuid`))})
+  `.execute(db);
+  for (const row of found.rows) keys.add(`${row.project_id}:${row.user_id}`);
+  return keys;
+}
+
+async function blockReasons(db: Kysely<Database>, taskIds: readonly string[]): Promise<Map<string, string>> {
+  const reasons = new Map<string, string>();
+  if (taskIds.length === 0) return reasons;
+  const found = await sql<{ task_id: string; reason: string }>`
+    SELECT DISTINCT ON (task_id) task_id::text AS task_id, reason
+    FROM blockers
+    WHERE reason IS NOT NULL
+      AND btrim(reason) <> ''
+      AND task_id IN (${sql.join(taskIds.map((id) => sql`${id}::uuid`))})
+    ORDER BY task_id, asked_at DESC
+  `.execute(db);
+  for (const row of found.rows) reasons.set(row.task_id, row.reason);
+  return reasons;
+}
+
+function weekTaskFacts(
+  refs: readonly { id: string }[],
+  rows: readonly ProjectRow[],
+  tasks: readonly TaskRow[],
+  events: readonly TaskEvent[],
+  declared: readonly { taskId: string; at: Date }[],
+  blockReason: ReadonlyMap<string, string>,
+  leads: ReadonlySet<string>,
+  names: ReadonlyMap<string, string>,
+  periodStart: Date,
+  periodEnd: Date,
+  now: Date,
+  zone: string,
+): WeekTaskFact[] {
+  const byTask = new Map<string, TaskEvent[]>();
+  for (const event of events) {
+    const list = byTask.get(event.taskId);
+    if (list === undefined) byTask.set(event.taskId, [event]);
+    else list.push(event);
+  }
+  const declaredByTask = new Map<string, Date[]>();
+  for (const mark of declared) {
+    const list = declaredByTask.get(mark.taskId);
+    if (list === undefined) declaredByTask.set(mark.taskId, [mark.at]);
+    else list.push(mark.at);
+  }
+  const facts: WeekTaskFact[] = [];
+  for (const ref of refs) {
+    const row = rows.find((item) => item.id === ref.id);
+    const projectZone = row?.timezone ?? 'UTC';
+    const project = row?.name ?? '';
+    for (const task of tasks) {
+      if (task.project_id !== ref.id) continue;
+      const assignee = names.get(task.assignee_id)?.trim() ?? '';
+      if (assignee.length === 0) continue;
+      const marks = periodMarks(task, byTask.get(task.id) ?? [], declaredByTask.get(task.id) ?? [], periodStart, periodEnd, zone);
+      const reason = marks.blocked ? (blockReason.get(task.id)?.trim() ?? '') : '';
+      facts.push({
+        project,
+        assignee,
+        title: task.title,
+        status: task.status,
+        day: standingDay(instantOf(task.created_at), now, projectZone),
+        reason: reason.length === 0 ? null : reason,
+        lead: leads.has(`${ref.id}:${task.assignee_id}`),
+        ...marks,
+      });
+    }
+  }
+  return facts;
 }
 
 async function reasonsOf(db: Kysely<Database>, taskIds: readonly string[]): Promise<Map<string, string>> {
@@ -562,11 +716,13 @@ async function completedByDay(
   return counts;
 }
 
+const weekTasksOf = new WeakMap<ReportDocument, readonly WeekTaskFact[]>();
+
 async function documentsOf(db: Kysely<Database>, sections: readonly ReportSection[], now: Date): Promise<ReportDocument[]> {
   const documents: ReportDocument[] = [];
   for (const section of sections) {
     const loaded = await projectFacts(db, section, now);
-    documents.push({
+    const document: ReportDocument = {
       chatId: section.chatId,
       date: section.date,
       audience: section.audience,
@@ -576,7 +732,9 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
       remainderAtEnd: loaded.remainderAtEnd,
       projects: loaded.projects,
       ...(loaded.weekColumns === null ? {} : { weekColumns: loaded.weekColumns }),
-    });
+    };
+    if (loaded.weekTasks !== null) weekTasksOf.set(document, loaded.weekTasks);
+    documents.push(document);
   }
   return documents;
 }
@@ -591,6 +749,7 @@ async function projectFacts(
   shareAtEnd: ReportShareFact;
   remainderAtEnd: ReportRemainderFact | null;
   weekColumns: readonly number[] | null;
+  weekTasks: readonly WeekTaskFact[] | null;
 }> {
   if (section.projectIds.length === 0) {
     return {
@@ -599,6 +758,7 @@ async function projectFacts(
       shareAtEnd: EMPTY_REPORT_SHARE,
       remainderAtEnd: null,
       weekColumns: section.audience === 'team' && isTeamFriday(section.date) ? await completedByDay(db, [], section.timezone, section.date) : null,
+      weekTasks: section.audience === 'team' && isTeamFriday(section.date) ? [] : null,
     };
   }
   const rows = await sql<ProjectRow>`
@@ -615,6 +775,11 @@ async function projectFacts(
     .filter((event) => event.type === EVENT_TYPES.TASK_CANCELLED && event.actorId !== TASK_CANCEL_SYSTEM_ACTOR)
     .map((event) => event.actorId);
   const names = await namesOf(db, [...new Set([...tasks.map((task) => task.assignee_id), ...cancellers])]);
+  const week = section.audience === 'team' && isTeamFriday(section.date);
+  const taskIds = tasks.map((task) => task.id);
+  const declared = week ? await declaredMarks(db, taskIds) : [];
+  const blockedReasons = week ? await blockReasons(db, taskIds) : new Map<string, string>();
+  const leads = week ? await leadKeys(db, section.projectIds) : new Set<string>();
   const repositoryIds = [...new Set(rows.rows.map((row) => row.repository_id).filter((id): id is string => id !== null))];
   const repositories = await repositoriesOf(db, repositoryIds, section.periodStart, section.periodEnd);
   const periodStart = new Date(section.periodStart);
@@ -682,10 +847,10 @@ async function projectFacts(
     shareAtStart: overall.shareAtStart,
     shareAtEnd: overall.shareAtEnd,
     remainderAtEnd: overall.remainderAtEnd,
-    weekColumns:
-      section.audience === 'team' && isTeamFriday(section.date)
-        ? await completedByDay(db, repositoryIds, section.timezone, section.date)
-        : null,
+    weekColumns: week ? await completedByDay(db, repositoryIds, section.timezone, section.date) : null,
+    weekTasks: week
+      ? weekTaskFacts(refs, rows.rows, tasks, events, declared, blockedReasons, leads, names, periodStart, periodEnd, now, section.timezone)
+      : null,
   };
 }
 
@@ -728,24 +893,15 @@ async function teamDelivery(
     if (document.weekColumns !== undefined) {
       const painted = await paintWeekReport(
         weekReportCard({ ...document, monday: teamPeriodOpening(document.date), friday: document.date, columns: document.weekColumns }),
+        weekPeople({
+          days: weekDayDates(document.date),
+          projects: document.projects.map((project) => project.name),
+          tasks: weekTasksOf.get(document) ?? [],
+        }),
         nowMs,
       );
       if (painted === null) return undefined;
       pictures.push(...painted);
-      middle.push(
-        ...weekDetailBlocks(
-          weekReportBody(
-            document.projects.map((project) => ({
-              name: project.name,
-              closed: project.backlog.closed,
-              confirmed: project.tasks.confirmed,
-              created: project.tasks.created,
-              now: project.now,
-              planned: project.planned,
-            })),
-          ),
-        ),
-      );
       continue;
     }
     const card = teamReportCard(document);

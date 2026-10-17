@@ -18,6 +18,7 @@ export interface CanvasPicture {
 }
 
 const cache = new Map<string, { at: number; picture: CanvasPicture }>();
+const pageCache = new Map<string, { at: number; pages: Buffer[] }>();
 
 /** Прежняя картинка ещё свежая: новую не строим. */
 export function canvasPictureFresh(nowMs: number, paintedAt: number): boolean {
@@ -43,6 +44,28 @@ export const PICTURE_FONTS = [
   fontFace('JetBrains Mono', 500, 'jet-500.ttf'),
   fontFace('JetBrains Mono', 700, 'jet-700.ttf'),
 ].join('');
+
+/**
+ * Строки одного кадра, пока сумма с полями не выше потолка.
+ * Портрет в том же сообщении, что короткие широкие кадры, Telegram показывает уже.
+ */
+export function pictureRowGroups(rowHeights: readonly number[], padding: number, maxHeight: number): number[][] {
+  const groups: number[][] = [];
+  let current: number[] = [];
+  let used = padding;
+  for (let index = 0; index < rowHeights.length; index += 1) {
+    const height = rowHeights[index] ?? 0;
+    if (current.length > 0 && used + height > maxHeight) {
+      groups.push(current);
+      current = [];
+      used = padding;
+    }
+    current.push(index);
+    used += height;
+  }
+  if (current.length > 0) groups.push(current);
+  return groups;
+}
 
 /** Чётная высота: у нечётного кадра Telegram дорисовывает чёрные поля. Отношение сторон не больше 20. */
 export function evenPictureHeight(height: number, width: number, max: number): number {
@@ -204,6 +227,87 @@ export async function paintHtml(html: string): Promise<Buffer | null> {
       if (shot < 1) return null;
       await page.setViewportSize({ width: CANVAS_PICTURE_WIDTH, height: shot });
       return await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: CANVAS_PICTURE_WIDTH, height: shot } });
+    } finally {
+      await browser.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Кадры одной вёрстки. Выше потолка — следующие строки отдельной картинкой той же ширины, без «ещё N». */
+export async function paintHtmlPages(html: string, maxHeight: number, nowMs: number): Promise<Buffer[] | null> {
+  const key = `${String(maxHeight)}\n${html}`;
+  const hit = pageCache.get(key);
+  if (hit !== undefined && canvasPictureFresh(nowMs, hit.at)) return hit.pages;
+  const executablePath = process.env.CHROMIUM_PATH?.trim() ?? '';
+  if (executablePath.length === 0) return null;
+  try {
+    const browser = await chromium.launch({
+      executablePath,
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    });
+    try {
+      const page = await browser.newPage({ viewport: { width: CANVAS_PICTURE_WIDTH, height: maxHeight } });
+      await page.setContent(html, { waitUntil: 'load' });
+      const contentHeight = async (): Promise<number> => {
+        const box = await page.locator('body').boundingBox();
+        return box === null ? 0 : Math.ceil(box.height);
+      };
+      const capture = async (): Promise<Buffer | null> => {
+        const shot = evenPictureHeight(await contentHeight(), CANVAS_PICTURE_WIDTH, maxHeight);
+        if (shot < 1) return null;
+        await page.setViewportSize({ width: CANVAS_PICTURE_WIDTH, height: shot });
+        return page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: CANVAS_PICTURE_WIDTH, height: shot } });
+      };
+      const height = await contentHeight();
+      const pages: Buffer[] = [];
+      if (height <= maxHeight) {
+        const png = await capture();
+        if (png === null) return null;
+        pages.push(png);
+      } else {
+        const measured = await page.evaluate(() => {
+          const host = globalThis as unknown as {
+            document: { body: object; querySelectorAll: (selector: string) => Iterable<{ getBoundingClientRect: () => { height: number } }> };
+            getComputedStyle: (el: object) => { paddingTop: string; paddingBottom: string; marginTop: string; marginBottom: string };
+          };
+          const body = host.getComputedStyle(host.document.body);
+          const pad = parseFloat(body.paddingTop) + parseFloat(body.paddingBottom);
+          const rows = [...host.document.querySelectorAll('[data-row]')];
+          return {
+            pad,
+            heights: rows.map((el) => {
+              const style = host.getComputedStyle(el);
+              return el.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+            }),
+          };
+        });
+        const groups = measured.heights.length === 0 ? [] : pictureRowGroups(measured.heights, measured.pad, maxHeight);
+        if (groups.length === 0) {
+          const png = await capture();
+          if (png === null) return null;
+          pages.push(png);
+        }
+        for (const group of groups) {
+          await page.evaluate((keep: number[]) => {
+            const host = globalThis as unknown as {
+              document: { querySelectorAll: (selector: string) => Iterable<{ style: { display: string } }> };
+            };
+            const shown = new Set(keep);
+            let index = 0;
+            for (const row of host.document.querySelectorAll('[data-row]')) {
+              row.style.display = shown.has(index) ? '' : 'none';
+              index += 1;
+            }
+          }, group);
+          const png = await capture();
+          if (png === null) return null;
+          pages.push(png);
+        }
+      }
+      pageCache.set(key, { at: nowMs, pages });
+      return pages;
     } finally {
       await browser.close();
     }

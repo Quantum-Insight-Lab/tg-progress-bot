@@ -18,8 +18,6 @@ export const CANVAS_SLICE_SIZE = 5;
 export const REPORT_LIST_LIMIT = 5;
 /** C-25, названий в строке «Закрыто» карточки командного отчёта. */
 export const REPORT_CLOSED_TITLES = 2;
-/** C-29, задач в «Дольше всех в работе». */
-export const REPORT_WEEK_LONGEST = 2;
 /** C-4, задач в строке «Дальше». */
 export const REPORT_NEXT_TASKS = 3;
 /** C-5, точек в строке динамики. */

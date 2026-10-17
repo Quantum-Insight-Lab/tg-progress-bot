@@ -1,14 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
-import { weekHeaderHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
+import { weekHeaderHtml, weekPeopleHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
 import { scheduledReport, scheduledReportKey } from '../src/domain/projects/deliver-report.ts';
 import { reportWindows, teamReportWindows } from '../src/infrastructure/zoned-day.ts';
 import { isTeamFriday, teamPeriodOpening, weekDayDates } from '../src/domain/shared/project-time.ts';
-import { weekDetailBlocks, weekRangeLabel, weekReportBody, weekReportCard, weekRepoLine } from '../src/projections/week-report-card.ts';
+import { weekPeople, weekRangeLabel, weekReportCard, weekRepoLine, type WeekTaskFact } from '../src/projections/week-report-card.ts';
 import type { TeamReportProject } from '../src/projections/team-report-card.ts';
 
 const emptyShare = { completed: 0, remaining: 0, ratio: null };
+const DAYS = weekDayDates('2026-10-16');
+const HOUR = 3_600_000;
+
+function task(assignee: string, project: string, extra: Partial<WeekTaskFact> = {}): WeekTaskFact {
+  return {
+    assignee,
+    project,
+    title: 'задача',
+    status: 'DONE',
+    day: 1,
+    reason: null,
+    created: false,
+    confirmed: false,
+    blocked: false,
+    actionDates: [],
+    wait: null,
+    lead: false,
+    ...extra,
+  };
+}
+
+function people(tasks: readonly WeekTaskFact[], projects: readonly string[]) {
+  return weekPeople({ days: DAYS, projects, tasks });
+}
 
 function share(completed: number, remaining: number) {
   const total = completed + remaining;
@@ -249,153 +273,213 @@ describe('пятничная шапка', () => {
     expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
     expect(html).toContain('.track{display:flex;gap:0.125rem;height:0.75rem}');
     expect(html).not.toContain('height:28px');
-    const middle = weekDetailBlocks(
-      weekReportBody([{ name: 'progress-bot', closed: [{ title: 'шапка' }], confirmed: 0, created: 0, now: [], planned: [] }]),
+    const middle = weekPeopleHtml(
+      people([task('Максим', 'progress-bot', { actionDates: [DAYS[0] ?? ''] })], ['progress-bot']),
     );
-    expect(JSON.stringify(middle)).toContain('закрыто 1');
-    expect(JSON.stringify(middle)).not.toContain('"type":"details"');
-    expect(JSON.stringify(middle)).not.toContain('font-size');
+    expect(middle).toContain(`font-size:${PICTURE_ROOT_FONT}`);
+    expect(middle).toContain(`width:${String(CANVAS_PICTURE_WIDTH)}px`);
+    expect(middle).not.toContain('"type":"details"');
+    expect(middle).not.toContain('закрыто');
   });
 
-  it('R-1193 карточка есть при закрытом issue или задаче, одно «Сейчас» карточку не даёт', () => {
-    const body = weekReportBody([
-      { name: 'закрытый', closed: [{ title: 'шапка' }], confirmed: 0, created: 0, now: [], planned: [] },
-      { name: 'созданный', closed: [], confirmed: 0, created: 1, now: [], planned: [] },
-      { name: 'только сейчас', closed: [], confirmed: 0, created: 0, now: [{ title: 'ждать', day: 2, assigneeName: 'Максим' }], planned: [] },
-      { name: 'только план', closed: [], confirmed: 0, created: 0, now: [], planned: [{ title: 'потом', assigneeName: 'Максим' }] },
-    ]);
-    expect(body.cards.map((card) => card.name)).toEqual(['закрытый', 'созданный']);
-    const text = JSON.stringify(weekDetailBlocks(body));
-    expect(text).toContain(' · создано 1');
-    expect(text).not.toContain('только сейчас');
+  it('R-1192 середина — картинка людей той же ширины, между шапкой и репозиториями её нет в них', () => {
+    const header = weekHeaderHtml(
+      weekReportCard({
+        date: '2026-10-16',
+        monday: '2026-10-12',
+        friday: '2026-10-16',
+        columns: [0, 0, 0, 0, 0],
+        shareAtStart: emptyShare,
+        shareAtEnd: emptyShare,
+        remainderAtEnd: null,
+        projects: [],
+      }),
+    );
+    const middle = weekPeopleHtml(people([task('Максим', 'progress-bot', { status: 'IN_PROGRESS' })], ['progress-bot']));
+    expect(middle).toContain(`width:${String(CANVAS_PICTURE_WIDTH)}px`);
+    expect(middle).toContain('class="letter"');
+    expect(header).not.toContain('class="letter"');
+    expect(header).not.toContain('темп');
   });
 
-  it('R-1194 «закрыто N» — число issues, без названий, ноль не печатается', () => {
-    const body = weekReportBody([
-      {
-        name: 'progress-bot',
-        closed: [{ title: 'шапка' }, { title: 'аватар' }, { title: 'отчёт' }, { title: 'полоса' }],
-        confirmed: 0,
-        created: 0,
-        now: [],
-        planned: [],
-      },
-    ]);
-    const text = JSON.stringify(weekDetailBlocks(body));
-    expect(body.cards[0]?.closed).toBe(4);
-    expect(text).toContain('закрыто 4');
-    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'progress-bot' }));
-    expect(text).not.toContain('шапка');
-    expect(text).not.toContain('ещё');
-    expect(text).not.toContain('подтверждено');
-    expect(text).not.toContain('создано');
-    expect(text).not.toContain('"type":"details"');
-    expect(text).not.toContain('#');
+  it('R-1193 карточка от действия, работы или плана; подтверждение само карточку не даёт; порядок по темпу', () => {
+    const view = people(
+      [
+        task('Максим', 'бот', { actionDates: [DAYS[0] ?? '', DAYS[1] ?? '', DAYS[1] ?? '', DAYS[2] ?? ''] }),
+        task('Яков', 'бот', { status: 'DONE', confirmed: true }),
+        task('Борис', 'ритм', { status: 'IN_PROGRESS', day: 2 }),
+        task('Анна', 'тихий', { status: 'PLANNED', title: 'потом' }),
+      ],
+      ['бот', 'ритм', 'тихий'],
+    );
+    expect(view.cards.map((card) => card.name)).toEqual(['Максим', 'Анна', 'Борис']);
+    expect(view.cards.map((card) => card.tempo)).toEqual(['0,8', '0', '0']);
+    expect(weekPeopleHtml(people([], ['бот']))).toBeNull();
   });
 
-  it('R-1195 «подтверждено» и «создано» — задачи в той же строке, ноль не печатается', () => {
-    const body = weekReportBody([
-      { name: 'progress-bot', closed: [], confirmed: 1, created: 2, now: [], planned: [] },
-    ]);
-    expect(body.cards[0]?.confirmed).toBe(1);
-    expect(body.cards[0]?.created).toBe(2);
-    const text = JSON.stringify(weekDetailBlocks(body));
-    expect(text).toContain('подтверждено 1 · создано 2');
-    expect(text).not.toContain('закрыто');
-    expect(text).not.toContain('Задачи:');
-    expect(text).not.toContain('отменено');
-    expect(text).not.toContain('встало в блок');
-  });
-
-  it('R-1196 до двух долгих задач, больший день первый, с третьего число выделено', () => {
-    const body = weekReportBody([
-      {
-        name: 'progress-bot',
-        closed: [],
-        confirmed: 0,
-        created: 0,
-        now: [
-          { title: 'короткая', day: 1, assigneeName: 'Максим' },
-          { title: 'долгая', day: 12, assigneeName: 'Максим' },
-          { title: 'средняя', day: 4, assigneeName: 'Andrew' },
+  it('R-1194 буква, имя, проекты недели и темп; ноль — «0», это не речь', () => {
+    const html = weekPeopleHtml(
+      people(
+        [
+          task('максим', 'бот', { actionDates: [] , status: 'IN_PROGRESS' }),
+          task('максим', 'конвейер', { status: 'PLANNED', title: 'план' }),
         ],
-        planned: [],
-      },
-    ]);
-    expect(body.longest.map((task) => task.title)).toEqual(['долгая', 'средняя']);
-    expect(body.longest[0]?.word).toBe('дней');
-    expect(body.longest[1]?.word).toBe('дня');
-    expect(body.longest[0]?.warn).toBe(true);
-    const text = JSON.stringify(weekDetailBlocks(body));
-    expect(text).toContain('Дольше всех в работе');
-    expect(text).not.toContain('"type":"divider"');
-    expect(text).toContain(JSON.stringify({ type: 'bold', text: '12' }));
-    expect(text).not.toContain('ещё');
-    expect(text).not.toContain('короткая');
+        ['бот', 'конвейер'],
+      ),
+    );
+    expect(html).toContain('class="letter">М</div>');
+    expect(html).toContain('class="name">максим</div>');
+    expect(html).toContain('бот · конвейер');
+    expect(html).toContain('class="tempo">0</b>');
+    expect(html).toContain('>темп</span>');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('speech');
   });
 
-  it('R-1197 план по людям, не больше трёх, порядок первого появления', () => {
-    const body = weekReportBody([
-      {
-        name: 'первый',
-        closed: [],
-        confirmed: 0,
-        created: 0,
-        now: [],
-        planned: [
-          { title: 'раз', assigneeName: 'Максим' },
-          { title: 'два', assigneeName: 'Andrew' },
+  it('R-1218 полоски пн–пт: пусто, тускло, ярко; подпись есть только при карточках', () => {
+    const html = weekPeopleHtml(
+      people(
+        [task('Максим', 'бот', { actionDates: [DAYS[1] ?? '', DAYS[1] ?? '', DAYS[1] ?? '', DAYS[3] ?? '', DAYS[3] ?? '', DAYS[3] ?? '', DAYS[2] ?? ''] })],
+        ['бот'],
+      ),
+    );
+    expect(html).toContain('class="strip empty"></div><i>пн</i>');
+    expect(html).toContain('class="strip peak"></div><i>вт</i>');
+    expect(html).toContain('class="strip dim"></div><i>ср</i>');
+    expect(html).toContain('class="strip peak"></div><i>чт</i>');
+    expect(html).toContain('class="strip empty"></div><i>пт</i>');
+    expect(html).toContain('полоска = день, когда человек двигал задачи; ярче — больше действий');
+    expect(html).not.toContain('сб');
+    expect(html).not.toContain('вс');
+  });
+
+  it('R-1195 «подтверждено», «создано», «блока»; ноль печатается', () => {
+    const html = weekPeopleHtml(
+      people(
+        [
+          task('Максим', 'бот', {
+            status: 'IN_PROGRESS',
+            confirmed: true,
+            created: true,
+            blocked: true,
+          }),
+          task('Максим', 'бот', { status: 'DONE', created: true, blocked: true }),
+          task('Andrew', 'ритм', { status: 'PLANNED', title: 'план' }),
         ],
-      },
-      {
-        name: 'второй',
-        closed: [],
-        confirmed: 0,
-        created: 0,
-        now: [],
-        planned: [
-          { title: 'три', assigneeName: 'Максим' },
-          { title: 'четыре', assigneeName: 'Максим' },
-          { title: 'пять', assigneeName: 'Максим' },
+        ['бот', 'ритм'],
+      ),
+    );
+    expect(html).toContain('class="num confirmed">1</span>');
+    expect(html).toContain('>2</span> <span class="muted">создано</span>');
+    expect(html).toContain('class="num blocks hot">2</span> <span class="muted">блока</span>');
+    expect(html).toContain('class="num blocks muted">0</span> <span class="muted">блоков</span>');
+    expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS', blocked: true })], ['бот']).cards[0]?.blockedWord).toBe('блок');
+    expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS', blocked: true }), task('Максим', 'бот', { blocked: true }), task('Максим', 'бот', { blocked: true }), task('Максим', 'бот', { blocked: true }), task('Максим', 'бот', { blocked: true })], ['бот']).cards[0]?.blockedWord).toBe('блоков');
+    expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS' }), ...Array.from({ length: 11 }, () => task('Максим', 'бот', { blocked: true }))], ['бот']).cards[0]?.blockedWord).toBe('блоков');
+    expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS' }), ...Array.from({ length: 21 }, () => task('Максим', 'бот', { blocked: true }))], ['бот']).cards[0]?.blockedWord).toBe('блок');
+    expect(html).not.toContain('закрыто');
+  });
+
+  it('R-1196 «дольше всех:» одна задача, «N дн.»; общего списка нет', () => {
+    const view = people(
+      [
+        task('Максим', 'бот', { status: 'IN_PROGRESS', title: 'короткая', day: 1 }),
+        task('Максим', 'бот', { status: 'BLOCKED', title: 'долгая', day: 12 }),
+        task('Andrew', 'ритм', { status: 'IN_PROGRESS', title: 'средняя', day: 2 }),
+      ],
+      ['бот', 'ритм'],
+    );
+    expect(view.cards.find((card) => card.name === 'Максим')?.longest).toEqual({ title: 'долгая', day: 12, warn: true });
+    expect(view.cards.find((card) => card.name === 'Andrew')?.longest?.warn).toBe(false);
+    const html = weekPeopleHtml(view);
+    expect(html).toContain('дольше всех:');
+    expect(html).toContain('долгая');
+    expect(html).toContain('class="warn">12 дн.</span>');
+    expect(html).toContain('>2 дн.</span>');
+    expect(html).not.toContain('Дольше всех в работе');
+    expect(html).not.toContain('короткая');
+    expect(html).not.toContain('дней');
+  });
+
+  it('R-1197 «дальше:» до трёх названий; заголовка «На следующую неделю» нет', () => {
+    const view = people(
+      [
+        task('Максим', 'первый', { status: 'PLANNED', title: 'раз' }),
+        task('Andrew', 'первый', { status: 'PLANNED', title: 'два' }),
+        task('Максим', 'второй', { status: 'PLANNED', title: 'три' }),
+        task('Максим', 'второй', { status: 'PLANNED', title: 'четыре' }),
+        task('Максим', 'второй', { status: 'PLANNED', title: 'пять' }),
+      ],
+      ['первый', 'второй'],
+    );
+    const maxim = view.cards.find((card) => card.name === 'Максим');
+    expect(maxim?.next).toBe('раз · три · четыре');
+    expect(maxim?.more).toBe('ещё 1');
+    const html = weekPeopleHtml(view);
+    expect(html).toContain('дальше:');
+    expect(html).toContain('ещё 1');
+    expect(html).not.toContain('На следующую неделю');
+    expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS', title: 'идёт' })], ['бот']).cards[0]?.next).toBeNull();
+  });
+
+  it('R-1219 «мешало:» причина самой долгой заблокированной задачи в кавычках', () => {
+    const html = weekPeopleHtml(
+      people(
+        [
+          task('Максим', 'бот', { status: 'IN_PROGRESS', title: 'короче', day: 2, reason: 'старая', blocked: true }),
+          task('Максим', 'бот', { status: 'DONE', title: 'дольше', day: 4, reason: 'дизайн', blocked: true }),
+          task('Andrew', 'ритм', { status: 'BLOCKED', title: 'без', day: 3, reason: '   ' }),
         ],
-      },
-    ]);
-    expect(body.next.map((person) => person.name)).toEqual(['Максим', 'Andrew']);
-    expect(body.next[0]?.titles).toBe('раз · три · четыре');
-    expect(body.next[0]?.more).toBe('ещё 1');
-    const text = JSON.stringify(weekDetailBlocks(body));
-    expect(text).toContain('На следующую неделю');
-    expect(text).toContain(JSON.stringify({ type: 'bold', text: 'Максим:' }));
-    expect(text).not.toContain('#');
+        ['бот', 'ритм'],
+      ),
+    );
+    expect(html).toContain('мешало:</span> «дизайн» · «старая»');
+    const andrew = html?.split('<article').find((part) => part.includes('Andrew'));
+    expect(andrew).not.toContain('мешало:');
   });
 
-  it('R-1198 тихие проекты без карточки и без «Сейчас», «Дальше» не в скобках', () => {
-    const body = weekReportBody([
-      { name: 'живой', closed: [{ title: 'шапка' }], confirmed: 0, created: 0, now: [], planned: [] },
-      { name: 'в работе', closed: [], confirmed: 0, created: 0, now: [{ title: 'ждать', day: 2, assigneeName: 'Максим' }], planned: [] },
-      { name: 'тихий', closed: [], confirmed: 0, created: 0, now: [], planned: [{ title: 'потом', assigneeName: 'Максим' }] },
-    ]);
-    expect(body.quiet).toBe('Без движения всю неделю: тихий');
-    const blocks = weekDetailBlocks(body) as { type: string }[];
-    const text = JSON.stringify(blocks);
-    expect(text).not.toContain('дальше:');
-    expect(text).not.toContain('шапка');
-    expect(blocks[0]?.type).toBe('paragraph');
-    expect(blocks[1]?.type).toBe('divider');
-    expect(blocks.filter((block) => block.type === 'divider')).toHaveLength(3);
+  it('R-1220 «ждал подтверждения: в среднем N ч»; меньше часа — строки нет', () => {
+    const both = weekPeopleHtml(
+      people(
+        [task('Максим', 'бот', { status: 'BLOCKED', title: 'ждать', day: 4, reason: 'дизайн', blocked: true, wait: 7 * HOUR })],
+        ['бот'],
+      ),
+    );
+    expect(both).toContain('мешало:</span> «дизайн»');
+    expect(both).toContain('ждал подтверждения:</span> в среднем 7 ч');
+    const short = weekPeopleHtml(people([task('Максим', 'бот', { status: 'IN_PROGRESS', wait: HOUR - 1 })], ['бот']));
+    expect(short).not.toContain('ждал подтверждения');
+    const lead = weekPeopleHtml(people([task('Максим', 'бот', { status: 'IN_PROGRESS', wait: 7 * HOUR, lead: true })], ['бот']));
+    expect(lead).not.toContain('ждал подтверждения');
+    expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS' })], ['бот']).cards[0]?.waitHours).toBeNull();
   });
 
-  it('R-1199 нет риска, бэклога, снято, сейчас и названий новых issues', () => {
-    const body = weekReportBody([
-      { name: 'progress-bot', closed: [{ title: 'шапка' }], confirmed: 1, created: 0, now: [], planned: [] },
-    ]);
-    const html = JSON.stringify(weekDetailBlocks(body));
+  it('R-1198 «без движения:» проекты вне карточек людей', () => {
+    const html = weekPeopleHtml(
+      people(
+        [task('Максим', 'живой', { status: 'IN_PROGRESS', title: 'ждать' }), task('Максим', 'живой', { status: 'PLANNED', title: 'потом' })],
+        ['живой', 'тихий', 'ещё тихий'],
+      ),
+    );
+    expect(html).toContain('без движения: тихий · ещё тихий');
+    const quiet = html?.slice(html.indexOf('без движения')) ?? '';
+    expect(quiet).not.toContain('потом');
+    expect(quiet).not.toContain('(');
+    expect(people([], ['тихий']).quiet).toBeNull();
+  });
+
+  it('R-1199 нет риска, бэклога, снято, сейчас, закрыто и названий issues', () => {
+    const html = weekPeopleHtml(
+      people([task('Максим', 'бот', { status: 'IN_PROGRESS', title: 'идёт', confirmed: true })], ['бот']),
+    );
     expect(html).not.toContain('Риск');
     expect(html).not.toContain('Что замедлило');
     expect(html).not.toContain('Бэклог');
     expect(html).not.toContain('Снято');
     expect(html).not.toContain('Сейчас');
+    expect(html).not.toContain('Закрыто');
     expect(html).not.toContain('расхожден');
+    expect(html).not.toContain('шапка');
   });
 
   it('R-1200 строка репозитория без заголовка и без CI: имя, «N merged», «N комм.»', () => {
