@@ -431,7 +431,8 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     attachReportsTopic(bot, reports);
     const schedule = createChatSchedule(config.db, logger, config.clock);
     attachSchedule(bot, schedule);
-    attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments));
+    const profilePhoto = (telegramUserId: string) => telegramProfilePhoto(config.botToken, telegramUserId);
+    attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments, profilePhoto));
     deliverReports = (now) =>
       deliverDueReports(database, logger, now, renderReportDocuments, async (message) => {
         const pictures = message.pictures;
@@ -439,7 +440,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         const rich = (pictures !== undefined && pictures.length > 0) || (middle !== undefined && middle.length > 0);
         const method = rich ? 'sendRichMessage' : 'sendMessage';
         await callTelegram(method, message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
-      });
+      }, profilePhoto);
     bindRejectionNote({
       note(error, idempotencyKey, telegramUserId) {
         return recordCommandRejection(createEventJournal(database, logger), config.clock, {

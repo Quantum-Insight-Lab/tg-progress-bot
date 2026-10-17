@@ -75,7 +75,8 @@ export interface WeekTaskFact {
 }
 
 export interface WeekPersonCard {
-  letter: string;
+  /** Data URL аватара из Telegram. Нет фото — null, круга нет. */
+  avatar: string | null;
   name: string;
   projects: string;
   tempo: string;
@@ -148,9 +149,10 @@ function waitHours(waits: readonly number[]): number | null {
   return Math.floor(sum / waits.length / hour);
 }
 
-function letterOf(name: string): string {
-  const letter = name.trim().charAt(0);
-  return letter.toLocaleUpperCase('ru');
+function avatarOf(name: string, avatars: ReadonlyMap<string, string> | undefined): string | null {
+  const src = avatars?.get(name);
+  if (src === undefined || !src.startsWith('data:image/')) return null;
+  return src;
 }
 
 function longestStanding(standing: readonly PersonFold['standing'][number][]): PersonFold['standing'][number] | null {
@@ -240,14 +242,14 @@ function foldTasks(tasks: readonly WeekTaskFact[]): PersonFold[] {
   return [...people.values()];
 }
 
-function cardOf(person: PersonFold, days: readonly string[]): WeekPersonCard {
+function cardOf(person: PersonFold, days: readonly string[], avatars: ReadonlyMap<string, string> | undefined): WeekPersonCard {
   const counts = days.map((date) => person.actions.get(date) ?? 0);
   let actions = 0;
   for (const count of counts) actions += count;
   const longest = longestStanding(person.standing);
   const further = nextLine(person.standing);
   return {
-    letter: letterOf(person.name),
+    avatar: avatarOf(person.name, avatars),
     name: person.name,
     projects: person.projects.join(' · '),
     tempo: tempoText(actions, days.length),
@@ -269,7 +271,12 @@ function cardOf(person: PersonFold, days: readonly string[]): WeekPersonCard {
 }
 
 /** Карточки людей недели. Подтверждение и возврат руководителя движением не считаются: их нет в датах действий. */
-export function weekPeople(input: { days: readonly string[]; projects: readonly string[]; tasks: readonly WeekTaskFact[] }): WeekPeopleView {
+export function weekPeople(input: {
+  days: readonly string[];
+  projects: readonly string[];
+  tasks: readonly WeekTaskFact[];
+  avatars?: ReadonlyMap<string, string>;
+}): WeekPeopleView {
   if (input.days.length !== WEEKDAY_LABELS.length) throw new Error('дни недели — пн вт ср чт пт');
   const people = foldTasks(input.tasks).filter((person) => person.moved || person.standing.length > 0);
   const counted = (person: PersonFold): number => {
@@ -282,7 +289,7 @@ export function weekPeople(input: { days: readonly string[]; projects: readonly 
     if (pace !== 0) return pace;
     return left.name.localeCompare(right.name, 'ru');
   });
-  const cards = people.map((person) => cardOf(person, input.days));
+  const cards = people.map((person) => cardOf(person, input.days, input.avatars));
   const shown = new Set(people.flatMap((person) => person.projects));
   const quiet = input.projects.filter((project) => !shown.has(project));
   return {

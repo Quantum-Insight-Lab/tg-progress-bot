@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
-import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
+import { PICTURE_AVATAR_CSS, PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { weekHeaderHtml, weekPeopleHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
 import { scheduledReport, scheduledReportKey } from '../src/domain/projects/deliver-report.ts';
 import { reportWindows, teamReportWindows } from '../src/infrastructure/zoned-day.ts';
@@ -30,8 +30,8 @@ function task(assignee: string, project: string, extra: Partial<WeekTaskFact> = 
   };
 }
 
-function people(tasks: readonly WeekTaskFact[], projects: readonly string[]) {
-  return weekPeople({ days: DAYS, projects, tasks });
+function people(tasks: readonly WeekTaskFact[], projects: readonly string[], avatars?: ReadonlyMap<string, string>) {
+  return weekPeople({ days: DAYS, projects, tasks, ...(avatars === undefined ? {} : { avatars }) });
 }
 
 function share(completed: number, remaining: number) {
@@ -59,20 +59,29 @@ describe('пятничная шапка', () => {
     expect(isTeamFriday(team.date)).toBe(true);
     expect(team.date).toBe('2026-10-16');
     expect(team.periodStart).toBe(new Date('2026-10-11T17:00:00.000Z').toISOString());
+    expect(team.periodEnd).toBe(fridayEvening.toISOString());
     expect(personal.date).toBe('2026-10-16');
     expect(personal.periodStart).toBe(new Date('2026-10-15T17:00:00.000Z').toISOString());
+    expect(personal.periodEnd).toBe(fridayEvening.toISOString());
     const thursday = teamReportWindows(new Date('2026-10-15T10:00:00.000Z'))('UTC');
     expect(thursday.date).toBe('2026-10-15');
     expect(thursday.periodStart).toBe('2026-10-15T00:00:00.000Z');
     expect(teamPeriodOpening('2026-10-16')).toBe('2026-10-12');
     expect(weekDayDates('2026-10-16')).toEqual(['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16']);
-    const saturday = teamReportWindows(new Date('2026-10-17T04:35:14.014Z'))('+420');
+    const saturdayNow = new Date('2026-10-17T04:35:14.014Z');
+    const saturday = teamReportWindows(saturdayNow)('+420');
     expect(saturday.date).toBe('2026-10-16');
     expect(saturday.periodStart).toBe('2026-10-11T17:00:00.000Z');
-    expect(saturday.periodEnd).toBe('2026-10-16T17:00:00.000Z');
-    expect(reportWindows(new Date('2026-10-17T04:35:14.014Z'))('+420').date).toBe('2026-10-17');
-    const sunday = teamReportWindows(new Date('2026-10-18T04:00:00.000Z'))('+420');
-    expect(sunday).toEqual(saturday);
+    expect(saturday.periodEnd).toBe(saturdayNow.toISOString());
+    const saturdayDay = reportWindows(saturdayNow)('+420');
+    expect(saturdayDay.date).toBe('2026-10-17');
+    expect(saturdayDay.periodStart).toBe('2026-10-16T17:00:00.000Z');
+    expect(saturdayDay.periodEnd).toBe(saturdayNow.toISOString());
+    const sundayNow = new Date('2026-10-18T04:00:00.000Z');
+    const sunday = teamReportWindows(sundayNow)('+420');
+    expect(sunday.date).toBe('2026-10-16');
+    expect(sunday.periodStart).toBe('2026-10-11T17:00:00.000Z');
+    expect(sunday.periodEnd).toBe(sundayNow.toISOString());
     const monday = teamReportWindows(new Date('2026-10-19T04:00:00.000Z'))('+420');
     expect(monday.date).toBe('2026-10-19');
     expect(monday.periodStart).toBe('2026-10-18T17:00:00.000Z');
@@ -297,7 +306,8 @@ describe('пятничная шапка', () => {
     );
     const middle = weekPeopleHtml(people([task('Максим', 'progress-bot', { status: 'IN_PROGRESS' })], ['progress-bot']));
     expect(middle).toContain(`width:${String(CANVAS_PICTURE_WIDTH)}px`);
-    expect(middle).toContain('class="letter"');
+    expect(middle).toContain('class="name"');
+    expect(middle).not.toContain('class="letter"');
     expect(header).not.toContain('class="letter"');
     expect(header).not.toContain('темп');
   });
@@ -317,23 +327,24 @@ describe('пятничная шапка', () => {
     expect(weekPeopleHtml(people([], ['бот']))).toBeNull();
   });
 
-  it('R-1194 буква, имя, проекты недели и темп; ноль — «0», это не речь', () => {
-    const html = weekPeopleHtml(
-      people(
-        [
-          task('максим', 'бот', { actionDates: [] , status: 'IN_PROGRESS' }),
-          task('максим', 'конвейер', { status: 'PLANNED', title: 'план' }),
-        ],
-        ['бот', 'конвейер'],
-      ),
-    );
-    expect(html).toContain('class="letter">М</div>');
+  it('R-1194 аватар канваса, имя, проекты недели и темп; нет фото — одно имя', () => {
+    const tasks = [
+      task('максим', 'бот', { actionDates: [], status: 'IN_PROGRESS' }),
+      task('максим', 'конвейер', { status: 'PLANNED', title: 'план' }),
+    ];
+    const html = weekPeopleHtml(people(tasks, ['бот', 'конвейер'])) ?? '';
     expect(html).toContain('class="name">максим</div>');
     expect(html).toContain('бот · конвейер');
     expect(html).toContain('class="tempo">0</b>');
     expect(html).toContain('>темп</span>');
     expect(html).not.toContain('<img');
+    expect(html).not.toContain('class="letter"');
     expect(html).not.toContain('speech');
+    const photo = 'data:image/jpeg;base64,aaaa';
+    const withPhoto = weekPeopleHtml(people(tasks, ['бот', 'конвейер'], new Map([['максим', photo]]))) ?? '';
+    expect(withPhoto).toContain(PICTURE_AVATAR_CSS);
+    expect(withPhoto).toContain(`<img class="avatar" alt="" src="${photo}">`);
+    expect(withPhoto).not.toContain('class="letter"');
   });
 
   it('R-1218 полоски пн–пт: пусто, тускло, ярко; подпись есть только при карточках', () => {
