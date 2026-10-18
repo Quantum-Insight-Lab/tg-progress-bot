@@ -2,7 +2,7 @@ import type { Api, Bot } from 'grammy';
 import type { ReportCommands, ReportDocument, ReportMessage } from '../domain/projects/deliver-report.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { dailyReport, type DailyReportView } from '../projections/daily-report.ts';
-import { traceHandler, traceRefusal } from './update-log.ts';
+import { telegramApiStarted, traceDirectTelegramCall, traceHandler, traceRefusal, type TelegramApiBody } from './update-log.ts';
 
 /** Группа ещё не привязана — командного отчёта нет. */
 export const REPORT_UNBOUND = 'Пока супергруппа не привязана, отчёта группы нет.';
@@ -151,8 +151,40 @@ async function postReportPictures(
   pictures.forEach((picture, index) => {
     form.append(`shot${String(index)}`, new Blob([new Uint8Array(picture)]), `shot${String(index)}.png`);
   });
-  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
-  const body = (await response.json()) as TelegramBody;
+  const startedAt = telegramApiStarted();
+  const chatId = fields.chat_id ?? null;
+  const rawMessageId = fields.message_id === undefined ? null : Number(fields.message_id);
+  const knownMessageId = Number.isInteger(rawMessageId) ? rawMessageId : null;
+  let response: Response;
+  try {
+    response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
+  } catch (error) {
+    await traceDirectTelegramCall({
+      method,
+      chatId,
+      messageId: knownMessageId,
+      startedAt,
+      ok: false,
+      errorCode: null,
+      retryAfter: null,
+      description: null,
+      thrown: error,
+      journal: false,
+    });
+    throw error;
+  }
+  const body = (await response.json()) as TelegramBody & TelegramApiBody;
+  await traceDirectTelegramCall({
+    method,
+    chatId,
+    messageId: knownMessageId,
+    startedAt,
+    ok: body.ok === true,
+    errorCode: typeof body.error_code === 'number' ? body.error_code : null,
+    retryAfter: typeof body.parameters?.retry_after === 'number' ? body.parameters.retry_after : null,
+    description: body.description ?? null,
+    journal: false,
+  });
   if (body.ok !== true) {
     if (method === 'editMessageText' && (body.description ?? '').includes('message is not modified')) return null;
     throw telegramError(method, body);

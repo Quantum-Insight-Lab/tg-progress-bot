@@ -116,6 +116,66 @@ describe('строки канваса не ждут картинку', () => {
     expect(paints).toBe(0);
   });
 
+  it('R-1204 те же строки не отменяют картинку доли', async () => {
+    const unchanged = Object.assign(new Error('Bad Request: message is not modified'), {
+      error_code: 400,
+      description: 'Bad Request: message is not modified',
+    });
+    let painted = false;
+    let uploaded = false;
+    const refresh = createCanvasRefresh<{ key: string; eventId: string; refreshPictures: boolean }>({
+      async editRows() {
+        throw unchanged;
+      },
+      async paint() {
+        painted = true;
+        return picture('share');
+      },
+      async editPictures() {
+        uploaded = true;
+      },
+      same: () => false,
+      onPictureError() {
+        return undefined;
+      },
+    });
+    await refresh.edit({ key: 'canvas', eventId: 'issue-closed', refreshPictures: true });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(painted).toBe(true);
+    expect(uploaded).toBe(true);
+  });
+
+  it('R-1213 те же строки без запроса картинки не становятся ошибкой и картинку не рисуют', async () => {
+    const unchanged = Object.assign(new Error('Bad Request: message is not modified'), {
+      error_code: 400,
+      description: 'Bad Request: message is not modified',
+    });
+    let painted = false;
+    const refresh = createCanvasRefresh<{ key: string; eventId: string; refreshPictures: boolean }>({
+      async editRows() {
+        throw unchanged;
+      },
+      async paint() {
+        painted = true;
+        return picture('a');
+      },
+      async editPictures() {
+        return undefined;
+      },
+      same: () => false,
+      onPictureError() {
+        return undefined;
+      },
+    });
+    await refresh.edit({ key: 'canvas', eventId: 'press', refreshPictures: false });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(painted).toBe(false);
+  });
+
   it('R-1210 та же картинка второй правкой не уходит', async () => {
     const bytes = picture('a');
     let uploads = 0;

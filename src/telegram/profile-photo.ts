@@ -1,3 +1,5 @@
+import { telegramApiStarted, traceDirectTelegramCall, type TelegramApiBody } from './update-log.ts';
+
 const AVATAR_BYTES = 512 * 1024;
 
 interface TelegramResult<T> {
@@ -20,14 +22,43 @@ function filePath(value: string): string | null {
 }
 
 async function call<T>(token: string, method: string, body: Record<string, string | number>): Promise<T | null> {
-  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
+  const startedAt = telegramApiStarted();
+  let payload: TelegramResult<T> & TelegramApiBody;
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    payload = (await response.json()) as TelegramResult<T> & TelegramApiBody;
+  } catch (error) {
+    await traceDirectTelegramCall({
+      method,
+      chatId: null,
+      messageId: null,
+      startedAt,
+      ok: false,
+      errorCode: null,
+      retryAfter: null,
+      description: null,
+      thrown: error,
+      journal: true,
+    });
+    return null;
+  }
+  const ok = payload.ok === true && payload.result !== undefined;
+  await traceDirectTelegramCall({
+    method,
+    chatId: null,
+    messageId: null,
+    startedAt,
+    ok,
+    errorCode: typeof payload.error_code === 'number' ? payload.error_code : null,
+    retryAfter: typeof payload.parameters?.retry_after === 'number' ? payload.parameters.retry_after : null,
+    description: payload.description ?? null,
+    journal: true,
   });
-  if (!response.ok) return null;
-  const payload = (await response.json()) as TelegramResult<T>;
-  if (payload.ok !== true || payload.result === undefined) return null;
+  if (!ok || payload.result === undefined) return null;
   return payload.result;
 }
 
@@ -43,8 +74,39 @@ export async function telegramProfilePhoto(token: string, telegramUserId: string
     const file = await call<TelegramFile>(token, 'getFile', { file_id: fileId });
     const path = file?.file_path === undefined ? null : filePath(file.file_path);
     if (path === null) return null;
-    const response = await fetch(`https://api.telegram.org/file/bot${token}/${path}`);
-    if (!response.ok) return null;
+    const startedAt = telegramApiStarted();
+    let response: Response;
+    try {
+      response = await fetch(`https://api.telegram.org/file/bot${token}/${path}`);
+    } catch (error) {
+      await traceDirectTelegramCall({
+        method: 'getFile',
+        chatId: null,
+        messageId: null,
+        startedAt,
+        ok: false,
+        errorCode: null,
+        retryAfter: null,
+        description: null,
+        thrown: error,
+        journal: true,
+      });
+      return null;
+    }
+    if (!response.ok) {
+      await traceDirectTelegramCall({
+        method: 'getFile',
+        chatId: null,
+        messageId: null,
+        startedAt,
+        ok: false,
+        errorCode: response.status,
+        retryAfter: null,
+        description: null,
+        journal: true,
+      });
+      return null;
+    }
     const bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.length === 0 || bytes.length > AVATAR_BYTES) return null;
     return bytes;

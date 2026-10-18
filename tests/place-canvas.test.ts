@@ -127,11 +127,9 @@ function shown(canvasDate: string, tasks: readonly CanvasTaskLine[] = [], plan: 
     plan,
     backlogShare: null,
     person: { name: 'Борис', telegramUserId: '1002', githubLogin: null, place: { kind: 'absent' }, share: null },
-    issueSlice: { done: [], inProgress: [], next: [] },
     github: null,
     blockers: { reasons: [], pullRequests: [], defaultBranchCiRed: false },
     divergence: false,
-    dynamics: [],
   };
 }
 

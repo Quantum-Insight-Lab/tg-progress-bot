@@ -16,9 +16,23 @@ interface RefreshSlot<T> {
   version: number;
 }
 
+/** Строки те же, что уже в сообщении. Картинка при этом может быть другой. */
+function canvasRowsUnchanged(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('error_code' in error)) return false;
+  if (error.error_code !== 400) return false;
+  const description =
+    'description' in error && typeof error.description === 'string'
+      ? error.description
+      : error instanceof Error
+        ? error.message
+        : '';
+  return description.toLowerCase().includes('not modified');
+}
+
 /**
  * Строки уходят сразу. Картинка того же сообщения догоняет следом и не держит следующую правку.
  * Пока рисунок идёт, поздняя правка строк остаётся последней.
+ * «Сообщение не изменилось» строки не отменяет картинку.
  */
 export function createCanvasRefresh<T extends RefreshWake>(deps: {
   editRows(wake: T): Promise<void>;
@@ -57,7 +71,7 @@ export function createCanvasRefresh<T extends RefreshWake>(deps: {
     try {
       await deps.editRows(newer.wake);
     } catch (error) {
-      deps.onPictureError(error);
+      if (!canvasRowsUnchanged(error)) deps.onPictureError(error);
     }
   });
 
@@ -66,7 +80,11 @@ export function createCanvasRefresh<T extends RefreshWake>(deps: {
       const version = (versions.get(wake.key) ?? 0) + 1;
       versions.set(wake.key, version);
       latest.set(wake.key, { wake, version });
-      await deps.editRows(wake);
+      try {
+        await deps.editRows(wake);
+      } catch (error) {
+        if (!canvasRowsUnchanged(error)) throw error;
+      }
       if (!wake.refreshPictures) return;
       void pictures.follow({ key: wake.key, eventId: wake.eventId }).catch(deps.onPictureError);
     },

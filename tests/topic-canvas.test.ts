@@ -177,6 +177,17 @@ describe('канвас топика', () => {
     });
   });
 
+  it('R-1103 R-1104 R-1105 пустой топик не печатает строку человека, срезы и динамику', () => {
+    const text = textOf(topicCanvasRows([], 0, false, 'Максим'));
+    expect(text).toContain('Максим · темп 0');
+    expect(text).toContain('репозиторий не подключён');
+    expect(text).not.toContain('по issues');
+    expect(text).not.toContain('Сделано');
+    expect(text).not.toContain('В работе');
+    expect(text).not.toContain('Без исполнителя');
+    expect(text).not.toMatch(/\d{2}\.\d{2} —/);
+  });
+
   it('R-1108 R-1109 темп ноль — это ноль, сутки чата важнее проекта', () => {
     expect(topicTempoLine(0)).toBe('темп 0');
     expect(canvasDayTimezone('+420', 'Europe/Moscow')).toBe('+420');

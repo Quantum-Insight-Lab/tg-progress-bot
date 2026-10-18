@@ -8,7 +8,7 @@ import {
   backlogShare,
   type BacklogIssue,
 } from '../src/domain/progress/backlog-share.ts';
-import { executorCanvasShare, personBacklogPlace, type PersonBacklogIssue } from '../src/domain/progress/person-place.ts';
+import { personBacklogPlace, type PersonBacklogIssue } from '../src/domain/progress/person-place.ts';
 import { tasksBlock } from '../src/domain/tasks/github-link.ts';
 import {
   TASK_PRIORITY_HIGH,
@@ -17,24 +17,18 @@ import {
   tasksStandingInBlock,
 } from '../src/domain/tasks/status.ts';
 import { defineTask } from '../src/domain/tasks/task.ts';
-import { backlogShareParagraphs } from '../src/projections/backlog-line.ts';
-import {
-  BLOCKER_DEFAULT_BRANCH_CI,
-  BLOCKERS_BLOCK_HEADING,
-  blockersBlockParagraphs,
-} from '../src/projections/blockers-block.ts';
+import { BLOCKERS_BLOCK_HEADING } from '../src/projections/blockers-block.ts';
 import type { CanvasRichText } from '../src/projections/canvas-message.ts';
-import { personLineFromPlace, personLineParagraphs } from '../src/projections/person-line.ts';
-import { TASKS_BLOCK_HEADING, tasksBlockParagraphs, type TaskFirstLine } from '../src/projections/tasks-block.ts';
+import { topicCanvasRows, topicShareBar } from '../src/projections/topic-canvas.ts';
+import type { TaskFirstLine } from '../src/projections/tasks-block.ts';
 import { createTelegramBot } from '../src/telegram/bot.ts';
 import { sendCanvasMessage } from '../src/telegram/canvas-message.ts';
-import { prepareCanvasMessage } from '../src/telegram/canvas-fit.ts';
+import { prepareTopicCanvas } from '../src/telegram/canvas-fit.ts';
 import { testBotInfo } from './bot-info.ts';
 
 const REPOSITORY_ID = '11';
 const TOPIC_ID = 42;
 const PROJECT = 'Общественный сенсор';
-const CANVAS_DATE = '2026-09-17';
 const TODAY_TITLE = 'Классификация сигнала';
 const DONE_TITLE = 'Уже подтверждено';
 const BLOCKER_REASON = 'ждём макет';
@@ -96,8 +90,9 @@ const standing = tasksStandingInBlock(
 );
 
 const share = backlogShare(shareIssues);
-const canvasShare = executorCanvasShare('andrey', personIssues);
 const person = { name: 'Андрей', place: personBacklogPlace('andrey', REPOSITORY_ID, personIssues) };
+const projectBar =
+  share.ratio === null ? topicShareBar(null, null) : topicShareBar(Math.round(share.ratio * 100), share.remaining);
 
 function visible(text: CanvasRichText): string {
   if (typeof text === 'string') return text;
@@ -143,22 +138,28 @@ beforeEach(() => {
   calls.length = 0;
 });
 
-/** Канвас топика: те же проекции, что процесс кладёт в одно rich message. */
+/** Канвас топика: табло, причины, задачи. Строки человека, срезов и динамики нет. */
 async function topicLines(): Promise<string[]> {
-  const prepared = prepareCanvasMessage({
-    projectName: PROJECT,
-    canvasDate: CANVAS_DATE,
-    sections: {
-      backlog: backlogShareParagraphs(canvasShare),
-      person: personLineParagraphs(personLineFromPlace(person)),
-      tasks: tasksBlockParagraphs(standing),
-      blockers: blockersBlockParagraphs({
-        reasons: [{ taskNumber: 7, reason: BLOCKER_REASON }],
-        pullRequests: [{ pullRequestNumber: 12, ciRed: false }],
-        defaultBranchCiRed: true,
-      }),
-    },
-  });
+  const prepared = prepareTopicCanvas(
+    topicCanvasRows(
+      [
+        {
+          projectName: PROJECT,
+          share: share.ratio === null ? null : { completed: share.completed, remaining: share.remaining, ratio: share.ratio },
+          tasks: standing,
+          plan: [],
+          reasons: [BLOCKER_REASON],
+          github: { owner: 'org', name: 'sensor', ci: 'success', openPullRequests: 0, commitsOnDay: 0, milestone: null },
+          divergence: false,
+          defaultBranchCiRed: false,
+          stalledPullRequests: [{ pullRequestNumber: 12, ciRed: false }],
+        },
+      ],
+      0,
+      false,
+      person.name,
+    ),
+  );
   if (prepared.status !== 'ready') throw new Error('канвас не собрался');
   await sendCanvasMessage(bot.api, { chatId: '-1001', messageThreadId: TOPIC_ID }, prepared.message);
   const payload = fieldsOf(calls[0]?.payload);
@@ -166,7 +167,9 @@ async function topicLines(): Promise<string[]> {
   if (typeof message !== 'object' || message === null || !('blocks' in message)) throw new Error('rich message');
   const blocks = message.blocks;
   if (!Array.isArray(blocks)) throw new Error('блоки канваса');
-  return blocks.map((block: { text: CanvasRichText }) => visible(block.text));
+  return blocks.map((block: { text?: CanvasRichText; summary?: CanvasRichText }) =>
+    visible(block.summary ?? block.text ?? ''),
+  );
 }
 
 const SHARE_TOTAL = 13 + 18;
@@ -176,12 +179,12 @@ describe('M-1 M-2 критерий успеха', () => {
     const lines = await topicLines();
     expect(calls.map((call) => call.method)).toEqual(['sendRichMessage']);
     expect(fieldsOf(calls[0]?.payload).message_thread_id).toBe(TOPIC_ID);
-    expect(lines[0]).toBe(`ПРОЕКТ: ${PROJECT} · 17.09`);
-    expect(lines.join('\n')).toContain('67% · осталось 1 из 3');
-    expect(lines.join('\n')).toContain('Андрей по issues:');
-    expect(lines.join('\n')).not.toContain(TASKS_BLOCK_HEADING);
+    expect(lines[0]).toBe('Андрей · темп 0');
+    expect(lines.join('\n')).toContain(projectBar);
+    expect(lines.join('\n')).not.toContain('по issues');
+    expect(lines.join('\n')).not.toContain('Сделано');
     expect(lines.join('\n')).toContain(TODAY_TITLE);
-    expect(lines).toContain(BLOCKERS_BLOCK_HEADING);
+    expect(lines.join('\n')).toContain(BLOCKERS_BLOCK_HEADING);
     expect(lines.join('\n')).toContain(BLOCKER_REASON);
     expect(JSON.stringify(calls[0]?.payload)).not.toContain('github.com');
   });
@@ -189,14 +192,13 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-952 одно сообщение топика отвечает на пять вопросов сразу', async () => {
     const lines = await topicLines();
     const text = lines.join('\n');
-    const shareAt = text.indexOf('67% · осталось 1 из 3');
-    const personAt = text.indexOf('Андрей по issues:');
+    const shareAt = text.indexOf(projectBar);
     const tasksAt = text.indexOf(TODAY_TITLE);
     const blockersAt = text.indexOf(BLOCKERS_BLOCK_HEADING);
     expect(shareAt).toBeGreaterThan(0);
-    expect(tasksAt).toBeGreaterThan(shareAt);
-    expect(blockersAt).toBeGreaterThan(tasksAt);
-    expect(personAt).toBeGreaterThan(blockersAt);
+    expect(blockersAt).toBeGreaterThan(shareAt);
+    expect(tasksAt).toBeGreaterThan(blockersAt);
+    expect(text).not.toContain('по issues');
     expect(calls).toHaveLength(1);
   });
 
@@ -208,14 +210,15 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(total).toBe(SHARE_TOTAL);
     const lines = await topicLines();
     expect(share.ratio).toBe(13 / SHARE_TOTAL);
-    expect(lines.join('\n')).toContain('67% · осталось 1 из 3');
+    expect(lines.join('\n')).toContain(projectBar);
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(total)}`);
   });
 
   it('R-954 сколько issues осталось', async () => {
     const lines = await topicLines();
     expect(share.remaining).toBe(18);
-    expect(lines.join('\n')).toContain('осталось 1 из 3');
+    expect(lines.join('\n')).toContain(projectBar);
+    expect(projectBar).toContain(String(share.remaining));
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(SHARE_TOTAL)}`);
     expect(lines.join('\n')).not.toContain(`из ${String(SHARE_TOTAL + 1)}`);
   });
@@ -227,9 +230,8 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(person.place.now).toEqual([3]);
     expect(person.place.next).toEqual([6]);
     const lines = await topicLines();
-    expect(lines).toContain(
-      `Андрей по issues: сделал ${String(person.place.done.length)} · сейчас на нём ${String(person.place.now.length)} · без исполнителя ${String(person.place.next.length)}`,
-    );
+    expect(lines.join('\n')).toContain(`${PROJECT} ${projectBar}`);
+    expect(lines.join('\n')).not.toContain('по issues');
   });
 
   it('R-956 какие задачи на нём сегодня', async () => {
@@ -243,11 +245,9 @@ describe('M-1 M-2 критерий успеха', () => {
 
   it('R-957 что блокирует работу', async () => {
     const lines = await topicLines();
-    const blockersAt = lines.indexOf(BLOCKERS_BLOCK_HEADING);
-    expect(lines.slice(blockersAt + 1, blockersAt + 4)).toEqual([
-      `7 — ${BLOCKER_REASON}`,
-      BLOCKER_DEFAULT_BRANCH_CI,
-      'PR #12 без движения',
-    ]);
+    const text = lines.join('\n');
+    expect(text).toContain(BLOCKERS_BLOCK_HEADING);
+    expect(text).toContain(`• ${BLOCKER_REASON}`);
+    expect(text).toContain('PR #12 без движения');
   });
 });

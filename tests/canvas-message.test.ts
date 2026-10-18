@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Transformer } from 'grammy';
 import {
   CANVAS_CHECKBOX_DONE,
@@ -18,6 +18,7 @@ import {
   canvasPhotoFileIds,
   canvasPhotos,
   editCanvasMessage,
+  postRichCanvas,
   rememberPressedCanvasPhotos,
   sendCanvasMessage,
 } from '../src/telegram/canvas-message.ts';
@@ -208,6 +209,27 @@ describe('B-6 канвас уходит в топик', () => {
         { text: '🔐 Настройки', callback_data: 'canvas:settings' },
       ]],
     });
+  });
+});
+
+describe('B-18 канвас с картинками', () => {
+  const picture = [{ field: 'board', data: Buffer.from('png'), name: 'board.png' }];
+  const rich = { blocks: [] as unknown[] };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('R-963 новое сообщение в группу без звука, правка и личка этот признак не ставят', async () => {
+    const forms: FormData[] = [];
+    vi.stubGlobal('fetch', (_input: string, init: { body: FormData }) => {
+      forms.push(init.body);
+      return Promise.resolve(Response.json({ ok: true, result: { message_id: 3 } }));
+    });
+    await postRichCanvas('token', 'sendRichMessage', { chat_id: '-1001', message_thread_id: '7' }, rich, picture);
+    await postRichCanvas('token', 'sendRichMessage', { chat_id: '457051957' }, rich, picture);
+    await postRichCanvas('token', 'editMessageText', { chat_id: '-1001', message_id: '9' }, rich, picture);
+    expect(forms.map((form) => form.get('disable_notification'))).toEqual(['true', null, null]);
   });
 });
 

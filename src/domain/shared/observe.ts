@@ -235,6 +235,13 @@ export function telegramFailureKind(input: { rateLimited: boolean; edit: boolean
   return 'other';
 }
 
+/** Последняя часть ключа: `update_id` обновления либо слот планировщика и дата. Без слота остаётся дата суток. */
+export function telegramFailureOccurrence(input: { updateId: number | null; slot: string | null; date: string }): string {
+  if (input.updateId !== null) return String(input.updateId);
+  if (input.slot !== null && input.slot.length > 0) return `${input.slot}+${input.date}`;
+  return input.date;
+}
+
 export function telegramFailureKey(method: string, chatId: string, messageId: string, errorCode: string, scope: string): string {
   return `${EVENT_TYPES.TELEGRAM_API_FAILED}+${method}+${chatId}+${messageId}+${errorCode}+${scope}`;
 }

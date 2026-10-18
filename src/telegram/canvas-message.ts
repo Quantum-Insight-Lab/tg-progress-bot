@@ -2,7 +2,9 @@ import { InlineKeyboard, type Api } from 'grammy';
 import type { CanvasRichMessage } from '../projections/canvas-message.ts';
 import { BLOCKER_REASON_MARK, BLOCKERS_BLOCK_HEADING } from '../projections/blockers-block.ts';
 import { ADD_TASK_DATA, ADD_TASK_LABEL, CANVAS_SETTINGS_DATA, CANVAS_SETTINGS_LABEL } from '../projections/tasks-block.ts';
+import { silenceGroupPayload } from './bot.ts';
 import { customEmojiRejected, statusRingBlocks } from './canvas-status-ring.ts';
+import { telegramApiStarted, traceDirectTelegramCall, type TelegramApiBody } from './update-log.ts';
 
 export interface CanvasPictureFile {
   field: string;
@@ -211,6 +213,13 @@ export async function editCanvasMessage(
   }
 }
 
+/** Тот же признак тишины, что у клиента grammY: новое сообщение в группу без звука. Правка и личка признак не получают. */
+function fieldsWithGroupSilence(method: 'sendRichMessage' | 'editMessageText', fields: Record<string, string>): Record<string, string> {
+  const silenced = silenceGroupPayload(method, { chat_id: fields.chat_id });
+  if (!('disable_notification' in silenced) || silenced.disable_notification !== true) return fields;
+  return { ...fields, disable_notification: 'true' };
+}
+
 /** Картинки уходят файлами `attach://`. grammY из вложенного rich message их не достаёт. */
 async function postRichOnce(
   token: string,
@@ -221,7 +230,7 @@ async function postRichOnce(
 ): Promise<number> {
   const form = new FormData();
   const add = form.append.bind(form);
-  for (const [key, value] of Object.entries(fields)) add(key, value);
+  for (const [key, value] of Object.entries(fieldsWithGroupSilence(method, fields))) add(key, value);
   add('rich_message', JSON.stringify(rich));
   add(
     'reply_markup',
@@ -235,8 +244,41 @@ async function postRichOnce(
     }),
   );
   for (const file of files) add(file.field, new Blob([new Uint8Array(file.data)]), file.name);
-  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
-  const body = (await response.json()) as { ok?: boolean; error_code?: number; description?: string; result?: { message_id?: number } | boolean };
+  const startedAt = telegramApiStarted();
+  const chatId = fields.chat_id ?? null;
+  const editedMessageId = fields.message_id === undefined ? null : Number(fields.message_id);
+  const knownMessageId = Number.isInteger(editedMessageId) ? editedMessageId : null;
+  let response: Response;
+  try {
+    response = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form });
+  } catch (error) {
+    await traceDirectTelegramCall({
+      method,
+      chatId,
+      messageId: knownMessageId,
+      startedAt,
+      ok: false,
+      errorCode: null,
+      retryAfter: null,
+      description: null,
+      thrown: error,
+      journal: false,
+    });
+    throw error;
+  }
+  const body = (await response.json()) as TelegramApiBody & { result?: { message_id?: number } | boolean };
+  const retryAfter = typeof body.parameters?.retry_after === 'number' ? body.parameters.retry_after : null;
+  await traceDirectTelegramCall({
+    method,
+    chatId,
+    messageId: knownMessageId,
+    startedAt,
+    ok: body.ok === true,
+    errorCode: typeof body.error_code === 'number' ? body.error_code : null,
+    retryAfter,
+    description: body.description ?? null,
+    journal: false,
+  });
   if (body.ok !== true) {
     const description = body.description ?? method;
     throw Object.assign(new Error(description), { error_code: body.error_code ?? 400, description });

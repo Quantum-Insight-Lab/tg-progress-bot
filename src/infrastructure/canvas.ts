@@ -15,8 +15,6 @@ import {
 } from '../domain/tasks/place-canvas.ts';
 import type { GithubCanvasLine } from '../domain/github/canvas-line.ts';
 import type { BacklogShare } from '../domain/progress/backlog-share.ts';
-import type { CanvasIssueSlice } from '../domain/progress/canvas-issue-slice.ts';
-import type { RecordedSnapshot } from '../domain/progress/snapshot.ts';
 import type { Canvas } from '../domain/tasks/canvas.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
@@ -29,8 +27,6 @@ import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { loadCanvasBlockers, type CanvasBlockers } from './canvas-blockers.ts';
 import { loadCanvasDivergence } from './canvas-divergence.ts';
-import { loadCanvasDynamics } from './canvas-dynamics.ts';
-import { loadCanvasIssueSlice } from './canvas-issue-slice.ts';
 import { loadGithubCanvasLine } from './github-canvas.ts';
 import { loadCanvasPerson, type CanvasPerson } from './person-canvas.ts';
 import { heardSinceCanvasDay } from './topic-speech.ts';
@@ -66,21 +62,17 @@ export interface CanvasHome {
   canvasDate: string;
   tasks: readonly CanvasTaskLine[];
   plan: readonly CanvasTaskLine[];
-  /** Доля репозитория. Пусто — процента нет, на канвасе «Нет данных». */
+  /** Доля репозитория. Пусто — процента нет, на табло «Нет данных». */
   backlogShare: BacklogShare | null;
-  /** Строка этого человека: место в бэклоге или отсутствие логина. */
+  /** Имя и логин для шапки табло и аватарки. Место в бэклоге на канвас не печатается. */
   person: CanvasPerson;
-  /** Срез issues исполнителя: «Сделано», «В работе», «Без исполнителя». */
-  issueSlice: CanvasIssueSlice;
-  /** Строка GitHub. Пусто — репозиторий не подключён, на канвасе эта фраза. */
+  /** Строка GitHub. Пусто — репозиторий не подключён. */
   github: GithubCanvasLine | null;
   /** Блок «Блокеры»: причины его задач и строки застоя. Пустой на канвасе не печатается. */
   blockers: CanvasBlockers;
   /** Сигнал расхождения за сутки канваса. Строка — только когда горит. */
   divergence: boolean;
-  /** Точки динамики. Пропущенного снимка в списке нет. На канвасе v3 не печатаются. */
-  dynamics: readonly RecordedSnapshot[];
-  /** Все проекты топика. Пусто — рисуется только текущий проект, как раньше. */
+  /** Проекты топика. Пустой список — табло владельца и «репозиторий не подключён», без строки человека, срезов и динамики. */
   topicProjects?: readonly CanvasTopicProject[];
   tempo?: number;
   /** Ложь — правка только строк. Пусто и истина — картинка того же сообщения догоняет следом. */
@@ -371,7 +363,7 @@ async function canvasFacts(
   canvasDate: string,
   timezone: string,
   now: Date,
-): Promise<Pick<CanvasHome, 'tasks' | 'plan' | 'backlogShare' | 'person' | 'issueSlice' | 'github' | 'blockers' | 'divergence' | 'dynamics'>> {
+): Promise<Pick<CanvasHome, 'tasks' | 'plan' | 'backlogShare' | 'person' | 'github' | 'blockers' | 'divergence'>> {
   const lines = await assigneeCanvasLines(db, projectId, assigneeId, canvasDate, timezone);
   const person = await loadCanvasPerson(db, projectId, assigneeId);
   return {
@@ -379,11 +371,9 @@ async function canvasFacts(
     plan: lines.plan,
     backlogShare: person.share,
     person,
-    issueSlice: await loadCanvasIssueSlice(db, projectId, person.githubLogin),
     github: await loadGithubCanvasLine(db, projectId, canvasDate, timezone),
     blockers: await loadCanvasBlockers(db, projectId, assigneeId, now),
     divergence: await loadCanvasDivergence(db, projectId, canvasDate, timezone),
-    dynamics: await loadCanvasDynamics(db, projectId, canvasDate),
   };
 }
 
