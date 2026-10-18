@@ -12,16 +12,10 @@ export const UNIX_EPOCH_WEEKDAY = 4;
 export const WEEKDAY_MONDAY = 1;
 /** C-27, пятница. В этот день командный отчёт — карточка недели. */
 export const WEEKDAY_FRIDAY = 5;
-/** C-2, issues в каждой части среза канваса. */
-export const CANVAS_SLICE_SIZE = 5;
 /** C-3, названий в строке отчёта. */
 export const REPORT_LIST_LIMIT = 5;
 /** C-4, задач в строке «Дальше». */
 export const REPORT_NEXT_TASKS = 3;
-/** C-5, точек в строке динамики. */
-export const DYNAMICS_POINTS = 4;
-/** C-6, дни между точками динамики. */
-export const DYNAMICS_STEP = 7;
 /** C-7 */
 export const DEFAULT_PRIORITY = 'normal';
 /** C-8, символов в rich message. */

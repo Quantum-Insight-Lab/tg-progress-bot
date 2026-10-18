@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 
@@ -12,6 +13,13 @@ export const SYSTEM_ACTION_IDS = ['A-28', 'A-29', 'A-30', 'A-31', 'A-32', 'A-33'
 export type SystemActionId = (typeof SYSTEM_ACTION_IDS)[number];
 
 export type SystemAction = (now: Date) => Promise<void>;
+
+const runningSlot = new AsyncLocalStorage<SystemActionId>();
+
+/** Слот, внутри которого сейчас идёт акт. Вне хода планировщика пусто. */
+export function currentSystemSlot(): SystemActionId | null {
+  return runningSlot.getStore() ?? null;
+}
 
 export interface SchedulerFailure {
   id: SystemActionId;
@@ -49,7 +57,7 @@ export function createScheduler(clock: Clock): Scheduler {
         const action = actions.get(id);
         if (action === undefined) continue;
         try {
-          await action(now);
+          await runningSlot.run(id, () => action(now));
           ran.push(id);
         } catch (error) {
           failed.push({ id, error });

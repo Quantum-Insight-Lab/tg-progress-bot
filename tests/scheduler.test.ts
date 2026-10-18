@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Clock } from '../src/domain/shared/clock.ts';
-import { createScheduler, startSchedulerLoop, SYSTEM_ACTION_IDS, type SystemActionId } from '../src/infrastructure/scheduler.ts';
+import { createScheduler, currentSystemSlot, startSchedulerLoop, SYSTEM_ACTION_IDS, type SystemActionId } from '../src/infrastructure/scheduler.ts';
 import { captureLog } from './log-lines.ts';
 
 const moment = new Date('2026-09-28T00:00:00.000Z');
@@ -27,6 +27,7 @@ describe('планировщик актов системы', () => {
     });
     scheduler.register('A-28', async (now) => {
       seen.push({ id: 'A-28', time: now.getTime() });
+      expect(currentSystemSlot()).toBe('A-28');
     });
     const result = await scheduler.run();
     expect(result.failed).toEqual([]);

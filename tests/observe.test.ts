@@ -8,7 +8,9 @@ import {
   reconcileIsSilent,
   noDataShareWarrantsAlert,
   rateBelowFloor,
+  telegramFailureKey,
   telegramFailureKind,
+  telegramFailureOccurrence,
 } from '../src/domain/shared/observe.ts';
 import { acceptRebuild } from '../src/domain/tasks/rebuild-canvas.ts';
 import { duplicateNoticeKey, recordsDuplicate } from '../src/events/duplicate.ts';
@@ -67,6 +69,17 @@ describe('наблюдаемость', () => {
       expect.objectContaining({ code: DOMAIN_ERROR.REBUILD_DATE }),
     );
     expect(() => acceptRebuild({ isRoot: true, privateChat: true, canvasDate: '2026-09-29', today: '2026-09-29' })).not.toThrow();
+  });
+
+  it('INV-22 отказ Bot API различается обновлением и слотом с датой', () => {
+    const key = (scope: string) => telegramFailureKey('sendMessage', '-100', '7', '400', scope);
+    const same = telegramFailureOccurrence({ updateId: 15, slot: 'A-33', date: '2026-10-17' });
+    expect(key(same)).toBe(key(telegramFailureOccurrence({ updateId: 15, slot: null, date: '2026-10-18' })));
+    expect(key(same)).not.toBe(key(telegramFailureOccurrence({ updateId: 16, slot: null, date: '2026-10-17' })));
+    const slot = telegramFailureOccurrence({ updateId: null, slot: 'A-33', date: '2026-10-17' });
+    expect(slot).toBe('A-33+2026-10-17');
+    expect(key(slot)).not.toBe(key(telegramFailureOccurrence({ updateId: null, slot: 'A-33', date: '2026-10-18' })));
+    expect(telegramFailureOccurrence({ updateId: null, slot: null, date: '2026-10-17' })).toBe('2026-10-17');
   });
 
   it('INV-27 ошибка правки и лимит Telegram различаются', () => {

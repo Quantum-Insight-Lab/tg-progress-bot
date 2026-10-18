@@ -6,13 +6,14 @@ import { unconfiguredInstallationSource } from './domain/github/repository.ts';
 import type { Clock } from './domain/shared/clock.ts';
 import type { ReportMessage } from './domain/projects/deliver-report.ts';
 import type { Logger } from './domain/shared/logger.ts';
+import { telegramFailureOccurrence } from './domain/shared/observe.ts';
 import { createGithubAppClient, readGithubAppCredentials } from './github/client.ts';
 import { createGithubReconcileSource } from './github/reconcile.ts';
 import { acceptGithubWebhookHttp, GITHUB_WEBHOOK_PATH } from './github/webhook.ts';
 import type { Database } from './infrastructure/database.ts';
 import { databaseResponds } from './infrastructure/db.ts';
 import { createProcessLogger } from './infrastructure/logger.ts';
-import { createScheduler, startSchedulerLoop, type Scheduler } from './infrastructure/scheduler.ts';
+import { createScheduler, currentSystemSlot, startSchedulerLoop, type Scheduler } from './infrastructure/scheduler.ts';
 import { createAccessGate } from './infrastructure/access.ts';
 import { createChatBinding } from './infrastructure/chats.ts';
 import { createExecutorTopics } from './infrastructure/executor-topic.ts';
@@ -82,18 +83,9 @@ import { canvasWithPictures, canvasPhotos, editCanvasMessage, postRichCanvas, re
 import { createCanvasRefresh } from './telegram/canvas-refresh.ts';
 import type { CanvasRichMessage } from './projections/canvas-message.ts';
 import { telegramProfilePhoto } from './telegram/profile-photo.ts';
-import { backlogShareParagraphs } from './projections/backlog-line.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
-import { blockersBlockParagraphs } from './projections/blockers-block.ts';
-import { divergenceLineParagraphs } from './projections/divergence-line.ts';
-import { dynamicsLineParagraphs } from './projections/dynamics-line.ts';
-import { githubSectionParagraphs } from './projections/github-line.ts';
-import { doneSliceParagraphs, inProgressSliceParagraphs, nextSliceParagraphs } from './projections/issue-slice.ts';
-import { personLineFromPlace, personLineParagraphs } from './projections/person-line.ts';
-import { planBlockParagraphs } from './projections/plan-block.ts';
-import { tasksBlockParagraphs } from './projections/tasks-block.ts';
-import { prepareCanvasMessage, prepareTopicCanvas } from './telegram/canvas-fit.ts';
-import { canvasPictureCached, canvasPictures } from './infrastructure/canvas-picture.ts';
+import { prepareTopicCanvas } from './telegram/canvas-fit.ts';
+import { canvasPictures } from './infrastructure/canvas-picture.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
 import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
 import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
@@ -112,7 +104,7 @@ import { privateChatMissing, sendBlockerQuestion, sendPrivateBlockerQuestion } f
 import { attachBlockerAnswer } from './telegram/blocker-answer.ts';
 import { sendReviewReminder } from './telegram/review-reminder.ts';
 import { attachTopicSpeech } from './telegram/topic-speech.ts';
-import { attachUpdateLog } from './telegram/update-log.ts';
+import { attachUpdateLog, bindTelegramFailure, currentUpdateId } from './telegram/update-log.ts';
 import { HEALTH_PATH, startTelegramWebhook, TELEGRAM_WEBHOOK_PATH, type WebhookRoute, type WebhookServer } from './telegram/webhook.ts';
 
 const DEFAULT_HOST = '0.0.0.0';
@@ -219,15 +211,35 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   const logger = config.logger;
   const bot = config.botInfo === undefined ? createTelegramBot(config.botToken) : createTelegramBot(config.botToken, config.botInfo);
   attachUpdateLog(bot, logger, config.clock);
+  const telegramFailureScope = (now: Date): string =>
+    telegramFailureOccurrence({
+      updateId: currentUpdateId(),
+      slot: currentSystemSlot(),
+      date: now.toISOString().slice(0, 10),
+    });
+  bindTelegramFailure((input) => {
+    if (config.db === undefined) return Promise.resolve();
+    return observeTelegramFailure(config.db, logger, config.clock.now(), { ...input, scope: telegramFailureScope(config.clock.now()) });
+  });
   bot.use((ctx, next) => {
     rememberPressedCanvasPhotos(ctx.callbackQuery?.message, ctx.chat?.id);
     return next();
   });
   const pictureKey = (home: CanvasHome): string => {
     const stamp = (home.topicProjects ?? [])
-      .map((project) => `${project.projectId}:${project.divergence ? '1' : '0'}:${String(project.tasks.length)}:${String(project.plan.length)}`)
+      .map((project) => {
+        const share = project.share;
+        const shareMark = share === null ? 'none' : `${String(share.completed)}/${String(share.remaining)}`;
+        const github = project.github;
+        const githubMark =
+          github === null
+            ? 'off'
+            : `${github.owner}/${github.name}:${github.ci ?? 'unknown'}:${String(github.openPullRequests)}:${String(github.commitsOnDay)}`;
+        const pulls = project.stalledPullRequests.map((pull) => `${String(pull.pullRequestNumber)}:${pull.ciRed ? '1' : '0'}`).join(',');
+        return `${project.projectId}:${project.divergence ? '1' : '0'}:${project.defaultBranchCiRed ? '1' : '0'}:${shareMark}:${githubMark}:${pulls}:${String(project.tasks.length)}:${String(project.plan.length)}`;
+      })
       .join('|');
-    return `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}:${stamp}`;
+    return `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}:${String(home.tempo ?? 0)}:${home.person.name}:${stamp}`;
   };
   const loadPictures = (home: CanvasHome) => {
     const projects = home.topicProjects;
@@ -242,42 +254,28 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     );
   };
   const paint = async (home: CanvasHome) => {
-    const projects = home.topicProjects;
-    if (projects !== undefined && projects.length > 0) {
-      const tempo = home.tempo ?? 0;
-      const pictures = await loadPictures(home);
-      const prepared = prepareTopicCanvas(topicCanvasRows(projects, tempo, pictures !== null, home.person.name));
-      if (prepared.status === 'full' || pictures === null) return prepared;
-      const files: CanvasPictureFile[] = [
-        { field: 'board', data: pictures.board, name: 'board.png' },
-        { field: 'github', data: pictures.github, name: 'github.png' },
-      ];
-      return { ...prepared, files };
-    }
-    return prepareCanvasMessage({
-      projectName: home.projectName,
-      canvasDate: home.canvasDate,
-      sections: {
-        backlog: backlogShareParagraphs(home.backlogShare),
-        person: personLineParagraphs(personLineFromPlace(home.person)),
-        done: doneSliceParagraphs(home.issueSlice.done),
-        inProgress: inProgressSliceParagraphs(home.issueSlice.inProgress),
-        next: nextSliceParagraphs(home.issueSlice.next),
-        tasks: tasksBlockParagraphs(home.tasks),
-        plan: planBlockParagraphs(home.plan),
-        blockers: blockersBlockParagraphs(home.blockers),
-        github: githubSectionParagraphs(home.github),
-        divergence: divergenceLineParagraphs(home.divergence),
-        dynamics: dynamicsLineParagraphs(home.dynamics),
-      },
-    });
+    const projects = home.topicProjects ?? [];
+    const pictures = await loadPictures(home);
+    const prepared = prepareTopicCanvas(topicCanvasRows(projects, home.tempo ?? 0, pictures !== null, home.person.name));
+    if (prepared.status === 'full' || pictures === null) return prepared;
+    const files: CanvasPictureFile[] = [
+      { field: 'board', data: pictures.board, name: 'board.png' },
+      { field: 'github', data: pictures.github, name: 'github.png' },
+    ];
+    return { ...prepared, files };
   };
   async function callTelegram<T>(method: string, chatId: string, messageId: number | null, run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (error) {
       if (config.db !== undefined) {
-        await observeTelegramFailure(config.db, logger, config.clock.now(), { method, error, chatId, messageId, scope: method });
+        await observeTelegramFailure(config.db, logger, config.clock.now(), {
+          method,
+          error,
+          chatId,
+          messageId,
+          scope: telegramFailureScope(config.clock.now()),
+        });
       }
       throw error;
     }
@@ -297,27 +295,10 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     async editRows(wake) {
       const ids = canvasPhotos(wake.home.telegramChatId, wake.messageId);
       const topic = { chatId: wake.home.telegramChatId, messageThreadId: wake.home.topicId };
-      if (ids !== null) {
-        await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
-          editCanvasMessage(bot.api, topic, wake.messageId, wake.message, ids),
-        );
-        return;
-      }
-      const pictures = canvasPictureCached(pictureKey(wake.home)) ?? (await loadPictures(wake.home));
-      if (pictures !== null) {
-        await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
-          postRichCanvas(
-            config.botToken,
-            'editMessageText',
-            { chat_id: wake.home.telegramChatId, message_id: String(wake.messageId) },
-            canvasWithPictures(wake.message),
-            pictureFiles(pictures),
-          ).then(() => undefined),
-        );
-        return;
-      }
       await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
-        editCanvasMessage(bot.api, topic, wake.messageId, wake.message),
+        ids === null
+          ? editCanvasMessage(bot.api, topic, wake.messageId, wake.message)
+          : editCanvasMessage(bot.api, topic, wake.messageId, wake.message, ids),
       );
     },
     paint: (wake) => loadPictures(wake.home),
@@ -369,14 +350,15 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         );
         return { status: 'edited' as const, shrunk: painted.shrunk };
       }
-      const known = canvasPhotos(home.telegramChatId, messageId) !== null || canvasPictureCached(pictureKey(home)) !== null;
-      const layoutPictures = known || (await loadPictures(home)) !== null;
-      const prepared = prepareTopicCanvas(topicCanvasRows(projects, home.tempo ?? 0, layoutPictures, home.person.name));
+      const refresh = home.refreshPictures !== false;
+      const prepared = prepareTopicCanvas(
+        topicCanvasRows(projects, home.tempo ?? 0, canvasPhotos(home.telegramChatId, messageId) !== null || refresh, home.person.name),
+      );
       if (prepared.status === 'full') return { status: 'full' as const };
       await canvasRefresh.edit({
         key: `${home.telegramChatId}:${String(home.topicId)}`,
         eventId: randomUUID(),
-        refreshPictures: home.refreshPictures !== false && canvasPhotos(home.telegramChatId, messageId) !== null,
+        refreshPictures: refresh,
         home,
         messageId,
         message: prepared.message,
@@ -438,9 +420,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     async function replaceTeamReport(message: ReportMessage, previousId: number): Promise<{ messageId: number; replaced: boolean }> {
       const next = await callTelegram('sendRichMessage', message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
       if (next === null) throw new Error('живая карточка не встала');
-      await bot.api.deleteMessage(message.telegramChatId, previousId).catch((error: unknown) => {
-        logger.error('report.replace_delete_failed', { messageId: previousId }, error);
-      });
+      await callTelegram('deleteMessage', message.telegramChatId, previousId, () =>
+        bot.api.deleteMessage(message.telegramChatId, previousId).then(() => undefined),
+      ).catch(() => undefined);
       return { messageId: next, replaced: true };
     }
     const reportEditor: TeamReportEditor = {
@@ -457,7 +439,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       },
       replace: replaceTeamReport,
       async discard(telegramChatId, messageId) {
-        await bot.api.deleteMessage(telegramChatId, messageId).catch(() => undefined);
+        await callTelegram('deleteMessage', telegramChatId, messageId, () =>
+          bot.api.deleteMessage(telegramChatId, messageId).then(() => undefined),
+        ).catch(() => undefined);
       },
     };
     attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments, profilePhoto, reportEditor));
@@ -539,9 +523,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         if (failure === 'full') {
           const place = await canvasTopicPlace(database, wake.projectId, wake.assigneeId).catch(() => null);
           if (place !== null) {
-            await bot.api
-              .sendMessage(place.telegramChatId, CANVAS_FULL_REPLY, { message_thread_id: place.topicId })
-              .catch(() => undefined);
+            await callTelegram('sendMessage', place.telegramChatId, null, () =>
+              bot.api.sendMessage(place.telegramChatId, CANVAS_FULL_REPLY, { message_thread_id: place.topicId }).then(() => undefined),
+            ).catch(() => undefined);
           }
           return;
         }
@@ -653,7 +637,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           const told = blockerAnswerRelay(name, project, input.taskNumber, input.reason);
           const leads = await leadTelegramIds(database, input.projectId);
           for (const leadId of leads) {
-            await bot.api.sendMessage(leadId, told).catch(() => undefined);
+            await callTelegram('sendMessage', leadId, null, () => bot.api.sendMessage(leadId, told).then(() => undefined)).catch(
+              () => undefined,
+            );
           }
         }
         const next = await nextUnsentBlocker(database, input.assigneeId, config.clock.now());

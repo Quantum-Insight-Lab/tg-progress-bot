@@ -36,6 +36,123 @@ interface UpdateTrace {
 
 const traces = new AsyncLocalStorage<UpdateTrace>();
 
+interface ApiLog {
+  logger: Logger;
+  clock: Clock;
+}
+
+let apiLog: ApiLog | undefined;
+
+export interface TelegramApiBody {
+  ok?: boolean;
+  error_code?: number;
+  description?: string;
+  parameters?: { retry_after?: number };
+}
+
+type TelegramFailureObserver = (input: {
+  method: string;
+  error: unknown;
+  chatId: string | null;
+  messageId: number | null;
+}) => Promise<void>;
+
+let observeFailure: TelegramFailureObserver | undefined;
+
+/** Журнал отказа для прямого запроса. Ставит процесс, логгер остаётся тот же. */
+export function bindTelegramFailure(observer: TelegramFailureObserver): void {
+  observeFailure = observer;
+}
+
+/** `update_id` текущего обновления. Вне обработчика пусто. */
+export function currentUpdateId(): number | null {
+  return traces.getStore()?.updateId ?? null;
+}
+
+/** Момент старта вызова по часам процесса. */
+export function telegramApiStarted(): number {
+  return apiLog?.clock.now().getTime() ?? 0;
+}
+
+function writeTelegramApi(
+  logger: Logger,
+  fields: {
+    method: string;
+    chatId: string | null;
+    updateId: number | null;
+    ok: boolean;
+    errorCode: number | null;
+    retryAfter: number | null;
+    kind: ReturnType<typeof telegramFailureKind>;
+    durationMs: number;
+  },
+  cause: unknown,
+): void {
+  if (fields.ok) {
+    logger.info(STEP_API, {
+      method: fields.method,
+      chatId: fields.chatId,
+      updateId: fields.updateId,
+      ok: true,
+      durationMs: fields.durationMs,
+    });
+    return;
+  }
+  const line = {
+    method: fields.method,
+    chatId: fields.chatId,
+    updateId: fields.updateId,
+    ok: false as const,
+    errorCode: fields.errorCode,
+    retryAfter: fields.retryAfter,
+    kind: fields.kind,
+    durationMs: fields.durationMs,
+  };
+  if (fields.kind === 'edit_rejected') logger.warn(STEP_API, line, cause);
+  else logger.error(STEP_API, line, cause);
+}
+
+/** Прямой запрос к Bot API: та же строка, что у клиента grammY. Повтор запроса отсюда не делается. */
+export async function traceDirectTelegramCall(input: {
+  method: string;
+  chatId: string | null;
+  messageId: number | null;
+  startedAt: number;
+  ok: boolean;
+  errorCode: number | null;
+  retryAfter: number | null;
+  description: string | null;
+  thrown?: unknown;
+  journal: boolean;
+}): Promise<void> {
+  const trace = traces.getStore();
+  if (trace !== undefined) {
+    if (input.ok) trace.apiOk += 1;
+    else trace.apiFailed += 1;
+  }
+  const bound = apiLog;
+  if (bound !== undefined) {
+    const kind = telegramFailureKind({ rateLimited: input.errorCode === RATE_LIMITED, edit: input.method.startsWith('edit') });
+    writeTelegramApi(
+      bound.logger,
+      {
+        method: input.method,
+        chatId: input.chatId,
+        updateId: trace?.updateId ?? null,
+        ok: input.ok,
+        errorCode: input.errorCode,
+        retryAfter: input.retryAfter,
+        kind,
+        durationMs: bound.clock.now().getTime() - input.startedAt,
+      },
+      input.thrown ?? input.description,
+    );
+  }
+  if (input.ok || !input.journal || observeFailure === undefined || input.errorCode === null) return;
+  const error = input.thrown ?? Object.assign(new Error(input.description ?? input.method), { error_code: input.errorCode });
+  await observeFailure({ method: input.method, error, chatId: input.chatId, messageId: input.messageId });
+}
+
 /** Имя команды без `@бот` и без аргумента: `/task`. Текст после команды — текст людей, он сюда не входит. */
 export function commandOf(ctx: Context): string | null {
   const message = ctx.message;
@@ -94,31 +211,38 @@ function botApiLog(logger: Logger, clock: Clock): Transformer {
   return async (prev, method, payload, signal) => {
     const startedAt = clock.now().getTime();
     const trace = traces.getStore();
-    const call = { method, chatId: chatOf(payload), updateId: trace?.updateId ?? null };
+    const chatId = chatOf(payload);
     const elapsed = () => clock.now().getTime() - startedAt;
+    const finish = (ok: boolean, errorCode: number | null, retryAfter: number | null, cause: unknown): void => {
+      if (trace !== undefined) {
+        if (ok) trace.apiOk += 1;
+        else trace.apiFailed += 1;
+      }
+      writeTelegramApi(
+        logger,
+        {
+          method,
+          chatId,
+          updateId: trace?.updateId ?? null,
+          ok,
+          errorCode,
+          retryAfter,
+          kind: telegramFailureKind({ rateLimited: errorCode === RATE_LIMITED, edit: method.startsWith('edit') }),
+          durationMs: elapsed(),
+        },
+        cause,
+      );
+    };
     try {
       const response = await prev(method, payload, signal);
       if (response.ok) {
-        if (trace !== undefined) trace.apiOk += 1;
-        logger.info(STEP_API, { ...call, ok: true, durationMs: elapsed() });
+        finish(true, null, null, undefined);
         return response;
       }
-      if (trace !== undefined) trace.apiFailed += 1;
-      const kind = telegramFailureKind({ rateLimited: response.error_code === RATE_LIMITED, edit: method.startsWith('edit') });
-      const fields = {
-        ...call,
-        ok: false,
-        errorCode: response.error_code,
-        retryAfter: response.parameters?.retry_after ?? null,
-        kind,
-        durationMs: elapsed(),
-      };
-      if (kind === 'edit_rejected') logger.warn(STEP_API, fields, response.description);
-      else logger.error(STEP_API, fields, response.description);
+      finish(false, response.error_code ?? null, response.parameters?.retry_after ?? null, response.description);
       return response;
     } catch (error) {
-      if (trace !== undefined) trace.apiFailed += 1;
-      logger.error(STEP_API, { ...call, ok: false, errorCode: null, retryAfter: null, kind: 'other', durationMs: elapsed() }, error);
+      finish(false, null, null, error);
       throw error;
     }
   };
@@ -129,6 +253,7 @@ function botApiLog(logger: Logger, clock: Clock): Transformer {
  * Подключается первым, до guard: так строку получает и обновление постороннего.
  */
 export function attachUpdateLog(bot: Bot, logger: Logger, clock: Clock): void {
+  apiLog = { logger, clock };
   bot.api.config.use(botApiLog(logger, clock));
   bot.use(async (ctx, next) => {
     const startedAt = clock.now().getTime();
