@@ -26,7 +26,7 @@ import {
 } from '../src/infrastructure/migrate.ts';
 import { createMembership } from '../src/infrastructure/membership.ts';
 import { createProjectCreation } from '../src/infrastructure/projects.ts';
-import { createReportCommands, deliverDueReports } from '../src/infrastructure/report-delivery.ts';
+import { chatIdsOfRepository, createReportCommands, deliverDueReports } from '../src/infrastructure/report-delivery.ts';
 import { createUserRegistration } from '../src/infrastructure/users.ts';
 import { REPORT_ACCESS, REPORT_UNBOUND, renderReportDocuments, replyToReportCommand } from '../src/telegram/report.ts';
 import { dailyReport, DAILY_REPORT_DM, DAILY_REPORT_TEAM } from '../src/projections/daily-report.ts';
@@ -467,5 +467,14 @@ describe('R-665 строка «Все проекты» берётся из issue
     expect(report?.text).toContain('Все проекты: 33% → 67% · осталось 1 из 3');
     expect(report?.text).toContain('Бэклог: 33% → 67% · осталось 1 из 3');
     expect(report?.text).toContain('Закрыто: #3 Закрыто сегодня');
+  });
+
+  it('живой отчёт находит чат по числовому id репозитория', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await sql`INSERT INTO repositories (id, owner, name) VALUES ('1408508912', 'lab', 'bot')`.execute(fixture.db);
+    await sql`UPDATE projects SET repository_id = '1408508912' WHERE id = ${fixture.alphaId}::uuid`.execute(fixture.db);
+    const chatId = await chatIdOf(fixture.db);
+    await expect(chatIdsOfRepository(fixture.db, '1408508912')).resolves.toEqual([chatId]);
   });
 });

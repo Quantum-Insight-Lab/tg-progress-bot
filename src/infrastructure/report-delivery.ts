@@ -1496,7 +1496,7 @@ export async function chatIdOfProject(db: Kysely<Database>, projectId: string): 
 export async function chatIdsOfRepository(db: Kysely<Database>, repositoryId: string): Promise<string[]> {
   const result = await sql<{ chat_id: string }>`
     SELECT DISTINCT chat_id::text AS chat_id FROM projects
-    WHERE repository_id = ${repositoryId}::uuid AND chat_id IS NOT NULL
+    WHERE repository_id = ${repositoryId} AND chat_id IS NOT NULL
   `.execute(db);
   return result.rows.map((row) => row.chat_id);
 }
