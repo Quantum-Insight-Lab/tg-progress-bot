@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import { RECONCILE_INTERVAL } from '../config/constants.ts';
-import { scheduledReportKey } from '../domain/projects/deliver-report.ts';
+import { scheduledReportExpected, scheduledReportKey } from '../domain/projects/deliver-report.ts';
 import { previousCalendarDate } from '../domain/progress/divergence.ts';
 import {
   reconcileIsSilent,
@@ -137,6 +137,7 @@ export async function noticeMissedSlots(db: Kysely<Database>, logger: Logger, no
     const first = scheduled.rows[0];
     if (first === undefined) continue;
     if (projectCalendarDate(new Date(first.created_at), chat.timezone) > missed) continue;
+    if (!scheduledReportExpected(missed)) continue;
     if (await seen(db, scheduledReportKey(chat.id, missed))) continue;
     if (await seen(db, reportDeliveryFailedKey(chat.id, missed, 'group'))) continue;
     await recordSchedulerMiss(createEventJournal(db, logger), now, { action: 'A-33' as MissedSlot, subjectId: chat.id, date: missed });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { PICTURE_AVATAR_CSS, PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { weekHeaderHtml, weekPeopleHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
-import { scheduledReport, scheduledReportKey } from '../src/domain/projects/deliver-report.ts';
+import { scheduledReport, scheduledReportExpected, scheduledReportKey } from '../src/domain/projects/deliver-report.ts';
 import { reportWindows, teamReportWindows } from '../src/infrastructure/zoned-day.ts';
 import { isTeamFriday, teamPeriodOpening, weekDayDates } from '../src/domain/shared/project-time.ts';
 import { weekPeople, weekRangeLabel, weekReportCard, weekRepoLine, type WeekTaskFact } from '../src/projections/week-report-card.ts';
@@ -94,6 +94,10 @@ describe('пятничная шапка', () => {
     };
     const sent = new Set([scheduledReportKey(slot.chatId, '2026-10-16')]);
     expect(scheduledReport(slot, [], new Date('2026-10-17T11:00:00.000Z'), sent, teamReportWindows(new Date('2026-10-17T11:00:00.000Z')))).toBeNull();
+    expect(scheduledReportExpected('2026-10-16')).toBe(true);
+    expect(scheduledReportExpected('2026-10-17')).toBe(false);
+    expect(scheduledReportExpected('2026-10-18')).toBe(false);
+    expect(scheduledReportExpected('2026-10-19')).toBe(true);
   });
 
   it('R-1186 R-1187 «Неделя» и диапазон, без PROGRESS', () => {
