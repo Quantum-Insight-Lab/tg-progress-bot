@@ -1,5 +1,4 @@
 import { sql, type Kysely } from 'kysely';
-import { projectCalendarDate } from '../domain/shared/project-time.ts';
 import type { Database } from './database.ts';
 
 async function columnPresent(db: Kysely<Database>, table: string, column: string): Promise<boolean> {
@@ -16,33 +15,36 @@ async function columnPresent(db: Kysely<Database>, table: string, column: string
 export interface CanvasWakeTarget {
   projectId: string;
   assigneeId: string;
+  messageId: number;
 }
 
 /**
- * Канвасы, которые уже висят сегодня и показывают этот репозиторий.
- * Новое сообщение отсюда не заказывается: нет строки на сегодня — некого будить.
+ * Канвас, который сейчас висит в топике и показывает этот репозиторий.
+ * Это последнее сообщение человека, даже если его дата уже не сегодня:
+ * тихий топик новый день не выставляет, а картинку на висящем сообщении GitHub всё равно меняет.
+ * Новое сообщение отсюда не заказывается.
  */
 export async function existingCanvasTargets(
   db: Kysely<Database>,
   repositoryId: string,
-  now: Date,
 ): Promise<CanvasWakeTarget[]> {
   if (!(await columnPresent(db, 'projects', 'repository_id'))) return [];
-  const rows = await sql<{ assignee_id: string; project_id: string; timezone: string; canvas_date: string }>`
+  const rows = await sql<{ assignee_id: string; project_id: string; message_id: string }>`
     SELECT DISTINCT ON (pm.user_id)
       pm.user_id::text AS assignee_id,
       c.project_id::text AS project_id,
-      p.timezone,
-      c.canvas_date::text AS canvas_date
+      c.message_id::text AS message_id
     FROM projects AS p
     JOIN project_members AS pm ON pm.project_id = p.id AND pm.topic_id IS NOT NULL
     JOIN canvases AS c ON c.assignee_id = pm.user_id AND c.topic_id = pm.topic_id
     WHERE p.repository_id = ${repositoryId}
     ORDER BY pm.user_id, c.canvas_date DESC
   `.execute(db);
-  return rows.rows
-    .filter((row) => row.canvas_date.slice(0, 10) === projectCalendarDate(now, row.timezone))
-    .map((row) => ({ projectId: row.project_id, assigneeId: row.assignee_id }));
+  return rows.rows.flatMap((row) => {
+    const messageId = Number(row.message_id);
+    if (!Number.isInteger(messageId)) return [];
+    return [{ projectId: row.project_id, assigneeId: row.assignee_id, messageId }];
+  });
 }
 
 /** Куда писать «канвас заполнен», если правка картинки не влезла. */
