@@ -9,6 +9,7 @@ import {
   CANVAS_DESTINATION_PRIVATE,
   CANVAS_DESTINATION_TOPIC,
   CANVAS_SUBJECT,
+  canvasNightSlot,
   decideCanvasMove,
   pressedCanvasMove,
   type CanvasSlotState,
@@ -328,6 +329,11 @@ describe('INV-24 сегодня канваса — сутки проекта', (
   it('R-1080 полночь даты канваса считается по таймзоне проекта, сдвиг в минутах тоже', () => {
     expect(new Date(projectDayStart('2026-10-12', '+420')).toISOString()).toBe('2026-10-11T17:00:00.000Z');
     expect(new Date(projectDayStart('2026-09-28', 'Europe/Moscow')).toISOString()).toBe('2026-09-27T21:00:00.000Z');
+    expect(canvasNightSlot(new Date('2026-09-28T21:00:00.000Z'), 'Europe/Moscow')).toBe(true);
+    expect(canvasNightSlot(new Date('2026-09-28T21:03:00.000Z'), 'Europe/Moscow')).toBe(true);
+    expect(canvasNightSlot(new Date('2026-09-28T22:00:00.000Z'), 'Europe/Moscow')).toBe(false);
+    expect(canvasNightSlot(new Date('2026-09-28T17:05:00.000Z'), '+420')).toBe(true);
+    expect(canvasNightSlot(new Date('2026-09-29T02:25:00.000Z'), '+420')).toBe(false);
   });
 });
 
@@ -932,31 +938,56 @@ describe('канвас выставляется в топик', () => {
     await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
     expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28']);
     const nextDay = new Date('2026-09-28T17:00:00.000Z');
-    await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
-    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
-    expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28']);
-    await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
     await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
     expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28', '2026-09-29']);
   }, 20000);
 
-  it('R-1063 R-1064 R-1065 тихий топик не получает канвас следующих суток и не правит прежний', async () => {
+  it('R-1063 R-1064 в час 00 новые сутки ставятся и без речи, прежнее сообщение удаляется и не правится', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const gate = io();
+    const dropped: number[] = [];
+    await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send, async (_chatId, messageId) => {
+      dropped.push(messageId);
+    });
+    const first = (await canvasesOf(fixture.db))[0]?.messageId;
+    const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send, async (_chatId, messageId) => {
+      dropped.push(messageId);
+    });
+    expect(gate.sent).toMatchObject([shown('2026-09-28'), shown('2026-09-29')]);
+    expect(gate.edited).toEqual([]);
+    expect(dropped).toEqual([Number(first)]);
+    expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28', '2026-09-29']);
+  }, 20000);
+
+  it('R-1065 речь днём следующие сутки не выставляет', async () => {
     const fixture = await seed(true);
     opened.push(fixture);
     await setTopic(fixture.db, fixture.borisId, 42);
     const gate = io();
     await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
-    expect(gate.sent).toMatchObject([shown('2026-09-28')]);
-    const nextDay = new Date('2026-09-28T21:00:00.000Z');
-    await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
-    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
+    const morning = new Date('2026-09-29T06:00:00.000Z');
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, morning);
+    await ensureTodayCanvases(fixture.db, silentLogger, morning, gate.send);
     expect(gate.sent).toMatchObject([shown('2026-09-28')]);
     expect(gate.edited).toEqual([]);
-    expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28']);
-    await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
-    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
+    const nightAfter = new Date('2026-09-29T21:00:00.000Z');
+    await ensureTodayCanvases(fixture.db, silentLogger, nightAfter, gate.send);
+    expect(gate.sent).toMatchObject([shown('2026-09-28'), shown('2026-09-30')]);
+    expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28', '2026-09-30']);
+  }, 20000);
+
+  it('R-1080 сдвиг в минутах после полуночи выставляет сутки и без речи', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const gate = io();
+    await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
+    const skewed = new Date('2026-09-28T21:03:00.000Z');
+    await ensureTodayCanvases(fixture.db, silentLogger, skewed, gate.send);
     expect(gate.sent).toMatchObject([shown('2026-09-28'), shown('2026-09-29')]);
-    expect(gate.edited).toEqual([]);
   }, 20000);
 
   it('INV-24 планировщик ставит канвас на сегодня и не переписывает уже выставленный', async () => {

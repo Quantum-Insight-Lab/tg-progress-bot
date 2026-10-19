@@ -1,6 +1,6 @@
 import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { projectCalendarDate } from '../shared/project-time.ts';
+import { projectCalendarDate, projectClock } from '../shared/project-time.ts';
 import { defineCanvas, type Canvas } from './canvas.ts';
 
 /** Канвас выставляет система (A-31), не человек. */
@@ -86,11 +86,12 @@ function topicReady(topicId: number | null): topicId is number {
 }
 
 /**
- * Тихий топик не получает канвас следующих суток и не правит прежний.
- * Первого канваса это не касается: его ещё не было.
+ * Следующие сутки выставляет ночной слот: местный час 00, даже если в топике тишина.
+ * Сдвиг минут внутри этого часа слот не роняет. Днём слот молчит.
+ * Первого канваса час не касается: его ещё не было.
  */
-export function quietTopicKeepsCanvas(hasEarlierCanvas: boolean, heardSinceCanvasDay: boolean): boolean {
-  return hasEarlierCanvas && !heardSinceCanvasDay;
+export function canvasNightSlot(now: Date, timezone: string): boolean {
+  return projectClock(now, timezone).time.startsWith('00:');
 }
 
 /**
