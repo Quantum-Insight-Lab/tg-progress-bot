@@ -87,11 +87,14 @@ describe('пробуждение канваса от репозитория', ()
     handle = undefined;
   });
 
-  it('R-1204 числовой id репозитория будит сегодняшний канвас', async () => {
+  it('R-1204 числовой id репозитория будит висящий канвас, даже если его дата уже не сегодня', async () => {
     handle = await openDb();
     await seed(handle.db);
-    const targets = await existingCanvasTargets(handle.db, repositoryId, now);
-    expect(targets).toEqual([{ projectId, assigneeId: rootId }]);
-    expect(await existingCanvasTargets(handle.db, otherRepositoryId, now)).toEqual([]);
+    const targets = await existingCanvasTargets(handle.db, repositoryId);
+    expect(targets).toEqual([
+      { projectId, assigneeId: rootId, messageId: 11 },
+      { projectId, assigneeId: memberId, messageId: 12 },
+    ]);
+    expect(await existingCanvasTargets(handle.db, otherRepositoryId)).toEqual([]);
   });
 });

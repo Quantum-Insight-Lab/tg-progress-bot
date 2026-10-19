@@ -578,7 +578,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       },
     };
     wakeRepository = async (repositoryId) => {
-      const targets = await existingCanvasTargets(database, repositoryId, config.clock.now());
+      const targets = await existingCanvasTargets(database, repositoryId);
       await Promise.all(
         targets.map((target) =>
           redrawTaskCanvas.redraw({
@@ -586,6 +586,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
             assigneeId: target.assigneeId,
             causationId: randomUUID(),
             cause: repositoryId,
+            messageId: target.messageId,
             refreshPictures: true,
           }),
         ),
