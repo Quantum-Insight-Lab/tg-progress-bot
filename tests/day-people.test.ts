@@ -88,11 +88,13 @@ describe('сутки: картинка людей', () => {
     expect(pages).toHaveLength(3);
     expect(pages[0]).toContain('Максим');
     expect(pages[0]).not.toContain('Andrew');
+    expect(pages[0]).not.toContain('штрих =');
     expect(pages[1]).toContain('Andrew');
+    expect(pages[1]).toContain('штрих =');
     expect(pages[1]).not.toContain('Максим');
-    expect(pages[2]).toContain('штрих =');
+    expect(pages[1]).not.toContain('Яков');
     expect(pages[2]).toContain('Яков');
-    expect(pages[2]).not.toContain('<article class="card"');
+    expect(pages[2]).not.toContain('штрих =');
   });
 
   it('R-1167 карточка от действия или работы, только план карточки не даёт', () => {
