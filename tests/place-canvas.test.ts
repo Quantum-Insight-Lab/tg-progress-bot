@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -173,6 +174,7 @@ async function openDb(): Promise<{ db: Kysely<Database>; close: () => Promise<vo
   await pglite.exec(readTasksMigration());
   await pglite.exec(readCanvasesMigration());
   await pglite.exec(readTopicSpeechMigration());
+  await pglite.exec(readFileSync(new URL('../migrations/030_topic_speech_count.sql', import.meta.url), 'utf8'));
   await pglite.exec(readCanvasItemsMigration());
   const db = new Kysely<Database>({
     dialect: new PGliteDialect({ pglite, onCreateConnection: assumeJournalRole }),
@@ -933,30 +935,119 @@ describe('канвас выставляется в топик', () => {
     expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28']);
     const nextDay = new Date('2026-09-28T17:00:00.000Z');
     await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
-    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send, undefined, gate.edit);
     expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28']);
-    await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
-    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
-    expect(gate.sent.map((home) => home.canvasDate)).toEqual(['2026-09-28', '2026-09-29']);
+    expect(gate.edited.map((item) => item.home.canvasDate)).toEqual(['2026-09-29']);
   }, 20000);
 
-  it('R-1063 R-1064 R-1065 тихий топик не получает канвас следующих суток и не правит прежний', async () => {
+  it('R-1065 речь снова разрешает новое сообщение следующих суток', async () => {
     const fixture = await seed(true);
     opened.push(fixture);
     await setTopic(fixture.db, fixture.borisId, 42);
     const gate = io();
     await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
-    expect(gate.sent).toMatchObject([shown('2026-09-28')]);
-    const nextDay = new Date('2026-09-28T21:00:00.000Z');
-    await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
-    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
-    expect(gate.sent).toMatchObject([shown('2026-09-28')]);
-    expect(gate.edited).toEqual([]);
-    expect((await canvasesOf(fixture.db)).map((row) => row.canvasDate)).toEqual(['2026-09-28']);
     await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
-    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send);
+    const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send, undefined, gate.edit);
     expect(gate.sent).toMatchObject([shown('2026-09-28'), shown('2026-09-29')]);
     expect(gate.edited).toEqual([]);
+  }, 20000);
+
+  it('R-1233 тихий топик в час 00 переводит висящий канвас тем же сообщением', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const gate = io();
+    await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
+    const first = (await canvasesOf(fixture.db))[0];
+    if (first === undefined) throw new Error('канваса нет');
+    const dropped: number[] = [];
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
+    const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    await ensureTodayCanvases(
+      fixture.db,
+      silentLogger,
+      nextDay,
+      gate.send,
+      (_chatId, messageId) => {
+        dropped.push(messageId);
+        return Promise.resolve();
+      },
+      gate.edit,
+    );
+    expect(gate.sent).toHaveLength(1);
+    expect(dropped).toEqual([]);
+    expect(gate.edited.map((item) => item.messageId)).toEqual([Number(first.messageId)]);
+    expect(gate.edited[0]?.home.canvasDate).toBe('2026-09-29');
+    const rows = await canvasesOf(fixture.db);
+    expect(rows.map((row) => row.canvasDate)).toEqual(['2026-09-28', '2026-09-29']);
+    expect(rows.map((row) => row.messageId)).toEqual([first.messageId, first.messageId]);
+    expect(await eventTypes(fixture.db, EVENT_TYPES.CANVAS_POSTED)).toHaveLength(1);
+    expect(await eventTypes(fixture.db, EVENT_TYPES.CANVAS_EDITED)).toHaveLength(1);
+  }, 20000);
+
+  it('R-1234 перевод считает шапку, темп и день задачи по новым суткам и переносит незакрытое', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    await sql`
+      INSERT INTO tasks (id, project_id, number, title, status, priority, assignee_id, created_at, updated_at, completed_at)
+      VALUES (
+        ${'00000000-0000-4000-8000-0000000000f1'}::uuid,
+        ${fixture.alphaId}::uuid,
+        ${1},
+        ${'Классификация сигнала'},
+        ${TASK_STATUS_IN_PROGRESS},
+        ${TASK_PRIORITY_NORMAL},
+        ${fixture.borisId}::uuid,
+        ${'2026-09-28T06:00:00.000Z'}::timestamptz,
+        ${'2026-09-28T06:00:00.000Z'}::timestamptz,
+        NULL
+      )
+    `.execute(fixture.db);
+    const gate = io();
+    await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
+    for (const spoken of ['2026-09-27T08:00:00.000Z', '2026-09-27T09:00:00.000Z', '2026-09-27T10:00:00.000Z']) {
+      await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date(spoken));
+    }
+    const counted = await sql<{ speech_count: number }>`
+      SELECT speech_count FROM topic_speech WHERE topic_id = ${42}
+    `.execute(fixture.db);
+    expect(counted.rows[0]?.speech_count).toBe(3);
+    const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send, undefined, gate.edit);
+    expect(gate.sent).toHaveLength(1);
+    expect(gate.edited[0]?.home.canvasDate).toBe('2026-09-29');
+    expect(gate.edited[0]?.home.tempo).toBe(0);
+    expect(gate.edited[0]?.home.tasks.map((task) => task.day)).toEqual([2]);
+    expect(await eventTypes(fixture.db, EVENT_TYPES.CANVAS_CARRIED_OVER)).toHaveLength(1);
+  }, 20000);
+
+  it('R-1235 сдвиг минут перевод не роняет, пропущенный час 00 догоняется без нового сообщения', async () => {
+    const skew = await seed(true);
+    opened.push(skew);
+    await setTopic(skew.db, skew.borisId, 42);
+    const gate = io();
+    await ensureTodayCanvases(skew.db, silentLogger, noon, gate.send);
+    const fewMinutes = new Date('2026-09-28T21:03:00.000Z');
+    await ensureTodayCanvases(skew.db, silentLogger, fewMinutes, gate.send, undefined, gate.edit);
+    expect(gate.sent).toHaveLength(1);
+    expect(gate.edited.map((item) => item.home.canvasDate)).toEqual(['2026-09-29']);
+    await ensureTodayCanvases(skew.db, silentLogger, fewMinutes, gate.send, undefined, gate.edit);
+    expect(gate.edited).toHaveLength(1);
+
+    const missed = await seed(true);
+    opened.push(missed);
+    await setTopic(missed.db, missed.borisId, 42);
+    const later = io();
+    await ensureTodayCanvases(missed.db, silentLogger, noon, later.send);
+    const afternoon = new Date('2026-09-29T09:00:00.000Z');
+    await ensureTodayCanvases(missed.db, silentLogger, afternoon, later.send, undefined, later.edit);
+    expect(later.sent).toHaveLength(1);
+    expect(later.edited.map((item) => item.home.canvasDate)).toEqual(['2026-09-29']);
+    const rows = await canvasesOf(missed.db);
+    expect(rows.map((row) => row.canvasDate)).toEqual(['2026-09-28', '2026-09-29']);
+    expect(new Set(rows.map((row) => row.messageId)).size).toBe(1);
   }, 20000);
 
   it('INV-24 планировщик ставит канвас на сегодня и не переписывает уже выставленный', async () => {
