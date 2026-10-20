@@ -86,8 +86,9 @@ function topicReady(topicId: number | null): topicId is number {
 }
 
 /**
- * Тихий топик не получает канвас следующих суток и не правит прежний.
+ * Тихий топик новое сообщение следующих суток не получает.
  * Первого канваса это не касается: его ещё не было.
+ * Висящее сообщение на новые сутки переводит слот, тем же `message_id`.
  */
 export function quietTopicKeepsCanvas(hasEarlierCanvas: boolean, heardSinceCanvasDay: boolean): boolean {
   return hasEarlierCanvas && !heardSinceCanvasDay;
