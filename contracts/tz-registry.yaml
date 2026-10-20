@@ -1501,3 +1501,8 @@ atoms:
   R-1230: { kind: view, scope: R-001 }
   R-1231: { kind: view, scope: R-001 }
   R-1232: { kind: view, scope: R-001 }
+
+  # §5 висящий канвас в полночь переходит на новые сутки
+  R-1233: { kind: rule, scope: R-001 }
+  R-1234: { kind: rule, scope: R-001 }
+  R-1235: { kind: rule, scope: R-001 }
