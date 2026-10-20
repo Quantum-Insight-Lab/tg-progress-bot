@@ -1406,7 +1406,11 @@ atoms:
   R-1139: { kind: view, scope: R-001 }
   R-1140: { kind: view, scope: R-001 }
   R-1141: { kind: view, scope: R-001 }
-  R-1142: { kind: view, scope: R-001 }
+  R-1142:
+    kind: view
+    scope: R-001
+    decision: withdrawn
+    note: общий список «Участники» под всеми проектами не называл проект; заменён на R-1236 и R-1237, люди внутри открытого проекта (20.10)
   R-1143: { kind: view, scope: R-001 }
   R-1144: { kind: view, scope: R-001 }
   R-1145: { kind: view, scope: R-001 }
@@ -1506,3 +1510,8 @@ atoms:
   R-1233: { kind: rule, scope: R-001 }
   R-1234: { kind: rule, scope: R-001 }
   R-1235: { kind: rule, scope: R-001 }
+
+  # §5 участники карточки настроек внутри открытого проекта
+  R-1236: { kind: view, scope: R-001 }
+  R-1237: { kind: view, scope: R-001 }
+  R-1238: { kind: view, scope: R-001 }

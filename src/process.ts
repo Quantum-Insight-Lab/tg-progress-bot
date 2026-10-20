@@ -404,9 +404,16 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       await deliverGithubLoginPrompt(await githubLogin.find(telegramUserId), send);
     });
     const topicCanvas = {
-      posted(input: { telegramUserId: string; topicId: number; cause?: string }) {
+      posted(input: { telegramUserId: string; topicId: number; causationId: string }) {
         return canvas
-          .showForTopic({ ...input, causationId: null, cause: input.cause ?? null, send: deliverCanvas.send, edit: deliverCanvas.edit })
+          .showForTopic({
+            telegramUserId: input.telegramUserId,
+            topicId: input.topicId,
+            causationId: input.causationId,
+            cause: input.causationId,
+            send: deliverCanvas.send,
+            edit: deliverCanvas.edit,
+          })
           .then(() => undefined);
       },
     };

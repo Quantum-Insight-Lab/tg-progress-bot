@@ -16,6 +16,8 @@ import {
   TOPIC_NUMBER_QUESTION,
   SETTINGS_BACK_LABEL,
   canvasSettingsDecision,
+  settingsCardUnchanged,
+  settingsCardClosed,
   projectsInTopic,
   chatPickData,
   memberPickData,
@@ -42,6 +44,25 @@ import {
 import { removeConfirmText } from '../src/telegram/members.ts';
 
 describe('настройки с канваса', () => {
+  it('R-1143 «Назад» стирает нажатую карточку и не трогает другую', () => {
+    expect(settingsCardClosed(12, 12)).toEqual({ drop: [12], forget: true });
+    expect(settingsCardClosed(12, 40)).toEqual({ drop: [12], forget: false });
+    expect(settingsCardClosed(undefined, 40)).toEqual({ drop: [], forget: false });
+  });
+
+  it('R-1137 тот же текст карточки не считается пропавшим сообщением', () => {
+    expect(
+      settingsCardUnchanged(
+        Object.assign(new Error('editMessageText (400: Bad Request: message is not modified)'), {
+          error_code: 400,
+          description: 'Bad Request: message is not modified',
+        }),
+      ),
+    ).toBe(true);
+    expect(settingsCardUnchanged(Object.assign(new Error('message to delete not found'), { error_code: 400, description: 'Bad Request: message to delete not found' }))).toBe(false);
+    expect(settingsCardUnchanged(new Error('network'))).toBe(false);
+  });
+
   it('R-1125 чужое нажатие молчит, корень открывает меню', () => {
     expect(canvasSettingsDecision(false)).toBe('silent');
     expect(canvasSettingsDecision(true)).toBe('menu');

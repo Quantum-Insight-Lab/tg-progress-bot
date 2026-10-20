@@ -183,14 +183,17 @@ async function topicsOf(db: Kysely<Database>): Promise<{ userId: string; role: s
   return result.rows.map((row) => ({ userId: row.user_id, role: row.role, topicId: row.topic_id }));
 }
 
-async function topicEvents(db: Kysely<Database>): Promise<{ idempotencyKey: string; payload: unknown; actorRole: string }[]> {
-  const result = await sql<{ idempotency_key: string; payload: unknown; actor_role: string }>`
-    SELECT idempotency_key, payload, actor_role
+async function topicEvents(
+  db: Kysely<Database>,
+): Promise<{ id: string; idempotencyKey: string; payload: unknown; actorRole: string }[]> {
+  const result = await sql<{ id: string; idempotency_key: string; payload: unknown; actor_role: string }>`
+    SELECT id::text AS id, idempotency_key, payload, actor_role
     FROM events
     WHERE event_type = ${EVENT_TYPES.MEMBER_TOPIC_SET}
     ORDER BY idempotency_key
   `.execute(db);
   return result.rows.map((row) => ({
+    id: row.id,
     idempotencyKey: row.idempotency_key,
     actorRole: row.actor_role,
     payload: typeof row.payload === 'string' ? (JSON.parse(row.payload) as unknown) : row.payload,
@@ -472,6 +475,55 @@ describe('INV-22 повтор указания топика не применя�
     await expect(empty).rejects.toMatchObject({ code: DOMAIN_ERROR.TOPIC_IDEMPOTENCY_KEY });
     expect(await topicsOf(fixture.db)).toContainEqual({ userId: fixture.borisId, role: MEMBER_ROLE, topicId: '42' });
     expect(await topicEvents(fixture.db)).toHaveLength(1);
+  });
+
+  it('R-1238 запись топика передаёт правке канваса uuid, повтор апдейта вторую запись и сообщение не делает', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    const actions = createExecutorTopics(fixture.db, silentLogger, clock);
+    const gate = channel(() => 58);
+    const updateId = '347898889';
+    const causes: string[] = [];
+    const first = await replyToExecutorTopicMessage(
+      'private',
+      rootAccount,
+      { kind: 'specify', projectName: 'Альфа', memberName: 'Борис', topicId: 58 },
+      updateId,
+      actions,
+      gate.api,
+      {
+        posted(input) {
+          causes.push(input.causationId);
+          return Promise.resolve();
+        },
+      },
+    );
+    expect(first?.text).toBe(EXECUTOR_TOPIC_SET);
+    const events = await topicEvents(fixture.db);
+    expect(events).toHaveLength(1);
+    expect(causes).toEqual([events[0]?.id]);
+    expect(causes[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(causes[0]).not.toBe(updateId);
+    const second = await replyToExecutorTopicMessage(
+      'private',
+      rootAccount,
+      { kind: 'specify', projectName: 'Альфа', memberName: 'Борис', topicId: 99 },
+      updateId,
+      actions,
+      gate.api,
+      {
+        posted(input) {
+          causes.push(input.causationId);
+          return Promise.resolve();
+        },
+      },
+    );
+    expect(second).toBeNull();
+    expect(causes).toHaveLength(1);
+    expect(gate.told).toHaveLength(1);
+    expect(gate.directed).toHaveLength(1);
+    expect(await topicEvents(fixture.db)).toHaveLength(1);
+    expect(await topicsOf(fixture.db)).toContainEqual({ userId: fixture.borisId, role: MEMBER_ROLE, topicId: '58' });
   });
 
   it('INV-22 повтор того же создания не открывает второй топик', async () => {

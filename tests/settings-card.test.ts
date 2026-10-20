@@ -88,22 +88,60 @@ describe('карточка настроек группы', () => {
     expect(text).toContain('изменить');
   });
 
-  it('R-1142 участники: роль и топик, под человеком кнопки, внизу добавить', () => {
+  it('R-1236 участники внутри открытого проекта, закрытый показывает только число', () => {
+    const other = 'b70e4217-0000-4000-8000-000000000002';
     const text = painted(
       view({
+        projects: [
+          { id: projectId, name: 'conveyor', open: true, hasRepo: true, people: 2, description: '', offset: 'UTC+7', repo: 'aeon' },
+          { id: other, name: 'ЭКГ-патч', open: false, hasRepo: false, people: 1, description: '', offset: 'UTC+7', repo: null },
+        ],
+        members: [
+          { projectId: other, telegramUserId: '7620103880', name: 'Andrew', role: 'member', topicName: null, topicNumber: 1553 },
+          { projectId, telegramUserId: '457051957', name: 'Максим', role: 'lead', topicName: null, topicNumber: 58 },
+        ],
+      }),
+    );
+    expect(text).not.toContain('Участники');
+    expect(text).toContain('Максим lead 58');
+    expect(text).toContain('1 чел.');
+    expect(text).not.toContain('1553');
+    expect(text).not.toContain(`sc:role:${other}:`);
+    const shut = painted(
+      view({
+        projects: [
+          { id: projectId, name: 'conveyor', open: false, hasRepo: true, people: 2, description: '', offset: 'UTC+7', repo: 'aeon' },
+        ],
+        members: [{ projectId, telegramUserId: '457051957', name: 'Максим', role: 'lead', topicName: null, topicNumber: 58 }],
+      }),
+    );
+    expect(shut).toContain('2 чел.');
+    expect(shut).not.toContain('Максим');
+    expect(shut).not.toContain('+ добавить участника');
+  });
+
+  it('R-1237 строка называет членство, кнопки только его, добавить — внизу открытого проекта', () => {
+    const text = painted(
+      view({
+        projects: [
+          { id: projectId, name: 'conveyor', open: true, hasRepo: false, people: 2, description: '', offset: 'UTC+7', repo: null },
+        ],
         members: [
           { projectId, telegramUserId: '457051957', name: 'Максим', role: 'lead', topicName: 'Максим', topicNumber: 58 },
           { projectId, telegramUserId: '7620103880', name: 'Andrew', role: 'member', topicName: null, topicNumber: null },
         ],
       }),
     );
-    expect(text).toContain('Участники');
-    expect(text).toContain('Максим lead «Максим»');
-    expect(text).toContain('Andrew member топика нет');
-    expect(text).toContain('роль');
-    expect(text).toContain('топик');
-    expect(text).toContain('убрать');
-    expect(text).toContain('+ добавить участника');
+    const andrew = text.indexOf('Andrew member топика нет');
+    const maxim = text.indexOf('Максим lead «Максим»');
+    expect(maxim).toBeGreaterThan(-1);
+    expect(andrew).toBeGreaterThan(maxim);
+    expect(text).toContain(`sc:role:${projectId}:457051957`);
+    expect(text).toContain(`sc:topic:${projectId}:7620103880`);
+    expect(text).toContain(`sc:drop:${projectId}:457051957`);
+    expect(text).toContain(`sc:add:${projectId}`);
+    expect(text.indexOf('Репо:')).toBeLessThan(maxim);
+    expect(text.indexOf(`sc:add:${projectId}`)).toBeGreaterThan(andrew);
   });
 
   it('R-1143 под карточкой «Назад» и «Добавить проект», не «Добавить задачу»', () => {

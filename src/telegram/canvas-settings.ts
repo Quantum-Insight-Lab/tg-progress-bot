@@ -38,6 +38,25 @@ import { traceHandler } from './update-log.ts';
 
 export const SETTINGS_BACK_LABEL = 'Назад';
 
+/** «Назад» стирает нажатую карточку. Чужую карточку того же топика не трогает. */
+export function settingsCardClosed(pressed: number | undefined, tracked: number | undefined): { drop: readonly number[]; forget: boolean } {
+  if (pressed === undefined) return { drop: [], forget: false };
+  return { drop: [pressed], forget: pressed === tracked };
+}
+
+/** Правка карточки тем же текстом. Карточка на месте, второе сообщение не нужно. */
+export function settingsCardUnchanged(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('error_code' in error)) return false;
+  if (error.error_code !== 400) return false;
+  const description =
+    'description' in error && typeof error.description === 'string'
+      ? error.description
+      : error instanceof Error
+        ? error.message
+        : '';
+  return description.toLowerCase().includes('not modified');
+}
+
 export const SETTINGS_EXAMPLE = 'Например:';
 
 /** Две строки: чего ждут, затем пример. */
@@ -550,11 +569,10 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
       JOIN chats AS c ON c.id = p.chat_id
       WHERE c.telegram_chat_id = ${telegramChatId}
     )
-    ORDER BY btrim(u.name)
+    ORDER BY btrim(u.name), u.telegram_user_id
   `.execute(db);
   const first = found.rows[0];
   const reports = first?.reports_topic_id;
-  const seen = new Set<string>();
   return {
     reportsName: null,
     reportsNumber: reports === undefined || reports === null ? null : Number(reports),
@@ -570,20 +588,14 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
       offset: offsetLabel(row.timezone),
       repo: row.repo,
     })),
-    members: members.rows.flatMap((row) => {
-      if (seen.has(row.telegram_user_id)) return [];
-      seen.add(row.telegram_user_id);
-      return [
-        {
-          projectId: row.project_id,
-          telegramUserId: row.telegram_user_id,
-          name: row.name,
-          role: row.role,
-          topicName: null,
-          topicNumber: row.topic_id === null ? null : Number(row.topic_id),
-        },
-      ];
-    }),
+    members: members.rows.map((row) => ({
+      projectId: row.project_id,
+      telegramUserId: row.telegram_user_id,
+      name: row.name,
+      role: row.role,
+      topicName: null,
+      topicNumber: row.topic_id === null ? null : Number(row.topic_id),
+    })),
   };
 }
 
@@ -743,7 +755,8 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       try {
         await slot.api.editMessageText(slot.chatId, previous, blocks as never, { reply_markup: markup });
         return;
-      } catch {
+      } catch (error) {
+        if (settingsCardUnchanged(error)) return;
         cardIds.delete(key);
       }
     }
@@ -1162,12 +1175,14 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       if (data === SETTINGS_CARD_BACK || data === 'sc:refresh') {
         const key = cardKey(slot.chatId, slot.topicId);
         const tracked = cardIds.get(key);
-        cardIds.delete(key);
-        cardOpen.delete(key);
-        await forget(slot);
         const pressed = ctx.callbackQuery.message?.message_id;
-        if (pressed !== undefined) await slot.api.deleteMessage(slot.chatId, pressed).catch(() => undefined);
-        if (tracked !== undefined && tracked !== pressed) await slot.api.deleteMessage(slot.chatId, tracked).catch(() => undefined);
+        const closed = settingsCardClosed(pressed, tracked);
+        if (closed.forget) {
+          cardIds.delete(key);
+          cardOpen.delete(key);
+        }
+        await forget(slot);
+        for (const id of closed.drop) await slot.api.deleteMessage(slot.chatId, id).catch(() => undefined);
         return;
       }
       if (data === 'sc:other') {
@@ -1243,14 +1258,17 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         await ask(slot, { kind: 'field-text', projectName: project.name, field: kind }, question, markup, false);
         return;
       }
-      if (data === 'sc:add') {
+      const addProject = /^sc:add:([0-9a-f-]{36})$/.exec(data)?.[1];
+      if (data === 'sc:add' || addProject !== undefined) {
         const key = cardKey(slot.chatId, slot.topicId);
         const projects = await projectsOf(deps.db, String(slot.chatId));
-        const project = projects.find((item) => item.id === cardOpen.get(key)) ?? projects[0];
+        const projectId = addProject ?? cardOpen.get(key);
+        const project = projectId === undefined ? undefined : projects.find((item) => item.id === projectId);
         if (project === undefined) {
           await showCard(slot);
           return;
         }
+        cardOpen.set(key, project.id);
         const screen = await replyToParticipantsMessage('supergroup', slot.from, { projectName: project.name }, deps.membership);
         await show(slot, screen?.text ?? project.name, screen?.markup, { kind: 'people', projectName: project.name });
         return;

@@ -369,9 +369,10 @@ describe('канвас выставляется в топик', () => {
       {
         posted(input) {
           return showCanvasForTopic(fixture.db, silentLogger, {
-            ...input,
+            telegramUserId: input.telegramUserId,
+            topicId: input.topicId,
             now: noon,
-            causationId: null,
+            causationId: input.causationId,
             send: gate.send,
             edit: gate.edit,
           }).then(() => undefined);
