@@ -333,12 +333,18 @@ export function dayPeopleHtml(view: DayPeopleView): string | null {
   return peoplePage(`${view.cards.map(dayPersonHtml).join('')}${dayLegendHtml(view)}${dayQuietHtml(view)}`);
 }
 
-/** Каждая карточка суток — своя картинка. Подпись и тихие идут следом, не склеивая людей. */
+/** Каждая карточка суток — своя картинка. Подпись штриха приклеена к последней, тихие идут следом. */
 export function dayPeoplePageHtmls(view: DayPeopleView): string[] {
   if (view.cards.length === 0 && view.quiet.length === 0) return [];
   const pages = view.cards.map((card) => peoplePage(dayPersonHtml(card)));
-  const tail = `${dayLegendHtml(view)}${dayQuietHtml(view)}`;
-  if (tail.length > 0) pages.push(peoplePage(tail));
+  const legend = dayLegendHtml(view);
+  const lastCard = view.cards[view.cards.length - 1];
+  const lastPage = pages.length - 1;
+  if (legend.length > 0 && lastCard !== undefined && lastPage >= 0) {
+    pages[lastPage] = peoplePage(`${dayPersonHtml(lastCard)}${legend}`);
+  }
+  const quiet = dayQuietHtml(view);
+  if (quiet.length > 0) pages.push(peoplePage(quiet));
   return pages;
 }
 
