@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { PICTURE_AVATAR_CSS, PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
-import { dayPeopleHtml } from '../src/infrastructure/report-card-picture.ts';
+import { dayPeopleHtml, dayPeoplePageHtmls } from '../src/infrastructure/report-card-picture.ts';
 import { dayPeople, type DayTaskFact } from '../src/projections/day-people.ts';
 import { dayHourSpan } from '../src/projections/team-report-card.ts';
 import { dailyReport, type DailyReportView } from '../src/projections/daily-report.ts';
@@ -77,6 +77,22 @@ describe('сутки: картинка людей', () => {
     expect(html).toContain('<article class="card" data-row>');
     expect(html).toContain('<div class="legend" data-row>');
     expect(html).toContain('<div class="quiet-person" data-row>');
+    const andrew = task({ assignee: 'Andrew', title: 'Карты ритма', project: 'Rhythm layer', status: 'IN_PROGRESS' });
+    const pages = dayPeoplePageHtmls(
+      dayPeople({
+        projects: ['fast-money-med', 'Rhythm layer'],
+        tasks: [maxim, andrew],
+        members: ['Максим', 'Andrew', 'Яков'],
+      }),
+    );
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toContain('Максим');
+    expect(pages[0]).not.toContain('Andrew');
+    expect(pages[1]).toContain('Andrew');
+    expect(pages[1]).not.toContain('Максим');
+    expect(pages[2]).toContain('штрих =');
+    expect(pages[2]).toContain('Яков');
+    expect(pages[2]).not.toContain('<article class="card"');
   });
 
   it('R-1167 карточка от действия или работы, только план карточки не даёт', () => {
