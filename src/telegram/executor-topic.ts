@@ -198,7 +198,7 @@ function inPrivate(chatType: string | undefined, from: TelegramAccount | undefin
 
 /** После топика канвас уходит в него отдельным сообщением. Первое сообщение сотруднику остаётся. */
 export interface CanvasNotice {
-  posted(input: { telegramUserId: string; topicId: number; cause?: string }): Promise<void>;
+  posted(input: { telegramUserId: string; topicId: number; causationId: string }): Promise<void>;
 }
 
 /** Один текст сотруднику в личку и тем же текстом в его топик. Канвас этим сообщением не становится. */
@@ -239,7 +239,11 @@ export async function replyToExecutorTopicMessage(
       idempotencyKey,
     });
     await deliverFirstMessage(channel, assigned);
-    await canvas?.posted({ telegramUserId: assigned.telegramUserId, topicId: assigned.home.topicId, cause: idempotencyKey });
+    await canvas?.posted({
+      telegramUserId: assigned.telegramUserId,
+      topicId: assigned.home.topicId,
+      causationId: assigned.eventId,
+    });
     return { text: EXECUTOR_TOPIC_SET };
   } catch (error) {
     return replyOf(error);
@@ -299,7 +303,11 @@ export async function replyToCreateTopic(
       idempotencyKey,
     });
     await deliverFirstMessage(channel, assigned);
-    await canvas?.posted({ telegramUserId: assigned.telegramUserId, topicId: assigned.home.topicId, cause: idempotencyKey });
+    await canvas?.posted({
+      telegramUserId: assigned.telegramUserId,
+      topicId: assigned.home.topicId,
+      causationId: assigned.eventId,
+    });
     return { text: EXECUTOR_TOPIC_CREATED };
   } catch (error) {
     return replyOf(error);

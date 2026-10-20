@@ -12,7 +12,7 @@ export interface SettingsCardProject {
   repo: string | null;
 }
 
-/** Участник проектов этого топика. */
+/** Одно членство: человек в одном проекте. */
 export interface SettingsCardMember {
   projectId: string;
   telegramUserId: string;
@@ -89,7 +89,7 @@ function groupLines(view: SettingsCardView): CanvasParagraph[] {
   ];
 }
 
-function projectLine(project: SettingsCardProject): CanvasParagraph[] {
+function projectLine(project: SettingsCardProject, members: readonly SettingsCardMember[]): CanvasParagraph[] {
   const mark = project.open ? '▾ ' : '▸ ';
   const tail = project.open ? '' : ` ${project.hasRepo ? 'репо ✓' : 'без репо'} · ${String(project.people)} чел.`;
   const head: CanvasParagraph = { pieces: [text(mark), button(project.name, `sc:o:${project.id}`), text(tail)] };
@@ -100,7 +100,30 @@ function projectLine(project: SettingsCardProject): CanvasParagraph[] {
     { pieces: [text(`Описание: ${blank(project.description)}`), text(' '), button('изменить', `sc:d:${project.id}`)] },
     { pieces: [text(`Таймзона: ${project.offset}`), text(' '), button('сменить', `sc:z:${project.id}`)] },
     { pieces: [text(`Репо: ${blank(project.repo)}`), text(' '), button('сменить', `sc:r:${project.id}`)] },
+    ...memberLines(project, members),
   ];
+}
+
+function memberLines(project: SettingsCardProject, members: readonly SettingsCardMember[]): CanvasParagraph[] {
+  const rows = members
+    .filter((member) => member.projectId === project.id)
+    .slice()
+    .sort((left, right) => left.name.localeCompare(right.name, 'ru') || left.telegramUserId.localeCompare(right.telegramUserId));
+  const lines: CanvasParagraph[] = [];
+  for (const member of rows) {
+    lines.push({ pieces: [text(`${member.name} ${member.role} ${memberTopic(member)}`)] });
+    lines.push({
+      pieces: [
+        button('роль', `sc:role:${member.projectId}:${member.telegramUserId}`),
+        text(' · '),
+        button('топик', `sc:topic:${member.projectId}:${member.telegramUserId}`),
+        text(' · '),
+        button('убрать', `sc:drop:${member.projectId}:${member.telegramUserId}`),
+      ],
+    });
+  }
+  lines.push({ pieces: [button('+ добавить участника', `sc:add:${project.id}`)] });
+  return lines;
 }
 
 function memberTopic(member: SettingsCardMember): string {
@@ -112,21 +135,7 @@ export function renderSettingsCard(view: SettingsCardView): CanvasRichMessage {
   const paragraphs: CanvasParagraph[] = [
     { pieces: [{ kind: 'bold', text: 'Настройки' }, text(' · '), { kind: 'bold', text: 'Группа' }] },
     ...groupLines(view),
-    ...view.projects.flatMap(projectLine),
-    { pieces: [{ kind: 'bold', text: 'Участники' }] },
+    ...view.projects.flatMap((project) => projectLine(project, view.members)),
   ];
-  for (const member of view.members) {
-    paragraphs.push({ pieces: [text(`${member.name} ${member.role} ${memberTopic(member)}`)] });
-    paragraphs.push({
-      pieces: [
-        button('роль', `sc:role:${member.projectId}:${member.telegramUserId}`),
-        text(' · '),
-        button('топик', `sc:topic:${member.projectId}:${member.telegramUserId}`),
-        text(' · '),
-        button('убрать', `sc:drop:${member.projectId}:${member.telegramUserId}`),
-      ],
-    });
-  }
-  paragraphs.push({ pieces: [button('+ добавить участника', 'sc:add')] });
   return renderCanvasMessage(paragraphs);
 }

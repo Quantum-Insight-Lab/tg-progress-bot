@@ -51,6 +51,8 @@ export interface AssignedTopic {
   projectName: string;
   telegramUserId: string;
   githubLogin: string | null;
+  /** `member.topic_set`: правка канваса ссылается на это событие. */
+  eventId: string;
 }
 
 /** Порт `project_members.topic_id` внутри уже открытой транзакции. */
@@ -293,6 +295,7 @@ export async function assignExecutorTopic(
     projectName: project.name,
     telegramUserId: member.telegramUserId,
     githubLogin: member.githubLogin,
+    eventId: published.row.id,
   };
 }
 
