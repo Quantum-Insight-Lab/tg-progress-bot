@@ -314,17 +314,32 @@ function dayPersonHtml(card: DayPersonCard): string {
   return `<article class="card" data-row><div class="head">${avatarImg(card.avatar)}<div class="who"><div class="name">${escapeHtml(card.name)}</div>${projects}</div><div class="pace"><b class="tempo">${String(card.tempo)}</b><span>темп</span></div></div><div class="ticks"><div class="tick-row" style="grid-template-columns:repeat(${String(card.ticks.length)},minmax(0,1fr))">${ticks}</div><div class="tick-labels">${labels}</div></div><div class="counts"><div><span class="num confirmed">${String(card.confirmed)}</span> <span class="muted">подтверждено</span></div><div><span class="num">${String(card.created)}</span> <span class="muted">создано</span></div>${blocks}</div>${body}</article>`;
 }
 
-/** Карточки людей суток. Нет карточек и тихих — картинки нет. */
-export function dayPeopleHtml(view: DayPeopleView): string | null {
-  if (view.cards.length === 0 && view.quiet.length === 0) return null;
-  const legend = view.legend === null ? '' : `<div class="legend" data-row>${escapeHtml(view.legend)}</div>`;
-  const quiet = view.quiet
+function dayLegendHtml(view: DayPeopleView): string {
+  return view.legend === null ? '' : `<div class="legend" data-row>${escapeHtml(view.legend)}</div>`;
+}
+
+function dayQuietHtml(view: DayPeopleView): string {
+  return view.quiet
     .map(
       (person) =>
         `<div class="quiet-person" data-row>${avatarImg(person.avatar)}<div><b>${escapeHtml(person.name)}</b> · сегодня без движения</div></div>`,
     )
     .join('');
-  return peoplePage(`${view.cards.map(dayPersonHtml).join('')}${legend}${quiet}`);
+}
+
+/** Карточки людей суток. Нет карточек и тихих — картинки нет. */
+export function dayPeopleHtml(view: DayPeopleView): string | null {
+  if (view.cards.length === 0 && view.quiet.length === 0) return null;
+  return peoplePage(`${view.cards.map(dayPersonHtml).join('')}${dayLegendHtml(view)}${dayQuietHtml(view)}`);
+}
+
+/** Каждая карточка суток — своя картинка. Подпись и тихие идут следом, не склеивая людей. */
+export function dayPeoplePageHtmls(view: DayPeopleView): string[] {
+  if (view.cards.length === 0 && view.quiet.length === 0) return [];
+  const pages = view.cards.map((card) => peoplePage(dayPersonHtml(card)));
+  const tail = `${dayLegendHtml(view)}${dayQuietHtml(view)}`;
+  if (tail.length > 0) pages.push(peoplePage(tail));
+  return pages;
 }
 
 /** Карточки людей недели. Нет карточек — картинки нет. */
@@ -348,9 +363,8 @@ export async function paintTeamReport(card: TeamReportCard, people: DayPeopleVie
   const header = await shot(headerHtml(card), nowMs);
   if (header === null) return null;
   shots.push(header);
-  const peopleHtml = people === null ? null : dayPeopleHtml(people);
-  if (peopleHtml !== null) {
-    const pages = await paintHtmlPages(peopleHtml, CANVAS_PICTURE_WIDTH, nowMs);
+  for (const html of people === null ? [] : dayPeoplePageHtmls(people)) {
+    const pages = await paintHtmlPages(html, CANVAS_PICTURE_WIDTH, nowMs);
     if (pages === null) return null;
     shots.push(...pages);
   }
