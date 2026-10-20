@@ -4,9 +4,9 @@ import { carryAssigneeDay } from './carry-canvas.ts';
 import {
   CANVAS_DESTINATION_TOPIC,
   CANVAS_FULL_SCHEDULE,
-  canvasNightSlot,
   decideCanvasMove,
   pressedCanvasMove,
+  quietTopicKeepsCanvas,
   recordEditedCanvas,
   recordFullCanvas,
   recordPostedCanvas,
@@ -29,6 +29,7 @@ import { loadCanvasBlockers, type CanvasBlockers } from './canvas-blockers.ts';
 import { loadCanvasDivergence } from './canvas-divergence.ts';
 import { loadGithubCanvasLine } from './github-canvas.ts';
 import { loadCanvasPerson, type CanvasPerson } from './person-canvas.ts';
+import { heardSinceCanvasDay } from './topic-speech.ts';
 
 /** Задача на канвасе этого исполнителя: первая строка абзаца и приоритет для второй. */
 export interface CanvasTaskLine {
@@ -623,7 +624,6 @@ export async function showCanvasForTopic(
 /**
  * Новые сутки: у кого топик и привязанная группа, а канваса на сегодня нет — новое сообщение.
  * Уже выставленный канвас не переписывается.
- * Следующие сутки ставит ночной слот и в тишине. Прежнее сообщение удаляется. Первого канваса час не касается.
  */
 export async function ensureTodayCanvases(
   db: Kysely<Database>,
@@ -661,7 +661,12 @@ export async function ensureTodayCanvases(
         ORDER BY canvas_date DESC
         LIMIT 1
       `.execute(db);
-      if (earlier.rows.length > 0 && !canvasNightSlot(now, member.timezone)) continue;
+      const earlierDate = earlier.rows[0]?.canvas_date;
+      const heard =
+        earlierDate === undefined
+          ? false
+          : await heardSinceCanvasDay(db, member.telegram_chat_id, topicId, earlierDate, member.timezone);
+      if (quietTopicKeepsCanvas(earlierDate !== undefined, heard)) continue;
       const facts = await canvasFacts(db, member.project_id, member.user_id, canvasDate, member.timezone, now);
       const sent = sentOf(
         await send({
