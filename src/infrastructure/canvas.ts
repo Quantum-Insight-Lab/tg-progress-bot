@@ -279,6 +279,8 @@ async function readPressedCanvas(
     FROM canvases
     WHERE assignee_id = ${assigneeId}::uuid
       AND message_id = ${messageId}
+    ORDER BY canvas_date DESC
+    LIMIT 1
   `.execute(db);
   const row = found.rows[0];
   if (row === undefined) return null;
