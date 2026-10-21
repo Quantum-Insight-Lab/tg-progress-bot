@@ -89,7 +89,7 @@ import { canvasPictures } from './infrastructure/canvas-picture.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
 import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
 import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
-import { createCanvasFollow } from './telegram/canvas-follow.ts';
+import { canvasRetryAfter, createCanvasFollow } from './telegram/canvas-follow.ts';
 import { attachTaskCommand, CANVAS_FULL_REPLY, canvasRedrawFailure } from './telegram/task-command.ts';
 import { attachRebuild } from './telegram/rebuild.ts';
 import { bindRejectionNote } from './telegram/rejection.ts';
@@ -538,6 +538,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         }
         throw error;
       }
+    }, {
+      after: canvasRetryAfter,
+      wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
     });
     const followReport = createCanvasFollow<{ key: string; eventId: string; chatId: string; causationId: string }>(async (wake) => {
       await redrawOpenTeamReport(
