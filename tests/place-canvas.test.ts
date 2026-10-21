@@ -987,6 +987,33 @@ describe('канвас выставляется в топик', () => {
     expect(await eventTypes(fixture.db, EVENT_TYPES.CANVAS_EDITED)).toHaveLength(1);
   }, 20000);
 
+  it('R-1242 правка общего сообщения считает сутки по поздней дате', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const gate = io();
+    await ensureTodayCanvases(fixture.db, silentLogger, noon, gate.send);
+    const first = (await canvasesOf(fixture.db))[0];
+    if (first === undefined) throw new Error('канваса нет');
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, new Date('2026-09-27T12:00:00.000Z'));
+    const nextDay = new Date('2026-09-28T21:00:00.000Z');
+    await ensureTodayCanvases(fixture.db, silentLogger, nextDay, gate.send, async () => undefined, gate.edit);
+    const redraw = await showCanvas(fixture.db, silentLogger, {
+      projectId: fixture.alphaId,
+      assigneeId: fixture.borisId,
+      destination: CANVAS_DESTINATION_TOPIC,
+      now: nextDay,
+      causationId: '00000000-0000-4000-8000-0000000000b1',
+      messageId: Number(first.messageId),
+      send: gate.send,
+      edit: gate.edit,
+    });
+    expect(redraw.canvas.canvasDate).toBe('2026-09-29');
+    expect(redraw.canvas.messageId).toBe(Number(first.messageId));
+    expect(gate.edited.at(-1)?.home.canvasDate).toBe('2026-09-29');
+    expect(gate.sent).toHaveLength(1);
+  }, 20000);
+
   it('R-1234 перевод считает шапку, темп и день задачи по новым суткам и переносит незакрытое', async () => {
     const fixture = await seed(true);
     opened.push(fixture);
