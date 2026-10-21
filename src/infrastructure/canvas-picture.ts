@@ -152,8 +152,15 @@ export function boardHtml(projects: readonly TopicProjectView[], tempo: number, 
       return `<div class="share" data-row><div class="pname">${escapeHtml(project.projectName.trim())}</div>${shareBar(value, remaining)}${mark}</div>`;
     })
     .join('');
+  const reasons = projects.flatMap((project) =>
+    project.reasons.flatMap((reason) => {
+      const text = reason.trim();
+      return text.length === 0 ? [] : [`<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(text)}</div></div>`];
+    }),
+  );
+  const plaque = reasons.length === 0 ? '' : `<div class="plaque">${reasons.join('')}</div>`;
   return page(
-    `<div class="top" data-row><div class="who">${avatarImg(avatar)}<div class="owner">${escapeHtml(owner.trim())}</div></div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}`,
+    `<div class="top" data-row><div class="who">${avatarImg(avatar)}<div class="owner">${escapeHtml(owner.trim())}</div></div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}${plaque}`,
   );
 }
 

@@ -46,6 +46,19 @@ docker compose up -d                        # migrate применяет нов�
 - У `postgres`, `app` и `caddy` стоит `restart: unless-stopped`: после падения процесса и перезагрузки хоста они поднимаются сами, если Docker стартует вместе с хостом (`systemctl is-enabled docker`). После `docker compose stop` сервисы поднимает только `docker compose up -d`. `migrate` не перезапускается: это шаг `up`.
 - Логи: драйвер `json-file`, `max-size: 10m`, `max-file: 5` у каждого сервиса, не больше 50 МБ на контейнер. Смотреть — `docker compose logs -f app`.
 
+## Счётчики владельца
+
+Числа из раздела «Откуда берётся счётчик». Команда этот экран не открывает, бот его не знает. В `docker compose up` бота он не входит.
+
+```sh
+# в .env задать GRAFANA_ADMIN_PASSWORD и GRAFANA_DB_PASSWORD
+docker compose build
+docker compose up -d                          # миграция заводит роль grafana_read без входа
+docker compose --profile tools up -d grafana  # пароль роли и сам экран
+```
+
+Адрес на хосте: `http://127.0.0.1:3000`, порт меняет `GRAFANA_HOST_PORT`. Снаружи хоста его нет. Вход — `admin` и пароль из `.env`. Анонимного входа нет, оповещения Grafana выключены. Доски лежат в `deploy/grafana/` и поднимаются вместе с сервисом. Смена `GRAFANA_DB_PASSWORD`: `docker compose --profile tools up -d --force-recreate grafana-role grafana`.
+
 ## Копия журнала
 
 Решение владельца 30.09: `pg_dump` по расписанию хоста, раз в сутки в 03:00 по часам хоста, 7 последних копий в `/var/backups/tg-bot`. В compose для этого ничего нет.
@@ -74,7 +87,7 @@ sudo cat /var/backups/tg-bot/journal-ГГГГ-ММ-ДД.dump | docker compose ex
 
 ## Восстановление из копии
 
-Роль `journal_app` принадлежит кластеру Postgres, а не базе, и в `pg_dump` не попадает: третий шаг создаёт её, если тома не было. Права журнала — только `SELECT` и `INSERT` — приходят из копии. `psql` идёт по TCP (`-h 127.0.0.1`): на пустом томе образ сначала поднимает временный сервер только на сокете.
+Роль `journal_app` принадлежит кластеру Postgres, а не базе, и в `pg_dump` не попадает: третий шаг создаёт её, если тома не было. Роль `grafana_read` — так же, без входа: пароль ставит сервис `grafana-role`, когда поднимают экран счётчиков. Права журнала — только `SELECT` и `INSERT` — приходят из копии. `psql` идёт по TCP (`-h 127.0.0.1`): на пустом томе образ сначала поднимает временный сервер только на сокете.
 
 ```sh
 docker compose stop app
@@ -83,6 +96,7 @@ docker compose exec -T postgres sh -c 'psql -h 127.0.0.1 -U "$POSTGRES_USER" -d 
 DROP DATABASE IF EXISTS :"db";
 CREATE DATABASE :"db";
 SELECT 'CREATE ROLE journal_app NOLOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'journal_app') \gexec
+SELECT 'CREATE ROLE grafana_read NOLOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grafana_read') \gexec
 SQL
 sudo cat /var/backups/tg-bot/journal-ГГГГ-ММ-ДД.dump | docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error'
 docker compose up -d

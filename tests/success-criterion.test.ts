@@ -17,7 +17,6 @@ import {
   tasksStandingInBlock,
 } from '../src/domain/tasks/status.ts';
 import { defineTask } from '../src/domain/tasks/task.ts';
-import { BLOCKERS_BLOCK_HEADING } from '../src/projections/blockers-block.ts';
 import type { CanvasRichText } from '../src/projections/canvas-message.ts';
 import { topicCanvasRows, topicShareBar } from '../src/projections/topic-canvas.ts';
 import type { TaskFirstLine } from '../src/projections/tasks-block.ts';
@@ -184,8 +183,8 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(lines.join('\n')).not.toContain('по issues');
     expect(lines.join('\n')).not.toContain('Сделано');
     expect(lines.join('\n')).toContain(TODAY_TITLE);
-    expect(lines.join('\n')).toContain(BLOCKERS_BLOCK_HEADING);
-    expect(lines.join('\n')).toContain(BLOCKER_REASON);
+    expect(lines.join('\n')).toContain(`• ${BLOCKER_REASON}`);
+    expect(lines.join('\n')).not.toContain('Блокеры');
     expect(JSON.stringify(calls[0]?.payload)).not.toContain('github.com');
   });
 
@@ -194,7 +193,7 @@ describe('M-1 M-2 критерий успеха', () => {
     const text = lines.join('\n');
     const shareAt = text.indexOf(projectBar);
     const tasksAt = text.indexOf(TODAY_TITLE);
-    const blockersAt = text.indexOf(BLOCKERS_BLOCK_HEADING);
+    const blockersAt = text.indexOf(`• ${BLOCKER_REASON}`);
     expect(shareAt).toBeGreaterThan(0);
     expect(blockersAt).toBeGreaterThan(shareAt);
     expect(tasksAt).toBeGreaterThan(blockersAt);
@@ -246,8 +245,8 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-957 что блокирует работу', async () => {
     const lines = await topicLines();
     const text = lines.join('\n');
-    expect(text).toContain(BLOCKERS_BLOCK_HEADING);
     expect(text).toContain(`• ${BLOCKER_REASON}`);
+    expect(text).not.toContain('Блокеры');
     expect(text).toContain('PR #12 без движения');
   });
 });

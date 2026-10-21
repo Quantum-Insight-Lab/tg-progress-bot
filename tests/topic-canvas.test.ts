@@ -96,6 +96,22 @@ describe('канвас топика', () => {
     expect(callbacks(rows)).toContain(`task:mark:${beta}:1`);
   });
 
+  it('R-1245 причины — красная плашка внизу шапки, блока details нет, GitHub не меняется', () => {
+    const board = boardHtml(projects, 0, 'Максим', null);
+    expect(board).toContain('class="plaque"');
+    expect(board).toContain('нет доступа');
+    expect(board.indexOf('class="share"')).toBeLessThan(board.indexOf('class="plaque"'));
+    expect(board).not.toContain('PR #138');
+    const quiet = boardHtml([project({ projectName: 'conveyor', reasons: ['  '] })], 0, 'Максим', null);
+    expect(quiet).not.toContain('class="plaque"');
+    const rows = topicCanvasRows(projects, 0, true, 'Максим');
+    expect(rows.some((row) => row.kind === 'blockers')).toBe(false);
+    const delivered = canvasDeliveryBlocks(renderCanvasMessage(rows.map((row) => row.paragraph))).blocks;
+    expect(JSON.stringify(delivered)).not.toContain('"type":"details"');
+    expect(githubHtml(projects)).toContain('PR #138 без движения, CI красный');
+    expect(githubHtml(projects)).not.toContain('нет доступа');
+  });
+
   it('R-1116 неизвестный CI — «Нет данных», без цветной точки', () => {
     const html = githubHtml(projects);
     expect(html).toContain('Нет данных');
@@ -168,13 +184,17 @@ describe('канвас топика', () => {
       renderCanvasMessage(topicCanvasRows(projects.slice(0, 1), 0, true, 'Максим').map((row) => row.paragraph)),
     ).blocks;
     expect(alone.map((block) => blockType(block))).not.toContain('divider');
-    expect(text).toContain('⚪️ Собрать');
+    expect(text).toContain('⚪️⏬ Собрать');
     expect(text).toContain('🟡 Потом');
-    expect(delivered).toContainEqual({
-      type: 'details',
-      summary: [{ type: 'bold', text: 'Блокеры' }, '\n', '• ', 'нет доступа'],
-      blocks: [{ type: 'paragraph', text: '' }],
-    });
+    expect(JSON.stringify(delivered)).not.toContain('"type":"details"');
+    expect(JSON.stringify(delivered)).not.toContain('нет доступа');
+    const board = boardHtml(projects, 0, 'Максим', null);
+    expect(board).toContain('class="plaque"');
+    expect(board).toContain('нет доступа');
+    expect(board.indexOf('class="share"')).toBeLessThan(board.indexOf('нет доступа'));
+    expect(board).not.toContain('PR #138');
+    expect(githubHtml(projects)).toContain('PR #138 без движения, CI красный');
+    expect(githubHtml(projects)).not.toContain('нет доступа');
   });
 
   it('R-1103 R-1104 R-1105 пустой топик не печатает строку человека, срезы и динамику', () => {

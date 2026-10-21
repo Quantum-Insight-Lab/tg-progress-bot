@@ -240,19 +240,10 @@ describe('причины блокеров', () => {
       { pieces: [{ kind: 'text', text: 'дизайн' }], blockers: true },
     ]);
     const delivered = canvasDeliveryBlocks(message).blocks;
-    expect(delivered).toContainEqual({
-      type: 'details',
-      summary: [
-        { type: 'bold', text: 'Блокеры' },
-        '\n',
-        `${BLOCKER_REASON_MARK} `,
-        'страшно',
-        '\n',
-        `${BLOCKER_REASON_MARK} `,
-        'дизайн',
-      ],
-      blocks: [{ type: 'paragraph', text: '' }],
-    });
+    expect(delivered).not.toContainEqual(expect.objectContaining({ type: 'details' }));
+    expect(JSON.stringify(delivered)).not.toContain('Блокеры');
+    expect(delivered).toContainEqual({ type: 'paragraph', text: [BLOCKER_REASON_MARK, ' ', 'страшно'] });
+    expect(delivered).toContainEqual({ type: 'paragraph', text: [BLOCKER_REASON_MARK, ' ', 'дизайн'] });
   });
 });
 

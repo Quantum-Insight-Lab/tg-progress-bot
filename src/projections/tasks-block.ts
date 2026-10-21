@@ -111,8 +111,8 @@ export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
 }
 
 /**
- * Абзац задачи: кольцо — кнопка. У подтверждения нажатие кольца подтверждает.
- * Между названием и действием точки нет.
+ * Абзац задачи: кольцо — кнопка, сразу за ней «в план» или «вернуть», потом название.
+ * У подтверждения нажатие кольца подтверждает. Слова и точки между ними нет.
  */
 export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   const review = task.status === REVIEW;
@@ -134,8 +134,8 @@ export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
   } else {
     pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId) });
   }
-  pieces.push({ kind: 'text', text: ` ${task.title} ` });
   pieces.push(...taskSecondLinePieces(task));
+  pieces.push({ kind: 'text', text: ` ${task.title}` });
   return pieces;
 }
 

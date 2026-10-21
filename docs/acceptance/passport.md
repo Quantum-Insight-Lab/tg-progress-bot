@@ -101,7 +101,7 @@ M-27. Сводка заключений — страницы `gh api --paginate 
 
 Имена переменных окружения из `.env.example`, без значений (`grep -E '^[A-Z0-9_]+=' .env.example | cut -d= -f1`):
 
-`DATABASE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `PORT`, `HOST`, `SCHEDULER_INTERVAL_MS`, `LOG_LEVEL`, `TELEGRAM_WEBHOOK_PATH`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `PUBLIC_WEBHOOK_ORIGIN`, `PUBLIC_HOST`, `COMPOSE_PROFILES`, `APP_HOST_PORT`. <!-- pragma: allowlist secret -->
+`DATABASE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `PORT`, `HOST`, `SCHEDULER_INTERVAL_MS`, `LOG_LEVEL`, `TELEGRAM_WEBHOOK_PATH`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `PUBLIC_WEBHOOK_ORIGIN`, `PUBLIC_HOST`, `COMPOSE_PROFILES`, `APP_HOST_PORT`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_DB_PASSWORD`, `GRAFANA_HOST_PORT`. <!-- pragma: allowlist secret -->
 
 Адреса webhook — один TLS-хост, пути разные:
 
@@ -112,4 +112,4 @@ M-27. Сводка заключений — страницы `gh api --paginate 
 
 Полный URL — `PUBLIC_WEBHOOK_ORIGIN` плюс путь. `register-webhooks` вызывает `setWebhook` бота и печатает оба адреса. В GitHub бот не пишет.
 
-Человек ставит руками: пустые секреты в `.env`; `PUBLIC_HOST`, `PUBLIC_WEBHOOK_ORIGIN` и `COMPOSE_PROFILES` (Caddy в compose или прокси хоста); сертификат и nginx, если профиль пустой; URL и секрет webhook GitHub App; расписание `pg_dump` на хосте. Описание шагов — `deploy/README.md`.
+Человек ставит руками: пустые секреты в `.env`, включая пароли Grafana; `PUBLIC_HOST`, `PUBLIC_WEBHOOK_ORIGIN` и `COMPOSE_PROFILES` (Caddy в compose или прокси хоста); сертификат и nginx, если профиль пустой; URL и секрет webhook GitHub App; расписание `pg_dump` на хосте. Описание шагов — `deploy/README.md`.

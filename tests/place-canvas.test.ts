@@ -650,9 +650,9 @@ describe('канвас выставляется в топик', () => {
       canvasDate: '2026-09-28',
       sections: { tasks: tasksBlockParagraphs(gate.sent[0]?.tasks ?? []) },
     }).blocks.map((block) => visibleCanvas(block.text)).join('\n');
-    expect(text).toContain('⚪️ Классификация сигнала');
-    expect(text).toContain('🔴 Ждёт ответ');
-    expect(text).toContain('🟢 Черновик карточки');
+    expect(text).toContain('⚪️⏬ Классификация сигнала');
+    expect(text).toContain('🔴⏬ Ждёт ответ');
+    expect(text).toContain('🟢↩️ Черновик карточки');
     expect(text).not.toContain('на подтверждении');
     expect(text).not.toMatch(/⚪️ \d+ —/);
     expect(text).not.toMatch(/🟢 \d+ —/);
@@ -679,7 +679,7 @@ describe('канвас выставляется в топик', () => {
       canvasDate: '2026-09-28',
       sections: { tasks: tasksBlockParagraphs(gate.edited[0]?.home.tasks ?? []) },
     }).blocks.map((block) => visibleCanvas(block.text)).join('\n');
-    expect(redrawn).toContain('⚪️ Черновик карточки');
+    expect(redrawn).toContain('⚪️⏬ Черновик карточки');
     expect(redrawn).not.toContain('на подтверждении');
     expect(redrawn).not.toContain('🟢');
   });
@@ -1134,7 +1134,7 @@ describe('канвас выставляется в топик', () => {
     });
     expect(message.blocks.map((block) => visibleCanvas(block.text))).toEqual([
       'ПРОЕКТ: Альфа · 28.09',
-      '⚪️ Классификация сигнала ⏬',
+      '⚪️⏬ Классификация сигнала',
     ]);
   });
 
