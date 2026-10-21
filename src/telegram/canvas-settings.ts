@@ -171,6 +171,11 @@ const REPLY_FLOWS = new Set<Flow['kind']>(['field-text', 'other-hour', 'group-zo
 export const REPORT_HOUR_OTHER = 'другой час';
 export const SETTINGS_BACK_TO_CARD = '← к настройкам';
 
+/** «Назад» на смене репозитория открытого проекта стирает шаг и оставляет карточку. */
+export function repositoryChangeReturnsToCard(kind: Flow['kind']): kind is 'repos' | 'repo-login' {
+  return kind === 'repos' || kind === 'repo-login';
+}
+
 /** Часы сетки: 07–23 и 00, по шесть в ряд. «Выключить» сюда не входит. */
 export function reportHourRows(): string[][] {
   const hours: string[] = [];
@@ -804,8 +809,15 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await showCard(slot);
       return;
     }
-    if (flow.kind === 'pick-member' || flow.kind === 'field-menu' || flow.kind === 'repo-login' || flow.kind === 'repos') {
-      const next = flow.kind === 'pick-member' ? (flow.forRole ? 'rest' : 'executor') : flow.kind === 'field-menu' ? 'rest' : 'github';
+    if (flow.kind === 'repos' || flow.kind === 'repo-login') {
+      if (repositoryChangeReturnsToCard(flow.kind)) {
+        await forget(slot);
+        await showCard(slot);
+      }
+      return;
+    }
+    if (flow.kind === 'pick-member' || flow.kind === 'field-menu') {
+      const next = flow.kind === 'pick-member' ? (flow.forRole ? 'rest' : 'executor') : 'rest';
       await projectButtons(slot, next);
       return;
     }

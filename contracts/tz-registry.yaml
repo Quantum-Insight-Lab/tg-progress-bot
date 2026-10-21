@@ -1521,3 +1521,7 @@ atoms:
   R-1240: { kind: view, scope: R-001 }
   R-1241: { kind: view, scope: R-001 }
   R-1242: { kind: view, scope: R-001 }
+  # §4 проект без участника не входит в отчёт
+  R-1244: { kind: view, scope: R-001 }
+  # §5.1 «Назад» со смены репозитория
+  R-1243: { kind: view, scope: R-001 }

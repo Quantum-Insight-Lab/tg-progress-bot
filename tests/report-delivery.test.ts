@@ -346,6 +346,22 @@ describe('INV-26 личка — проекты человека, группа �
     expect(team?.payload.chat_id).toBe(chatId);
     expect(events.filter((event) => event.payload.trigger === 'schedule')).toEqual([]);
   });
+
+  it('R-1244 проект без участника не входит в командный и личный отчёт, в том числе у корня', async () => {
+    const fixture = await seed(true, true);
+    opened.push(fixture);
+    if (fixture.betaId === null) throw new Error('нет беты');
+    await sql`DELETE FROM project_members WHERE project_id = ${fixture.betaId}::uuid`.execute(fixture.db);
+    await placeSchedule(fixture.db, 'Europe/Moscow', '09:00', reportsTopicId);
+    now = new Date('2026-09-28T07:33:00.000Z');
+    const actions = createReportCommands(fixture.db, silentLogger, clock, renderReportDocuments);
+    const group = await replyToReportCommand({ type: 'supergroup', id: telegramChatId }, borisAccount, 'group-empty', actions);
+    expect(group?.text).toContain('Альфа');
+    expect(group?.text).not.toContain('Бета');
+    const root = await replyToReportCommand({ type: 'private', id: String(rootAccount.id) }, rootAccount, 'root-empty', actions);
+    expect(root?.text).toContain('Альфа');
+    expect(root?.text).not.toContain('Бета');
+  });
 });
 
 describe('INV-25 строки отчёта считаются из фактов', () => {

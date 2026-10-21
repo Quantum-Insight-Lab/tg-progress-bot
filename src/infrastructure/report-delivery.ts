@@ -54,6 +54,7 @@ import { REPORT_DAY_FIRST_HOUR, REPORT_DAY_LAST_HOUR } from '../config/constants
 import { EVENT_TYPES } from '../events/index.ts';
 import { REPORT_CANCELLED_BY_SYSTEM } from '../projections/report-tasks-line.ts';
 import { dayPeople, type DayTaskFact } from '../projections/day-people.ts';
+import { projectInReport } from '../projections/daily-report.ts';
 import { dayHourCounts, teamReportCard } from '../projections/team-report-card.ts';
 import { weekPeople, weekReportCard, type WeekTaskFact } from '../projections/week-report-card.ts';
 import { pictureDataUrl } from './canvas-picture.ts';
@@ -795,8 +796,10 @@ async function projectFacts(
     WHERE id IN (${sql.join(section.projectIds.map((id) => sql`${id}::uuid`))})
     ORDER BY id
   `.execute(db);
-  const refs = await projectsOf(db, rows.rows);
-  const tasks = await taskRows(db, section.projectIds);
+  const refs = (await projectsOf(db, rows.rows)).filter((ref) => projectInReport(ref.memberIds));
+  const keptIds = refs.map((ref) => ref.id);
+  const keptRows = rows.rows.filter((row) => keptIds.includes(row.id));
+  const tasks = await taskRows(db, keptIds);
   const events = await taskEvents(db, tasks.map((task) => task.id));
   const reasons = await reasonsOf(db, tasks.map((task) => task.id));
   const cancellers = events
@@ -808,16 +811,16 @@ async function projectFacts(
   const taskIds = tasks.map((task) => task.id);
   const declared = week || dailyTeam ? await declaredMarks(db, taskIds) : [];
   const blockedReasons = week || dailyTeam ? await blockReasons(db, taskIds) : new Map<string, string>();
-  const leads = week || dailyTeam ? await leadKeys(db, section.projectIds) : new Set<string>();
-  const members = dailyTeam || week ? await memberRows(db, section.projectIds) : [];
-  const repositoryIds = [...new Set(rows.rows.map((row) => row.repository_id).filter((id): id is string => id !== null))];
+  const leads = week || dailyTeam ? await leadKeys(db, keptIds) : new Set<string>();
+  const members = dailyTeam || week ? await memberRows(db, keptIds) : [];
+  const repositoryIds = [...new Set(keptRows.map((row) => row.repository_id).filter((id): id is string => id !== null))];
   const repositories = await repositoriesOf(db, repositoryIds, section.periodStart, section.periodEnd);
   const periodStart = new Date(section.periodStart);
   const periodEnd = new Date(section.periodEnd);
   const backlogs = await backlogsByRepository(db, repositoryIds, periodStart, periodEnd);
   const overall = combineBacklogs([...backlogs.values()]);
-  const zones = new Map(rows.rows.map((row) => [row.id, row.timezone]));
-  const divergence = await divergenceOn(db, section.projectIds, now, zones);
+  const zones = new Map(keptRows.map((row) => [row.id, row.timezone]));
+  const divergence = await divergenceOn(db, keptIds, now, zones);
   const projects = refs.map((ref) => {
     const row = rows.rows.find((item) => item.id === ref.id);
     const timezone = row?.timezone ?? 'UTC';
@@ -873,7 +876,7 @@ async function projectFacts(
     };
   });
   const dailyTasks = dailyTeam
-    ? dayTaskFacts(refs, rows.rows, tasks, events, declared, blockedReasons, leads, names, periodStart, periodEnd, now, section.timezone)
+    ? dayTaskFacts(refs, keptRows, tasks, events, declared, blockedReasons, leads, names, periodStart, periodEnd, now, section.timezone)
     : null;
   return {
     projects,
@@ -882,7 +885,7 @@ async function projectFacts(
     remainderAtEnd: overall.remainderAtEnd,
     weekColumns: week ? await completedByDay(db, repositoryIds, section.timezone, section.date) : null,
     weekTasks: week
-      ? weekTaskFacts(refs, rows.rows, tasks, events, declared, blockedReasons, leads, names, periodStart, periodEnd, now, section.timezone)
+      ? weekTaskFacts(refs, keptRows, tasks, events, declared, blockedReasons, leads, names, periodStart, periodEnd, now, section.timezone)
       : null,
     dayHours: dailyTasks === null ? null : dayHourCounts(dailyTasks.flatMap((task) => [...task.actionHours])),
     dayTasks: dailyTasks,

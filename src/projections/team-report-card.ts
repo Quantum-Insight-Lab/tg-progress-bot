@@ -1,4 +1,5 @@
 import { REPORT_DAY_FIRST_HOUR, REPORT_DAY_LAST_HOUR } from '../config/constants.ts';
+import { projectInReport } from './daily-report.ts';
 import { reportPercent, reportShareChange, type ReportBacklogRemainder, type ReportBacklogShare } from './report-backlog-block.ts';
 
 /** Репозиторий строки карточки. Названия issues сюда не кладутся. */
@@ -13,6 +14,8 @@ export interface TeamReportRepository {
 /** Проект карточки. Факты уже посчитаны. */
 export interface TeamReportProject {
   name: string;
+  /** Нет поля — проект уже отобран. Пустой список — в карточку не входит. */
+  memberIds?: readonly string[];
   tasks: { confirmed: number; created: number };
   backlog: {
     shareAtStart: ReportBacklogShare;
@@ -221,7 +224,7 @@ function shareOf(share: ReportBacklogShare, end: ReportBacklogShare, remainder: 
 
 /** Карточка из уже посчитанных фактов суток. Личный текст эта функция не заменяет. */
 export function teamReportCard(document: TeamReportInput): TeamReportCard {
-  const projects = document.projects;
+  const projects = document.projects.filter((project) => project.memberIds === undefined || projectInReport(project.memberIds));
   const without = projects.filter((project) => project.repository === null).map((project) => projectName(project.name));
   return {
     header: {
