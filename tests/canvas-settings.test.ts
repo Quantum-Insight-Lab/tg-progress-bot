@@ -31,6 +31,7 @@ import {
   reportTimeText,
   REPORT_HOUR_OTHER,
   SETTINGS_BACK_TO_CARD,
+  repositoryChangeReturnsToCard,
   reportHourRows,
   reportHourTime,
   hourReplyToDailyTime,
@@ -44,6 +45,14 @@ import {
 import { removeConfirmText } from '../src/telegram/members.ts';
 
 describe('настройки с канваса', () => {
+  it('R-1243 «Назад» со смены репозитория возвращает на карточку, без списка проектов', () => {
+    expect(repositoryChangeReturnsToCard('repos')).toBe(true);
+    expect(repositoryChangeReturnsToCard('repo-login')).toBe(true);
+    expect(repositoryChangeReturnsToCard('pick-member')).toBe(false);
+    expect(repositoryChangeReturnsToCard('field-menu')).toBe(false);
+    expect(SETTINGS_BACK_TO_CARD).toBe('← к настройкам');
+  });
+
   it('R-1143 «Назад» стирает нажатую карточку и не трогает другую', () => {
     expect(settingsCardClosed(12, 12)).toEqual({ drop: [12], forget: true });
     expect(settingsCardClosed(12, 40)).toEqual({ drop: [12], forget: false });

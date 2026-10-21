@@ -91,6 +91,29 @@ const teamText = [
 ].join('\n');
 
 describe('ежедневный отчёт', () => {
+  it('R-1244 проект без участника не входит в текст отчёта, в том числе у корня', () => {
+    const repo = {
+      repositoryId: 'aeon',
+      slug: 'org/aeon',
+      ci: 'success' as const,
+      commits: 3,
+      mergedPullRequests: 1,
+      closedIssueTitles: [],
+    };
+    const staffed = project(sensorBacklog, ['ann'], { repository: repo });
+    const empty = project({ ...archiveBacklog, projectName: 'Archecode layer' }, [], { repository: repo });
+    const loose = project({ ...archiveBacklog, projectName: 'без людей' }, []);
+    const team = dailyReport(view('team', null, [staffed, empty, loose]));
+    expect(team).toContain('Общественный сенсор');
+    expect(team).toContain('Проекты: Общественный сенсор');
+    expect(team).not.toContain('Archecode layer');
+    expect(team).not.toContain('без людей');
+    const personal = dailyReport(view('dm', 'ann', [staffed, empty, loose]));
+    expect(personal).toContain('Общественный сенсор');
+    expect(personal).not.toContain('Archecode layer');
+    expect(personal).not.toContain('без людей');
+  });
+
   it('R-1019 R-1023 «Снято» стоит под строкой «Задачи» и пропадает, когда снимать нечего', () => {
     const withRemoved = project(sensorBacklog, ['ann'], {
       tasks: { confirmed: 1, created: 2, cancelled: 1, blocked: 1 },
@@ -167,7 +190,7 @@ describe('ежедневный отчёт', () => {
   it('R-171 блоком на каждый её проект', () => {
     const draft = project(
       { ...archiveBacklog, projectName: 'Черновик', closed: [], openedNew: [] },
-      [],
+      ['draft'],
     );
     const text = dailyReport(view('team', null, [sensor, archive, draft]));
     const sensorAt = text.indexOf('Общественный сенсор');

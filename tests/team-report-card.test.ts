@@ -28,6 +28,7 @@ function project(name: string, extra: Partial<TeamReportProject> = {}): TeamRepo
     now: extra.now ?? [],
     next: extra.next ?? [],
     reasons: extra.reasons ?? [],
+    ...(extra.memberIds === undefined ? {} : { memberIds: extra.memberIds }),
     repository: extra.repository === undefined ? null : extra.repository,
   };
 }
@@ -341,6 +342,29 @@ describe('карточка командного отчёта', () => {
         ]),
       ),
     ).toThrow(/не складываются/);
+  });
+
+  it('R-1244 проект без участника в отчёт не входит, доля проекта с участником остаётся', () => {
+    const repo = { repositoryId: 'aeon', slug: 'Quantum-Insight-Lab/aeon', ci: 'success' as const, commits: 3, mergedPullRequests: 1 };
+    const backlog = {
+      shareAtStart: share(88, 12),
+      shareAtEnd: share(91, 9),
+      remainderAtEnd: { remaining: 9, total: 100 },
+      closed: [{ title: 'закрыто' }, { title: 'ещё' }],
+    };
+    const card = teamReportCard(
+      input([
+        project('Archecode layer', { memberIds: [], backlog, repository: repo }),
+        project('Rhythm layer', { memberIds: ['andrew'], backlog, repository: repo }),
+        project('пустой без репо', { memberIds: [] }),
+        project('fast-money-med', { memberIds: ['maxim'] }),
+      ]),
+    );
+    expect(card.bars.map((bar) => bar.name)).toEqual(['Rhythm layer']);
+    expect(card.bars[0]?.right).toBe('88→91%');
+    expect(card.bars[0]?.closed).toBe(2);
+    expect(card.withoutRepo).toBe('fast-money-med');
+    expect(repoLine(card.repos[0]!)).toBe('aeon → Rhythm layer 1 merged 3 комм.');
   });
 
 });

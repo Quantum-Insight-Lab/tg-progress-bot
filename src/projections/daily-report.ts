@@ -43,6 +43,11 @@ export const DAILY_REPORT_HEADING = 'За сутки';
 /** Подпись общей доли. В личке и в командном топике одно и то же слово. */
 export const ALL_PROJECTS_LABEL = 'Все проекты';
 
+/** Проект без участника в отчёт не входит. */
+export function projectInReport(memberIds: readonly string[]): boolean {
+  return memberIds.some((id) => id.trim().length > 0);
+}
+
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
@@ -62,7 +67,7 @@ export interface ReportRepositoryFacts {
 /**
  * Проект внутри отчёта.
  * `chatId` — группа, чей это проект. Чужой чат в текст не входит.
- * `memberIds` — кто видит его в личке. В командном топике блок печатается всё равно.
+ * `memberIds` — кто видит его в личке. Пустой список — проект в отчёт не входит.
  * `now` и `next` — задачи всех участников. Кому их печатать, решает адресат.
  */
 export interface DailyReportProject {
@@ -254,7 +259,7 @@ export function dailyReport(view: DailyReportView): string {
   for (const item of projects) {
     for (const task of [...item.project.now, ...item.project.next]) assigneeIdOf(task.assigneeId);
   }
-  const inChat = projects.filter((item) => item.chatId === chatId);
+  const inChat = projects.filter((item) => item.chatId === chatId && projectInReport(item.memberIds));
   const chosen = memberId === null ? inChat : inChat.filter((item) => item.memberIds.includes(memberId));
   const blocks = chosen.map((item) => projectBlock(item.project, showAssignee, audience, memberId));
   const head = [`${DAILY_REPORT_HEADING}${REPORT_BACKLOG_GAP}${dayMonth(view.date)}`];
