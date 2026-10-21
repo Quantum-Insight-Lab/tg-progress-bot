@@ -1,6 +1,6 @@
 import { InlineKeyboard, type Api } from 'grammy';
 import type { CanvasRichMessage } from '../projections/canvas-message.ts';
-import { BLOCKER_REASON_MARK, BLOCKERS_BLOCK_HEADING } from '../projections/blockers-block.ts';
+import { BLOCKER_REASON_MARK } from '../projections/blockers-block.ts';
 import { ADD_TASK_DATA, ADD_TASK_LABEL, CANVAS_SETTINGS_DATA, CANVAS_SETTINGS_LABEL } from '../projections/tasks-block.ts';
 import { silenceGroupPayload } from './bot.ts';
 import { customEmojiRejected, statusRingBlocks } from './canvas-status-ring.ts';
@@ -28,14 +28,9 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
     group = null;
   };
   const flushReasons = (): void => {
-    if (reasons.length === 0) return;
-    const summary: unknown[] = [{ type: 'bold', text: BLOCKERS_BLOCK_HEADING }];
-    for (const text of reasons) summary.push('\n', `${BLOCKER_REASON_MARK} `, text);
-    blocks.push({
-      type: 'details',
-      summary,
-      blocks: [{ type: 'paragraph', text: '' }],
-    });
+    for (const text of reasons) {
+      blocks.push({ type: 'paragraph', text: [BLOCKER_REASON_MARK, ' ', text] });
+    }
     reasons = [];
   };
   for (const block of message.blocks) {

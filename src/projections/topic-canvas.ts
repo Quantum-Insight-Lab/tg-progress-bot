@@ -91,8 +91,8 @@ function plaqueLines(project: TopicProjectView): string[] {
 }
 
 /**
- * Канвас топика: табло, причины блокеров, задачи по проектам, GitHub.
- * Картинки заменяют текстовые табло и GitHub. Строки человека, срезов и динамики нет.
+ * Канвас топика: табло, задачи по проектам, GitHub.
+ * Причины блокеров рисуются красной плашкой шапки. Картинки заменяют текстовые табло и GitHub.
  * Подписи «осталось N из M» нет. Milestone на GitHub нет.
  */
 export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, pictures: boolean, owner: string): TopicCanvasRow[] {
@@ -106,11 +106,13 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
       rows.push({ paragraph: { pieces: [{ kind: 'text', text: boardLine(project) }] }, kind: 'board' });
     }
   }
-  for (const project of projects) {
-    for (const reason of project.reasons) {
-      const text = reason.trim();
-      if (text.length === 0) continue;
-      rows.push({ paragraph: { pieces: [{ kind: 'text', text }], blockers: true }, kind: 'blockers' });
+  if (!pictures) {
+    for (const project of projects) {
+      for (const reason of project.reasons) {
+        const text = reason.trim();
+        if (text.length === 0) continue;
+        rows.push({ paragraph: { pieces: [{ kind: 'text', text }], blockers: true }, kind: 'blockers' });
+      }
     }
   }
   for (const project of projects) {
