@@ -1515,3 +1515,8 @@ atoms:
   R-1236: { kind: view, scope: R-001 }
   R-1237: { kind: view, scope: R-001 }
   R-1238: { kind: view, scope: R-001 }
+
+  # §5 пачка фактов канваса и пауза Telegram
+  R-1239: { kind: view, scope: R-001 }
+  R-1240: { kind: view, scope: R-001 }
+  R-1241: { kind: view, scope: R-001 }
