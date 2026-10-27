@@ -17,14 +17,26 @@ export interface CanvasPicture {
   github: Buffer;
 }
 
-/** Поля шапки, от которых зависит её рисунок. Плашки GitHub сюда не входят. */
+/** Поля шапки, от которых зависит её рисунок. Красный CI основной ветки сюда не входит. */
 export interface HeaderDrawing {
   projectName: string;
   share: { completed: number; remaining: number; ratio: number | null } | null;
   reasons: readonly string[];
+  github: { name: string } | null;
+  stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
+  divergence: boolean;
+  tasks: readonly unknown[];
+  plan: readonly unknown[];
 }
 
-/** Имя, темп, полоса с процентом и причины. Пустая причина рисунка не меняет. */
+function headerNotes(project: HeaderDrawing): string {
+  const pulls =
+    project.github === null ? '' : project.stalledPullRequests.map((pullRequest) => blockerPullRequestText(pullRequest)).join('\n');
+  const yellow = topicDivergenceShown(project) ? `${project.projectName.trim()}: ${DIVERGENCE_LINE}` : '';
+  return `${pulls}:${yellow}`;
+}
+
+/** Имя, темп, полоса, причины, плашки PR и жёлтая строка. Пустая причина рисунка не меняет. */
 export function headerDrawingKey(owner: string, tempo: number, projects: readonly HeaderDrawing[]): string {
   const rows = projects
     .map((project) => {
@@ -34,7 +46,7 @@ export function headerDrawingKey(owner: string, tempo: number, projects: readonl
         .map((reason) => reason.trim())
         .filter((reason) => reason.length > 0)
         .join('\n');
-      return `${project.projectName.trim()}:${shareMark}:${reasons}`;
+      return `${project.projectName.trim()}:${shareMark}:${reasons}:${headerNotes(project)}`;
     })
     .join('|');
   return `${owner.trim()}:${String(tempo)}:${rows}`;
@@ -190,9 +202,23 @@ export function boardHtml(projects: readonly TopicProjectView[], tempo: number, 
       return text.length === 0 ? [] : [`<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(text)}</div></div>`];
     }),
   );
-  const plaque = reasons.length === 0 ? '' : `<div class="plaque">${reasons.join('')}</div>`;
+  const pulls = projects.flatMap((project) =>
+    project.github === null
+      ? []
+      : project.stalledPullRequests.map(
+          (pullRequest) =>
+            `<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(blockerPullRequestText(pullRequest))}</div></div>`,
+        ),
+  );
+  const yellows = projects.flatMap((project) =>
+    topicDivergenceShown(project)
+      ? [`<div class="yellow" data-row>${escapeHtml(`${project.projectName.trim()}: ${DIVERGENCE_LINE}`)}</div>`]
+      : [],
+  );
+  const reasonPlaque = reasons.length === 0 ? '' : `<div class="plaque">${reasons.join('')}</div>`;
+  const pullPlaque = pulls.length === 0 ? '' : `<div class="plaque">${pulls.join('')}</div>`;
   return page(
-    `<div class="top" data-row><div class="who">${avatarImg(avatar)}<div class="owner">${escapeHtml(owner.trim())}</div></div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}${plaque}`,
+    `<div class="top" data-row><div class="who">${avatarImg(avatar)}<div class="owner">${escapeHtml(owner.trim())}</div></div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}${reasonPlaque}${pullPlaque}${yellows.join('')}`,
   );
 }
 
@@ -204,23 +230,15 @@ function ciCell(ci: string | null): string {
 
 export function githubHtml(projects: readonly TopicProjectView[]): string {
   const rows: string[] = [];
-  const reds: string[] = [];
-  const yellows: string[] = [];
   for (const project of projects) {
     const line = project.github;
-    if (line !== null) {
-      rows.push(
-        `<div class="reponame">${escapeHtml(line.name)}</div>${ciCell(line.ci)}<div class="count"><b>${String(line.openPullRequests)}</b> <span class="muted">PR</span></div><div class="count"><b>${String(line.commitsOnDay)}</b> <span class="muted">комм.</span></div>`,
-      );
-      for (const pullRequest of project.stalledPullRequests) {
-        reds.push(`<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(blockerPullRequestText(pullRequest))}</div></div>`);
-      }
-    }
-    if (topicDivergenceShown(project)) yellows.push(`<div class="yellow" data-row>${escapeHtml(`${project.projectName.trim()}: ${DIVERGENCE_LINE}`)}</div>`);
+    if (line === null) continue;
+    rows.push(
+      `<div class="reponame">${escapeHtml(line.name)}</div>${ciCell(line.ci)}<div class="count"><b>${String(line.openPullRequests)}</b> <span class="muted">PR</span></div><div class="count"><b>${String(line.commitsOnDay)}</b> <span class="muted">комм.</span></div>`,
+    );
   }
   const grid = rows.length === 0 ? `<div data-row>${escapeHtml(GITHUB_LINE_DISCONNECTED)}</div>` : `<div class="grid" data-row>${rows.join('')}</div>`;
-  const notes = `${reds.length === 0 ? '' : `<div class="plaque">${reds.join('')}</div>`}${yellows.join('')}`;
-  return page(`${grid}${notes}`);
+  return page(grid);
 }
 
 /** Снимок HTML той же ширины и потолка высоты, что у картинки канваса. Без Chromium — пусто. */

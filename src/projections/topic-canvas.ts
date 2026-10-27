@@ -36,7 +36,7 @@ export interface TopicCanvasRow {
 const PERCENT_SCALE = 100;
 
 /** Жёлтая строка: сигнал 3.3 или на канвасе нет ни одной задачи проекта. */
-export function topicDivergenceShown(project: TopicProjectView): boolean {
+export function topicDivergenceShown(project: { divergence: boolean; tasks: readonly unknown[]; plan: readonly unknown[] }): boolean {
   return project.divergence || (project.tasks.length === 0 && project.plan.length === 0);
 }
 
@@ -114,6 +114,19 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
         rows.push({ paragraph: { pieces: [{ kind: 'text', text }], blockers: true }, kind: 'blockers' });
       }
     }
+    for (const project of projects) {
+      if (project.github !== null) {
+        for (const plaque of plaqueLines(project)) {
+          rows.push({ paragraph: { pieces: [{ kind: 'text', text: plaque }] }, kind: 'board' });
+        }
+      }
+      if (topicDivergenceShown(project)) {
+        rows.push({
+          paragraph: { pieces: [{ kind: 'text', text: `${project.projectName.trim()}: ${DIVERGENCE_LINE}` }] },
+          kind: 'board',
+        });
+      }
+    }
   }
   for (const project of projects) {
     const tasks = tasksBlockParagraphs(project.tasks);
@@ -134,15 +147,6 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
       if (line !== null) {
         connected = true;
         rows.push({ paragraph: { pieces: [{ kind: 'text', text: line }] }, kind: 'github' });
-        for (const plaque of plaqueLines(project)) {
-          rows.push({ paragraph: { pieces: [{ kind: 'text', text: plaque }] }, kind: 'github' });
-        }
-      }
-      if (topicDivergenceShown(project)) {
-        rows.push({
-          paragraph: { pieces: [{ kind: 'text', text: `${project.projectName.trim()}: ${DIVERGENCE_LINE}` }] },
-          kind: 'github',
-        });
       }
     }
     if (!connected) {
