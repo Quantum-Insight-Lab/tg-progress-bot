@@ -30,6 +30,7 @@ import {
 import type { Task } from '../src/domain/tasks/task.ts';
 import {
   openForDismissal,
+  returnActorRole,
   TASK_TRANSITION_CHECK,
   TASK_TRANSITION_CONFIRM,
   TASK_TRANSITION_RETURN,
@@ -389,11 +390,17 @@ describe('подтвердить и вернуть', () => {
       openBlocker: false,
     });
     await expect(member.press()).rejects.toMatchObject({ code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR });
-    await expect(member.press({ act: TASK_TRANSITION_RETURN, idempotencyKey: 'cb-return-member' })).rejects.toMatchObject({
-      code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR,
-    });
     expect(member.current().status).toBe(TASK_STATUS_REVIEW);
     expect(member.rows).toEqual([]);
+    const ownReturn = await member.press({ act: TASK_TRANSITION_RETURN, idempotencyKey: 'cb-return-member' });
+    expect(ownReturn.task.status).toBe(TASK_STATUS_IN_PROGRESS);
+    expect(ownReturn.task.completedAt).toBeNull();
+    expect(member.rows[0]).toMatchObject({
+      eventType: EVENT_TYPES.TASK_RETURNED,
+      actorId: 'worker-1',
+      actorRole: TASK_ACTOR_ROLE,
+      payload: { task_id: ownReturn.task.id, returned_by: 'worker-1' },
+    });
 
     const back = pressOf(reviewTask(TASK_STATUS_REVIEW, 'lead-1'), {
       senderId: 'lead-1',
@@ -407,6 +414,8 @@ describe('подтвердить и вернуть', () => {
     expect(returned.closesBlocker).toBe(false);
     expect(back.rows[0]).toMatchObject({
       eventType: EVENT_TYPES.TASK_RETURNED,
+      actorId: 'lead-1',
+      actorRole: TASK_ACTOR_ROLE,
       payload: { task_id: returned.task.id, returned_by: 'lead-1' },
     });
 
@@ -416,6 +425,69 @@ describe('подтвердить и вернуть', () => {
         expect.objectContaining({ code: DOMAIN_ERROR.TASK_TRANSITION }),
       );
     }
+  });
+
+  it('R-1252 вернуть может исполнитель своей задачи, чужую — руководитель её проекта; подтвердить остаётся у руководителя', async () => {
+    const assignee = lead({ role: MEMBER_ROLE, actorId: 'worker-1', assigneeId: 'worker-1', leadCount: 0 });
+    expect(returnActorRole(assignee)).toBe(TASK_ACTOR_ROLE);
+    expect(transitionTask(TASK_STATUS_REVIEW, TASK_TRANSITION_RETURN, assignee).to).toBe(TASK_STATUS_IN_PROGRESS);
+    expect(() => transitionTask(TASK_STATUS_REVIEW, TASK_TRANSITION_CONFIRM, assignee)).toThrowError(
+      expect.objectContaining({ code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR }),
+    );
+
+    const assigneeLead = lead({ actorId: 'lead-1', assigneeId: 'lead-1', leadCount: 2 });
+    expect(returnActorRole(assigneeLead)).toBe(TASK_ACTOR_ROLE);
+    expect(() => transitionTask(TASK_STATUS_REVIEW, TASK_TRANSITION_CONFIRM, assigneeLead)).toThrowError(
+      expect.objectContaining({ code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR }),
+    );
+
+    const otherLead = lead({ actorId: 'lead-2', assigneeId: 'worker-1', leadCount: 2 });
+    expect(returnActorRole(otherLead)).toBe(TASK_ASSIGNEE_LEAD);
+    const byLead = pressOf(reviewTask(TASK_STATUS_REVIEW, 'worker-1'), {
+      senderId: 'lead-2',
+      role: TASK_ASSIGNEE_LEAD,
+      leadCount: 2,
+      openBlocker: true,
+    });
+    const returned = await byLead.press({ act: TASK_TRANSITION_RETURN, idempotencyKey: 'cb-other-lead' });
+    expect(returned.task.status).toBe(TASK_STATUS_IN_PROGRESS);
+    expect(byLead.rows[0]).toMatchObject({
+      eventType: EVENT_TYPES.TASK_RETURNED,
+      actorId: 'lead-2',
+      actorRole: TASK_LEAD_ACTOR_ROLE,
+      payload: { task_id: returned.task.id, returned_by: 'lead-2' },
+    });
+
+    const stranger = pressOf(reviewTask(TASK_STATUS_REVIEW, 'worker-1'), {
+      senderId: 'worker-2',
+      role: MEMBER_ROLE,
+      leadCount: 1,
+      openBlocker: false,
+    });
+    await expect(stranger.press({ act: TASK_TRANSITION_RETURN, idempotencyKey: 'cb-stranger' })).rejects.toMatchObject({
+      code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR,
+    });
+    expect(stranger.current().status).toBe(TASK_STATUS_REVIEW);
+    expect(stranger.rows).toEqual([]);
+
+    const outsider = pressOf(reviewTask(TASK_STATUS_REVIEW, 'worker-1'), {
+      senderId: 'guest-1',
+      role: null,
+      leadCount: 1,
+      openBlocker: false,
+    });
+    await expect(outsider.press({ act: TASK_TRANSITION_RETURN, idempotencyKey: 'cb-outsider' })).rejects.toMatchObject({
+      code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR,
+    });
+    expect(outsider.current().status).toBe(TASK_STATUS_REVIEW);
+    expect(outsider.rows).toEqual([]);
+
+    expect(() => returnActorRole(undefined)).toThrowError(expect.objectContaining({ code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR }));
+    expect(() => returnActorRole(lead({ actorId: '  ' }))).toThrowError(expect.objectContaining({ code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR }));
+    expect(() => returnActorRole(lead({ role: MEMBER_ROLE, leadCount: 0 }))).toThrowError(
+      expect.objectContaining({ code: DOMAIN_ERROR.TASK_CONFIRM_ACTOR }),
+    );
+    expect(confirmationFromGithub(githubFacts)).toBeNull();
   });
 
   it('INV-22 повтор того же callback не пишет второе событие и не меняет DONE', async () => {
@@ -778,10 +850,89 @@ describe('кнопки руководителя в проекте', () => {
       edit: deliver.edit,
     });
     expect(homes[2]?.tasks).toEqual([]);
+    const events = await reviewEvents(fixture.db);
+    expect(events).toEqual([
+      expect.objectContaining({ type: EVENT_TYPES.TASK_CONFIRMED, key: 'cb-done', actorRole: TASK_LEAD_ACTOR_ROLE }),
+      expect.objectContaining({
+        type: EVENT_TYPES.TASK_RETURNED,
+        key: 'cb-return',
+        actorId: fixture.veraId,
+        actorRole: TASK_LEAD_ACTOR_ROLE,
+      }),
+    ]);
     expect(parseTaskReviewData('task:confirm:7')).toEqual({ act: TASK_TRANSITION_CONFIRM, taskNumber: 7 });
     expect(parseTaskReviewData('task:return:3')).toEqual({ act: TASK_TRANSITION_RETURN, taskNumber: 3 });
     expect(parseTaskReviewData('task:mark:7')).toBeNull();
     expect(parseTaskReviewData('task:confirm:0')).toBeNull();
+  });
+});
+
+describe('вернуть исполнителем', () => {
+  const opened: { close: () => Promise<void> }[] = [];
+
+  afterEach(async () => {
+    await Promise.all(opened.splice(0).map((item) => item.close()));
+  });
+
+  it('R-1252 в базе исполнитель возвращает свою задачу, чужой участник — нет, руководитель — чужую', async () => {
+    const fixture = await seed();
+    opened.push(fixture);
+    const created = await createTaskActions(fixture.db, silentLogger, clock).create({
+      telegramUserId: String(borisAccount.id),
+      chat: TASK_TOPIC_CHAT,
+      telegramChatId,
+      topicId: borisTopic,
+      title: 'Своя к возврату',
+      idempotencyKey: 'task-return-own',
+    });
+    await markReview(fixture, borisAccount, borisTopic, created.task.number, 'cb-mark-own');
+    const actions = createTaskReviewActions(fixture.db, silentLogger, clock);
+
+    expect(
+      await replyToTaskReview(place(borisTopic), borisAccount, 'cb-confirm-member', created.task.number, TASK_TRANSITION_CONFIRM, actions),
+    ).toBeNull();
+    expect((await tasksOf(fixture.db))[0]?.status).toBe(TASK_STATUS_REVIEW);
+
+    const own = await replyToTaskReview(place(borisTopic), borisAccount, 'cb-own-return', created.task.number, TASK_TRANSITION_RETURN, actions);
+    expect(own?.applied).toBe(true);
+    expect(own?.task.status).toBe(TASK_STATUS_IN_PROGRESS);
+    expect(own?.task.completedAt).toBeNull();
+
+    await markReview(fixture, borisAccount, borisTopic, created.task.number, 'cb-mark-own-2');
+    await sql`UPDATE project_members SET role = ${MEMBER_ROLE} WHERE user_id = ${fixture.rootId}::uuid`.execute(fixture.db);
+    expect(
+      await replyToTaskReview(place(borisTopic), rootAccount, 'cb-stranger-return', created.task.number, TASK_TRANSITION_RETURN, actions),
+    ).toBeNull();
+    expect((await tasksOf(fixture.db))[0]?.status).toBe(TASK_STATUS_REVIEW);
+
+    const byLead = await replyToTaskReview(
+      place(borisTopic),
+      veraAccount,
+      'cb-lead-return',
+      created.task.number,
+      TASK_TRANSITION_RETURN,
+      actions,
+    );
+    expect(byLead?.task.status).toBe(TASK_STATUS_IN_PROGRESS);
+    expect(byLead?.task.assigneeId).toBe(fixture.borisId);
+
+    const events = await reviewEvents(fixture.db);
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: EVENT_TYPES.TASK_RETURNED,
+        key: 'cb-lead-return',
+        actorId: fixture.veraId,
+        actorRole: TASK_LEAD_ACTOR_ROLE,
+        payload: { task_id: created.task.id, returned_by: fixture.veraId },
+      }),
+      expect.objectContaining({
+        type: EVENT_TYPES.TASK_RETURNED,
+        key: 'cb-own-return',
+        actorId: fixture.borisId,
+        actorRole: TASK_ACTOR_ROLE,
+        payload: { task_id: created.task.id, returned_by: fixture.borisId },
+      }),
+    ]);
   });
 });
 

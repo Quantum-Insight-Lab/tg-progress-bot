@@ -7,7 +7,7 @@ import { type GithubFact, tasksFromGithub } from './github-origin.ts';
 import { defineUnlinked } from './github-link.ts';
 import { TASK_STATUS_DONE, type TaskStatus } from './status.ts';
 import type { Task } from './task.ts';
-import { TASK_TRANSITION_CONFIRM, TASK_TRANSITION_RETURN, transitionTask } from './transition.ts';
+import { returnActorRole, TASK_TRANSITION_CONFIRM, TASK_TRANSITION_RETURN, transitionTask } from './transition.ts';
 
 /**
  * Порт подтверждения внутри уже открытой транзакции.
@@ -48,7 +48,7 @@ export interface TaskReviewing {
   press(input: TaskReviewPress): Promise<TaskReviewResult>;
 }
 
-/** Роль руководителя в `task.confirmed` и `task.returned`. */
+/** Роль руководителя в `task.confirmed`. В `task.returned` роль считает `returnActorRole`. */
 export const TASK_LEAD_ACTOR_ROLE = TASK_ASSIGNEE_LEAD;
 
 /**
@@ -67,13 +67,14 @@ function publishReview(
     idempotencyKey: string;
     taskId: string;
     actorId: string;
+    actorRole: string;
     occurredAt: Date;
   },
 ): Promise<EmitResult> {
   const envelope = {
     source: TASK_SOURCE,
     idempotencyKey: input.idempotencyKey,
-    actor: { id: input.actorId, role: TASK_LEAD_ACTOR_ROLE },
+    actor: { id: input.actorId, role: input.actorRole },
     subject: { entity: TASK_SUBJECT, id: input.taskId },
     occurredAt: input.occurredAt,
     causationId: null,
@@ -98,7 +99,8 @@ function publishReview(
 
 /**
  * «Подтвердить» ставит `DONE`, «вернуть» возвращает задачу в `IN_PROGRESS`.
- * Право руководителя проверяет переход. Повтор того же callback второго события не пишет.
+ * «подтвердить» проверяет руководителя, «вернуть» — исполнителя своей задачи или руководителя её проекта.
+ * Повтор того же callback второго события не пишет.
  * Смерженный PR, закрытый issue и зелёный CI сюда не входят.
  */
 export async function pressTaskReview(
@@ -139,18 +141,20 @@ export async function pressTaskReview(
     return { task, eventId: prior.eventId, applied: false, closesBlocker: false };
   }
   const member = await store.membership(task.projectId, sender.id);
-  const move = transitionTask(task.status, input.act, {
+  const decision = {
     role: member === null ? '' : member.role,
     actorId: sender.id,
     assigneeId: task.assigneeId,
     leadCount: await store.leadCount(task.projectId),
     openBlocker: await store.openBlocker(task.id),
-  });
+  };
+  const move = transitionTask(task.status, input.act, decision);
   const now = clock.now();
   const published = await publishReview(journal, input.act, {
     idempotencyKey,
     taskId: task.id,
     actorId: sender.id,
+    actorRole: input.act === TASK_TRANSITION_RETURN ? returnActorRole(decision) : TASK_LEAD_ACTOR_ROLE,
     occurredAt: now,
   });
   if (published.status === 'duplicate') {

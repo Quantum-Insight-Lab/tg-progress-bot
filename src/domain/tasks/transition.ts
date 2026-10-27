@@ -1,5 +1,5 @@
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { TASK_ASSIGNEE_LEAD } from './create-task.ts';
+import { TASK_ACTOR_ROLE, TASK_ASSIGNEE_LEAD } from './create-task.ts';
 import {
   TASK_STATUS_BLOCKED,
   TASK_STATUS_CANCELLED,
@@ -19,7 +19,7 @@ export const TASK_TRANSITION_UNCHECK = 'uncheck';
 /** Подтвердить: руководитель переводит `REVIEW` в `DONE`. */
 export const TASK_TRANSITION_CONFIRM = 'confirm';
 
-/** Вернуть: руководитель возвращает `REVIEW` в работу. */
+/** Вернуть: исполнитель своей задачи или руководитель её проекта возвращает `REVIEW` в работу. */
 export const TASK_TRANSITION_RETURN = 'return';
 
 /** «В план»: задача уходит в `PLANNED` на том же канвасе. */
@@ -91,7 +91,7 @@ export function openForDismissal(status: TaskStatus): boolean {
   return status !== TASK_STATUS_DONE;
 }
 
-function leadDecision(decision: ReviewDecision | undefined, act: string): ReviewDecision {
+function leadDecision(decision: ReviewDecision | undefined): ReviewDecision {
   if (
     decision === undefined ||
     decision.role !== TASK_ASSIGNEE_LEAD ||
@@ -99,15 +99,29 @@ function leadDecision(decision: ReviewDecision | undefined, act: string): Review
     decision.actorId.trim().length === 0 ||
     decision.assigneeId.trim().length === 0
   ) {
-    const message = act === TASK_TRANSITION_RETURN ? 'вернуть может руководитель' : 'нет права подтверждать';
-    throw new DomainError(DOMAIN_ERROR.TASK_CONFIRM_ACTOR, message);
+    throw new DomainError(DOMAIN_ERROR.TASK_CONFIRM_ACTOR, 'нет права подтверждать');
   }
   return decision;
 }
 
 /**
+ * Роль в `task.returned`.
+ * Исполнитель своей задачи — `assignee`, даже если он же руководитель.
+ * Чужую задачу возвращает руководитель её проекта — `lead`.
+ */
+export function returnActorRole(decision: ReviewDecision | undefined): string {
+  if (decision === undefined || decision.actorId.trim().length === 0 || decision.assigneeId.trim().length === 0) {
+    throw new DomainError(DOMAIN_ERROR.TASK_CONFIRM_ACTOR, 'вернуть может исполнитель или руководитель');
+  }
+  if (decision.actorId === decision.assigneeId) return TASK_ACTOR_ROLE;
+  if (decision.role === TASK_ASSIGNEE_LEAD && decision.leadCount >= 1) return TASK_ASSIGNEE_LEAD;
+  throw new DomainError(DOMAIN_ERROR.TASK_CONFIRM_ACTOR, 'вернуть может исполнитель или руководитель');
+}
+
+/**
  * Единственная функция перехода статуса: таблица разрешённых пар.
  * Путь в `DONE` проверяет роль руководителя здесь, а не в обработчике кнопки.
+ * «вернуть» проверяет исполнителя своей задачи или руководителя её проекта.
  */
 export function transitionTask(from: TaskStatus, act: string, decision?: ReviewDecision): TaskTransition {
   if (!openForDismissal(from)) {
@@ -121,7 +135,7 @@ export function transitionTask(from: TaskStatus, act: string, decision?: ReviewD
     throw new DomainError(DOMAIN_ERROR.TASK_TRANSITION, 'переход статуса не разрешён');
   }
   if (to === TASK_STATUS_DONE) {
-    const lead = leadDecision(decision, act);
+    const lead = leadDecision(decision);
     if (lead.actorId === lead.assigneeId && lead.leadCount !== 1) {
       throw new DomainError(DOMAIN_ERROR.TASK_CONFIRM_ACTOR, 'нет права подтверждать');
     }
@@ -129,7 +143,7 @@ export function transitionTask(from: TaskStatus, act: string, decision?: ReviewD
       throw new DomainError(DOMAIN_ERROR.TASK_OPEN_BLOCKER, 'DONE только без открытого блокера');
     }
   } else if (act === TASK_TRANSITION_RETURN) {
-    leadDecision(decision, act);
+    returnActorRole(decision);
   }
   return {
     from,
