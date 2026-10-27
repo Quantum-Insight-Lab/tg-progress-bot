@@ -5,13 +5,13 @@ import {
   boardHtml,
   canvasPictureFresh,
   evenPictureHeight,
-  githubHtml,
   headerDrawingKey,
   headerPictureDue,
   pictureRowGroups,
 } from '../src/infrastructure/canvas-picture.ts';
 import { renderCanvasMessage } from '../src/projections/canvas-message.ts';
 import { canvasDeliveryBlocks } from '../src/telegram/canvas-message.ts';
+import { prepareTopicCanvas } from '../src/telegram/canvas-fit.ts';
 import {
   topicCanvasRows,
   topicDivergenceShown,
@@ -40,12 +40,15 @@ function project(patch: Partial<TopicProjectView> & Pick<TopicProjectView, 'proj
 
 function textOf(rows: ReturnType<typeof topicCanvasRows>): string {
   return rows
-    .map((row) =>
-      row.paragraph.pieces
-        .map((piece) => (piece.kind === 'action' ? piece.label : piece.text))
-        .join(''),
-    )
+    .map((row) => {
+      if (row.kind === 'github-table') return row.cells.map((line) => line.join(' ')).join('\n');
+      return row.paragraph.pieces.map((piece) => (piece.kind === 'action' ? piece.label : piece.text)).join('');
+    })
     .join('\n');
+}
+
+function paragraphsOf(rows: ReturnType<typeof topicCanvasRows>) {
+  return rows.flatMap((row) => (row.kind === 'github-table' ? [] : [row.paragraph]));
 }
 
 function blockType(block: unknown): string {
@@ -54,7 +57,7 @@ function blockType(block: unknown): string {
 }
 
 function callbacks(rows: ReturnType<typeof topicCanvasRows>): string[] {
-  return rows.flatMap((row) => row.paragraph.pieces.flatMap((piece) => (piece.kind === 'action' ? [piece.callbackData] : [])));
+  return paragraphsOf(rows).flatMap((paragraph) => paragraph.pieces.flatMap((piece) => (piece.kind === 'action' ? [piece.callbackData] : [])));
 }
 
 describe('канвас топика', () => {
@@ -96,7 +99,11 @@ describe('канвас топика', () => {
     expect(text).toContain(topicShareBar(80, 2));
     expect(text).toContain('progress-bot');
     expect(text).toContain('🟡 Потом');
-    expect(text).toContain('Quantum-Insight-Lab/tg-progress-bot CI 🔴');
+    expect(text).toContain('tg-progress-bot');
+    expect(text).toContain('🔴');
+    expect(text).not.toContain('Quantum-Insight-Lab/tg-progress-bot');
+    expect(text).not.toContain('GITHUB');
+    expect(text).toContain('репозиторий CI PR коммиты');
     expect(text).not.toContain('CI основной ветки красный');
     expect(text).toContain('PR #138 без движения, CI красный');
     expect(text).toContain('репозитории есть движение');
@@ -109,24 +116,25 @@ describe('канвас топика', () => {
     expect(board).toContain('class="plaque"');
     expect(board).toContain('нет доступа');
     expect(board.indexOf('class="share"')).toBeLessThan(board.indexOf('class="plaque"'));
-    expect(githubHtml(projects)).not.toContain('нет доступа');
+    expect(textOf(topicCanvasRows(projects, 0, true, 'Максим'))).not.toContain('нет доступа');
     const quiet = boardHtml([project({ projectName: 'conveyor', reasons: ['  '] })], 0, 'Максим', null);
     expect(quiet).not.toContain('class="plaque"');
     expect(quiet).not.toContain('нет доступа');
     const rows = topicCanvasRows(projects, 0, true, 'Максим');
     expect(rows.some((row) => row.kind === 'blockers')).toBe(false);
-    const delivered = canvasDeliveryBlocks(renderCanvasMessage(rows.map((row) => row.paragraph))).blocks;
+    const delivered = canvasDeliveryBlocks(renderCanvasMessage(paragraphsOf(rows))).blocks;
     expect(JSON.stringify(delivered)).not.toContain('"type":"details"');
-    expect(githubHtml(projects)).not.toContain('нет доступа');
+    expect(textOf(rows)).not.toContain('нет доступа');
   });
 
   it('R-1116 неизвестный CI — «Нет данных», без цветной точки', () => {
-    const html = githubHtml(projects);
+    const html = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(html).toContain('Нет данных');
     expect(html).not.toContain('milestone');
     expect(html).not.toContain('GITHUB');
-    expect(html).toContain('class="ci bad"');
+    expect(html).toContain('🔴');
     expect(html).not.toContain('CI основной ветки красный');
+    expect(html).not.toContain('class="ci');
   });
 
   it('R-1117 R-1118 R-1119 картинка 1080 на не выше 1440 и не чаще двух минут', () => {
@@ -161,14 +169,15 @@ describe('канвас топика', () => {
     expect(topicDivergenceShown(empty)).toBe(true);
     expect(textOf(topicCanvasRows([empty], 0, false, 'Максим'))).toContain(`conveyor: В репозитории есть движение, в задачах за сутки тишина`);
     expect(boardHtml([empty], 0, 'Максим', null)).toContain('conveyor: В репозитории есть движение, в задачах за сутки тишина');
-    expect(githubHtml([empty])).not.toContain('репозитории есть движение');
+    expect(textOf(topicCanvasRows([empty], 0, true, 'Максим'))).toContain('репозиторий не подключён');
+    expect(textOf(topicCanvasRows([empty], 0, true, 'Максим'))).not.toContain('репозитории есть движение');
     const busy = project({
       projectName: 'progress-bot',
       tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
     });
     expect(topicDivergenceShown(busy)).toBe(false);
     expect(boardHtml([busy], 0, 'Максим', null)).not.toContain('репозитории есть движение');
-    expect(githubHtml([busy])).not.toContain('репозитории есть движение');
+    expect(textOf(topicCanvasRows([busy], 0, true, 'Максим'))).not.toContain('репозитории есть движение');
   });
 
   it('R-1121 между проектами разделитель, у одного проекта его нет, пустой проект не показывается', () => {
@@ -182,7 +191,7 @@ describe('канвас топика', () => {
     expect(text).toContain('progress-bot');
     expect(text).not.toContain('conveyor');
     expect(text).not.toContain('⬇️');
-    const delivered = canvasDeliveryBlocks(renderCanvasMessage(rows.map((row) => row.paragraph))).blocks;
+    const delivered = canvasDeliveryBlocks(renderCanvasMessage(paragraphsOf(rows))).blocks;
     const kinds = delivered.map((block) => blockType(block));
     expect(kinds).not.toContain('blockquote');
     expect(kinds.filter((kind) => kind === 'divider')).toEqual(['divider']);
@@ -191,7 +200,7 @@ describe('канвас топика', () => {
     expect(JSON.stringify(delivered.slice(split + 1))).toContain('sensor');
     expect(JSON.stringify(delivered)).not.toContain('conveyor');
     const alone = canvasDeliveryBlocks(
-      renderCanvasMessage(topicCanvasRows(projects.slice(0, 1), 0, true, 'Максим').map((row) => row.paragraph)),
+      renderCanvasMessage(paragraphsOf(topicCanvasRows(projects.slice(0, 1), 0, true, 'Максим'))),
     ).blocks;
     expect(alone.map((block) => blockType(block))).not.toContain('divider');
     expect(text).toContain('⚪️⏬ Собрать');
@@ -203,8 +212,8 @@ describe('канвас топика', () => {
     expect(board).toContain('нет доступа');
     expect(board.indexOf('class="share"')).toBeLessThan(board.indexOf('нет доступа'));
     expect(board).toContain('PR #138 без движения, CI красный');
-    expect(githubHtml(projects)).not.toContain('PR #138');
-    expect(githubHtml(projects)).not.toContain('нет доступа');
+    expect(textOf(topicCanvasRows(projects, 0, true, 'Максим'))).not.toContain('PR #138');
+    expect(textOf(topicCanvasRows(projects, 0, true, 'Максим'))).not.toContain('нет доступа');
   });
 
   it('R-1103 R-1104 R-1105 пустой топик не печатает строку человека, срезы и динамику', () => {
@@ -255,11 +264,17 @@ describe('канвас топика', () => {
     const board = boardHtml(projects, 3, 'Максим', null);
     expect(board.indexOf('нет доступа')).toBeLessThan(board.indexOf('PR #138 без движения, CI красный'));
     expect(board.indexOf('PR #138 без движения, CI красный')).toBeLessThan(board.indexOf('sensor: В репозитории есть движение'));
-    expect(githubHtml(projects)).not.toContain('PR #138');
-    expect(githubHtml(projects)).not.toContain('репозитории есть движение');
+    const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
+    expect(pictured).not.toContain('PR #138');
+    expect(pictured).not.toContain('репозитории есть движение');
+    expect(pictured).toContain('tg-progress-bot 🔴 0 7');
+    expect(pictured).toContain('sensor Нет данных 2 3');
+    expect(pictured).not.toContain('M8');
+    expect(pictured).not.toContain('Quantum-Insight-Lab');
     const spoken = textOf(topicCanvasRows(projects, 0, false, 'Максим'));
-    expect(spoken.indexOf('PR #138')).toBeLessThan(spoken.indexOf('GITHUB'));
-    expect(spoken.indexOf('репозитории есть движение')).toBeLessThan(spoken.indexOf('GITHUB'));
+    expect(spoken).not.toContain('GITHUB');
+    expect(spoken.indexOf('PR #138')).toBeLessThan(spoken.indexOf('репозиторий CI PR коммиты'));
+    expect(spoken.indexOf('репозитории есть движение')).toBeLessThan(spoken.indexOf('репозиторий CI PR коммиты'));
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: ['нет доступа'] })], 3, 'Максим', null)).toContain('нет доступа');
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: ['  '] })], 3, 'Максим', null)).not.toContain('class="plaque"');
     expect(headerPictureDue(false, plain, plain)).toBe(false);
@@ -267,6 +282,44 @@ describe('канвас топика', () => {
     expect(headerPictureDue(true, plain, plain)).toBe(true);
     expect(headerPictureDue(false, undefined, answered)).toBe(false);
     expect(canvasPictureFresh(119_999, 0)).toBe(true);
+  });
+
+  it('R-1249 подвал — таблица вместо картинки GitHub', () => {
+    const prepared = prepareTopicCanvas(topicCanvasRows(projects, 0, true, 'Максим'));
+    if (prepared.status !== 'ready') throw new Error('канвас не собрался');
+    const delivered = canvasDeliveryBlocks(prepared.message).blocks;
+    const table = delivered.find((block) => blockType(block) === 'table');
+    expect(table).toMatchObject({
+      type: 'table',
+      cells: [
+        [
+          { text: 'репозиторий', is_header: true, align: 'left', valign: 'top' },
+          { text: 'CI', is_header: true, align: 'left', valign: 'top' },
+          { text: 'PR', is_header: true, align: 'left', valign: 'top' },
+          { text: 'коммиты', is_header: true, align: 'left', valign: 'top' },
+        ],
+        [
+          { text: 'tg-progress-bot', align: 'left', valign: 'top' },
+          { text: '🔴', align: 'left', valign: 'top' },
+          { text: '0', align: 'left', valign: 'top' },
+          { text: '7', align: 'left', valign: 'top' },
+        ],
+        [
+          { text: 'sensor', align: 'left', valign: 'top' },
+          { text: 'Нет данных', align: 'left', valign: 'top' },
+          { text: '2', align: 'left', valign: 'top' },
+          { text: '3', align: 'left', valign: 'top' },
+        ],
+      ],
+    });
+    expect(delivered.some((block) => blockType(block) === 'photo')).toBe(false);
+    expect(JSON.stringify(delivered)).not.toContain('PR #138');
+    expect(JSON.stringify(delivered)).not.toContain('M8');
+    const alone = prepareTopicCanvas(topicCanvasRows([], 0, false, 'Максим'));
+    if (alone.status !== 'ready') throw new Error('пустой канвас');
+    const plain = canvasDeliveryBlocks(alone.message).blocks;
+    expect(plain.some((block) => blockType(block) === 'table')).toBe(false);
+    expect(JSON.stringify(plain)).toContain('репозиторий не подключён');
   });
 
   it('R-1108 R-1109 темп ноль — это ноль, сутки чата важнее проекта', () => {

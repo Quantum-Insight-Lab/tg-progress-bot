@@ -197,11 +197,11 @@ describe('B-6 канвас уходит в топик', () => {
   });
 
   it('R-1209 R-1211 правка строк держит картинки по file_id и обе кнопки под сообщением', async () => {
-    await editCanvasMessage(bot.api, { chatId: '-1001', messageThreadId: 42 }, 9, taskParagraph, { board: 'board-file', github: 'github-file' });
+    await editCanvasMessage(bot.api, { chatId: '-1001', messageThreadId: 42 }, 9, taskParagraph, { board: 'board-file' });
     const payload = fieldsOf(calls[0]?.payload);
     const rich = payload.rich_message as { blocks: { type: string; photo?: { media: string } }[] };
     expect(rich.blocks[0]).toEqual({ type: 'photo', photo: { type: 'photo', media: 'board-file' } });
-    expect(rich.blocks[rich.blocks.length - 1]).toEqual({ type: 'photo', photo: { type: 'photo', media: 'github-file' } });
+    expect(rich.blocks.filter((block) => block.type === 'photo')).toHaveLength(1);
     expect(JSON.stringify(rich)).not.toContain('attach://');
     expect(payload.reply_markup).toEqual({
       inline_keyboard: [[
@@ -248,20 +248,19 @@ describe('причины блокеров', () => {
 });
 
 describe('картинки нажатия', () => {
-  it('R-1213 нажатие запоминает file_id табло и GitHub', () => {
+  it('R-1213 нажатие запоминает file_id шапки', () => {
     const message = {
       message_id: 77,
       rich_message: {
         blocks: [
           { type: 'photo', photo: [{ file_id: 'small' }, { file_id: 'board-file' }] },
           { type: 'paragraph', text: 'задача' },
-          { type: 'photo', photo: [{ file_id: 'github-file' }] },
         ],
       },
     };
     rememberPressedCanvasPhotos(message, '-1001');
-    expect(canvasPhotoFileIds(message)).toEqual({ board: 'board-file', github: 'github-file' });
-    expect(canvasPhotos('-1001', 77)).toEqual({ board: 'board-file', github: 'github-file' });
+    expect(canvasPhotoFileIds(message)).toEqual({ board: 'board-file' });
+    expect(canvasPhotos('-1001', 77)).toEqual({ board: 'board-file' });
   });
 });
 

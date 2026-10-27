@@ -64,8 +64,10 @@ export interface CanvasExpandableBlock {
 
 export type CanvasBlock = CanvasParagraphBlock | CanvasExpandableBlock;
 
+/** Таблица GitHub внизу канваса. Первая строка — шапка колонок. */
 export interface CanvasRichMessage {
   blocks: CanvasBlock[];
+  table?: readonly (readonly string[])[];
 }
 
 /** Галочка `- [ ]` в rich message — рисунок: у неё нет `callback_data`. */

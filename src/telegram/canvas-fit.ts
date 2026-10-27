@@ -81,22 +81,36 @@ const TOPIC_KIND: Record<TopicCanvasRow['kind'], CanvasFitKind> = {
   blockers: CANVAS_FIT_BLOCKERS,
   tasks: CANVAS_FIT_TASKS,
   github: CANVAS_FIT_KEEP,
+  'github-table': CANVAS_FIT_KEEP,
 };
+
+function topicRowChars(row: TopicCanvasRow): number {
+  if (row.kind === 'github-table') return row.cells.reduce((sum, line) => sum + line.join('').length, 0);
+  return canvasParagraphChars(row.paragraph);
+}
 
 /** Канвас топика в лимит rich message. Задачи не выкидываются. */
 export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCanvas {
   const fit = fitCanvas(
     rows.map((row) => ({
       kind: TOPIC_KIND[row.kind],
-      chars: canvasParagraphChars(row.paragraph),
+      chars: topicRowChars(row),
       blocks: 1,
     })),
   );
   if (fit.status === 'full') return { status: 'full' };
   const paragraphs: CanvasParagraph[] = [];
+  let table: readonly (readonly string[])[] | undefined;
   for (const index of fit.kept) {
     const row = rows[index];
-    if (row !== undefined) paragraphs.push(row.paragraph);
+    if (row === undefined) continue;
+    if (row.kind === 'github-table') {
+      table = row.cells;
+      continue;
+    }
+    paragraphs.push(row.paragraph);
   }
-  return { status: 'ready', shrunk: fit.shrunk, message: renderCanvasMessage(paragraphs) };
+  const message = renderCanvasMessage(paragraphs);
+  if (table !== undefined) message.table = table;
+  return { status: 'ready', shrunk: fit.shrunk, message };
 }

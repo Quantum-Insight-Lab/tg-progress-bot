@@ -259,10 +259,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     const pictures = await loadPictures(home);
     const prepared = prepareTopicCanvas(topicCanvasRows(projects, home.tempo ?? 0, pictures !== null, home.person.name));
     if (prepared.status === 'full' || pictures === null) return prepared;
-    const files: CanvasPictureFile[] = [
-      { field: 'board', data: pictures.board, name: 'board.png' },
-      { field: 'github', data: pictures.github, name: 'github.png' },
-    ];
+    const files: CanvasPictureFile[] = [{ field: 'board', data: pictures.board, name: 'board.png' }];
     return { ...prepared, files };
   };
   async function callTelegram<T>(method: string, chatId: string, messageId: number | null, run: () => Promise<T>): Promise<T> {
@@ -281,9 +278,8 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       throw error;
     }
   }
-  const pictureFiles = (pictures: { board: Buffer; github: Buffer }): CanvasPictureFile[] => [
+  const pictureFiles = (pictures: { board: Buffer }): CanvasPictureFile[] => [
     { field: 'board', data: pictures.board, name: 'board.png' },
-    { field: 'github', data: pictures.github, name: 'github.png' },
   ];
   const canvasRefresh = createCanvasRefresh<{
     key: string;
@@ -315,7 +311,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       );
       paintedHeader.set(pictureSlot(wake.home.telegramChatId, wake.messageId), headerOf(wake.home));
     },
-    same: (left, right) => left.board.equals(right.board) && left.github.equals(right.github),
+    same: (left, right) => left.board.equals(right.board),
     onPictureError(error) {
       logger.error('canvas.picture', {}, error);
     },
