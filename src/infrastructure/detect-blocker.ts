@@ -21,6 +21,7 @@ export interface DetectedBlocker {
   topicId: number;
   assigneeTelegramUserId: string;
   taskNumber: number;
+  title: string;
   day: number;
 }
 
@@ -196,6 +197,7 @@ async function detectOne(
       topicId: topic,
       assigneeTelegramUserId: row.assignee_telegram_user_id,
       taskNumber: task.number,
+      title: task.title,
       day: decision.day,
     };
   });
@@ -252,6 +254,7 @@ export async function nextUnsentBlocker(db: Kysely<Database>, assigneeId: string
     assignee_id: string;
     task_id: string;
     number: number | string;
+    title: string;
     created_at: Date | string;
     timezone: string;
     topic_id: string | null;
@@ -264,6 +267,7 @@ export async function nextUnsentBlocker(db: Kysely<Database>, assigneeId: string
            tasks.assignee_id::text AS assignee_id,
            tasks.id::text AS task_id,
            tasks.number,
+           tasks.title,
            tasks.created_at,
            projects.timezone,
            project_members.topic_id::text AS topic_id,
@@ -302,6 +306,7 @@ export async function nextUnsentBlocker(db: Kysely<Database>, assigneeId: string
     topicId: topic,
     assigneeTelegramUserId: row.assignee_telegram_user_id,
     taskNumber: taskNumber(row.number),
+    title: row.title,
     day: taskCanvasDay(createdOn, today),
   };
 }
