@@ -8,7 +8,12 @@ import { taskAddChoosingProject } from './task-add.ts';
 import { rememberTopicSpeech } from '../infrastructure/topic-speech.ts';
 
 /** Сообщение человека в топике группы. Бот, стёртая формулировка и чат без топика не считаются. */
-export function attachTopicSpeech(bot: Bot, db: Kysely<Database>, clock: Clock): void {
+export function attachTopicSpeech(
+  bot: Bot,
+  db: Kysely<Database>,
+  clock: Clock,
+  heard?: (telegramChatId: string, topicId: number) => Promise<void>,
+): void {
   bot.use(async (ctx, next) => {
     const message = ctx.message;
     const from = ctx.from;
@@ -38,7 +43,10 @@ export function attachTopicSpeech(bot: Bot, db: Kysely<Database>, clock: Clock):
       topicId > 0 &&
       topicHearsMessage(erasedDraft)
     ) {
-      await rememberTopicSpeech(db, String(chat.id), topicId, clock.now()).catch(() => undefined);
+      const counted = await rememberTopicSpeech(db, String(chat.id), topicId, clock.now())
+        .then(() => true)
+        .catch(() => false);
+      if (counted && heard !== undefined) await heard(String(chat.id), topicId).catch(() => undefined);
     }
     await next();
   });
