@@ -110,6 +110,7 @@ export function attachTaskMark(bot: Bot, actions: TaskMarking, canvas?: CanvasRe
                 assigneeId: marked.task.assigneeId,
                 causationId: marked.eventId,
                 cause: String(ctx.update.update_id),
+                ...(marked.closesBlocker ? { refreshPictures: true } : {}),
                 ...(messageId === undefined ? {} : { messageId }),
               })
           : null,

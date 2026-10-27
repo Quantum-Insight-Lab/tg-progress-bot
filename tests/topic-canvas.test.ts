@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_INTERVAL_MS, CANVAS_PICTURE_MAX_HEIGHT, CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
 import { canvasDayTimezone } from '../src/domain/shared/project-time.ts';
-import { boardHtml, canvasPictureFresh, evenPictureHeight, githubHtml, pictureRowGroups } from '../src/infrastructure/canvas-picture.ts';
+import {
+  boardHtml,
+  canvasPictureFresh,
+  evenPictureHeight,
+  githubHtml,
+  headerDrawingKey,
+  headerPictureDue,
+  pictureRowGroups,
+} from '../src/infrastructure/canvas-picture.ts';
 import { renderCanvasMessage } from '../src/projections/canvas-message.ts';
 import { canvasDeliveryBlocks } from '../src/telegram/canvas-message.ts';
 import {
@@ -206,6 +214,35 @@ describe('канвас топика', () => {
     expect(text).not.toContain('В работе');
     expect(text).not.toContain('Без исполнителя');
     expect(text).not.toMatch(/\d{2}\.\d{2} —/);
+  });
+
+  it('R-1247 новая шапка в той же правке, прежняя картинка — только если рисунок шапки тот же', () => {
+    const base = [project({ projectName: 'progress-bot', reasons: [] })];
+    const plain = headerDrawingKey('Максим', 3, base);
+    const answered = headerDrawingKey('Максим', 3, [project({ projectName: 'progress-bot', reasons: ['нет доступа'] })]);
+    const cleared = headerDrawingKey('Максим', 3, [project({ projectName: 'progress-bot', reasons: ['  '] })]);
+    const faster = headerDrawingKey('Максим', 4, base);
+    const renamed = headerDrawingKey('Анна', 3, base);
+    const otherBar = headerDrawingKey('Максим', 3, [project({ projectName: 'progress-bot', share: { completed: 1, remaining: 4, ratio: 0.2 } })]);
+    const stalled = project({
+      projectName: 'progress-bot',
+      stalledPullRequests: [{ pullRequestNumber: 138, ciRed: true }],
+      divergence: true,
+      defaultBranchCiRed: true,
+    });
+    expect(answered).not.toBe(plain);
+    expect(cleared).toBe(plain);
+    expect(faster).not.toBe(plain);
+    expect(renamed).not.toBe(plain);
+    expect(otherBar).not.toBe(plain);
+    expect(headerDrawingKey('Максим', 3, [stalled])).toBe(plain);
+    expect(boardHtml([project({ projectName: 'progress-bot', reasons: ['нет доступа'] })], 3, 'Максим', null)).toContain('нет доступа');
+    expect(boardHtml([project({ projectName: 'progress-bot', reasons: ['  '] })], 3, 'Максим', null)).not.toContain('class="plaque"');
+    expect(headerPictureDue(false, plain, plain)).toBe(false);
+    expect(headerPictureDue(false, plain, answered)).toBe(true);
+    expect(headerPictureDue(true, plain, plain)).toBe(true);
+    expect(headerPictureDue(false, undefined, answered)).toBe(false);
+    expect(canvasPictureFresh(119_999, 0)).toBe(true);
   });
 
   it('R-1108 R-1109 темп ноль — это ноль, сутки чата важнее проекта', () => {

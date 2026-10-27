@@ -149,6 +149,7 @@ export function attachBlockerAnswer(
         assigneeId: answered.task.assigneeId,
         causationId: answered.eventId,
         cause: String(ctx.update.update_id),
+        refreshPictures: true,
       });
     }
     if (answered.applied && followUp !== undefined) {
@@ -195,6 +196,7 @@ export function attachBlockerAnswer(
                 assigneeId: dismissed.task.assigneeId,
                 causationId: dismissed.eventId,
                 cause: String(ctx.update.update_id),
+                refreshPictures: true,
               })
           : null,
       );

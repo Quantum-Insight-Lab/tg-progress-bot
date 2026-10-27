@@ -30,7 +30,7 @@ import { askAfterCanvas } from './domain/tasks/detect-blocker.ts';
 import { holdsNextBlockerQuestion } from './domain/tasks/blocker-answer.ts';
 import { CANVAS_DESTINATION_TOPIC } from './domain/tasks/place-canvas.ts';
 import { createCanvasPlacement, type CanvasHome } from './infrastructure/canvas.ts';
-import { canvasTopicPlace, existingCanvasTargets } from './infrastructure/canvas-wake.ts';
+import { canvasTopicPlace, existingCanvasTargets, topicCanvasTargets } from './infrastructure/canvas-wake.ts';
 import { carryOpenCanvases } from './infrastructure/carry-canvas.ts';
 import {
   assigneeHasOpenQuestion,
@@ -85,7 +85,7 @@ import type { CanvasRichMessage } from './projections/canvas-message.ts';
 import { telegramProfilePhoto } from './telegram/profile-photo.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
 import { prepareTopicCanvas } from './telegram/canvas-fit.ts';
-import { canvasPictures } from './infrastructure/canvas-picture.ts';
+import { canvasPictures, headerDrawingKey, headerPictureDue } from './infrastructure/canvas-picture.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
 import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
 import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
@@ -225,21 +225,22 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     rememberPressedCanvasPhotos(ctx.callbackQuery?.message, ctx.chat?.id);
     return next();
   });
+  const headerOf = (home: CanvasHome): string => headerDrawingKey(home.person.name, home.tempo ?? 0, home.topicProjects ?? []);
+  const pictureSlot = (chatId: string, messageId: number): string => `${chatId}:${String(messageId)}`;
+  const paintedHeader = new Map<string, string>();
   const pictureKey = (home: CanvasHome): string => {
     const stamp = (home.topicProjects ?? [])
       .map((project) => {
-        const share = project.share;
-        const shareMark = share === null ? 'none' : `${String(share.completed)}/${String(share.remaining)}`;
         const github = project.github;
         const githubMark =
           github === null
             ? 'off'
             : `${github.owner}/${github.name}:${github.ci ?? 'unknown'}:${String(github.openPullRequests)}:${String(github.commitsOnDay)}`;
         const pulls = project.stalledPullRequests.map((pull) => `${String(pull.pullRequestNumber)}:${pull.ciRed ? '1' : '0'}`).join(',');
-        return `${project.projectId}:${project.divergence ? '1' : '0'}:${project.defaultBranchCiRed ? '1' : '0'}:${shareMark}:${githubMark}:${pulls}:${String(project.tasks.length)}:${String(project.plan.length)}`;
+        return `${project.projectId}:${project.divergence ? '1' : '0'}:${project.defaultBranchCiRed ? '1' : '0'}:${githubMark}:${pulls}:${String(project.tasks.length)}:${String(project.plan.length)}`;
       })
       .join('|');
-    return `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}:${String(home.tempo ?? 0)}:${home.person.name}:${stamp}`;
+    return `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}:${headerOf(home)}:${stamp}`;
   };
   const loadPictures = (home: CanvasHome) => {
     const projects = home.topicProjects;
@@ -312,6 +313,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           pictureFiles(pictures),
         ).then(() => undefined),
       );
+      paintedHeader.set(pictureSlot(wake.home.telegramChatId, wake.messageId), headerOf(wake.home));
     },
     same: (left, right) => left.board.equals(right.board) && left.github.equals(right.github),
     onPictureError(error) {
@@ -333,6 +335,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
             files,
           ),
         );
+        paintedHeader.set(pictureSlot(home.telegramChatId, messageId), headerOf(home));
         return { status: 'sent' as const, messageId, shrunk: painted.shrunk };
       }
       const messageId = await callTelegram('sendRichMessage', home.telegramChatId, null, () =>
@@ -350,7 +353,8 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         );
         return { status: 'edited' as const, shrunk: painted.shrunk };
       }
-      const refresh = home.refreshPictures !== false;
+      const header = headerOf(home);
+      const refresh = headerPictureDue(home.refreshPictures !== false, paintedHeader.get(pictureSlot(home.telegramChatId, messageId)), header);
       const prepared = prepareTopicCanvas(
         topicCanvasRows(projects, home.tempo ?? 0, canvasPhotos(home.telegramChatId, messageId) !== null || refresh, home.person.name),
       );
@@ -380,7 +384,11 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   let wakeReportRepository: ((repositoryId: string, eventId: string) => Promise<void>) | undefined;
   if (config.db !== undefined) {
     const database = config.db;
-    attachTopicSpeech(bot, database, config.clock);
+    const tempoRedraw: { current: ((telegramChatId: string, topicId: number) => Promise<void>) | undefined } = { current: undefined };
+    attachTopicSpeech(bot, database, config.clock, (telegramChatId, topicId) => {
+      const redraw = tempoRedraw.current;
+      return redraw === undefined ? Promise.resolve() : redraw(telegramChatId, topicId);
+    });
     const canvas = createCanvasPlacement(config.db, logger, config.clock, (chatId, messageId) =>
       callTelegram('deleteMessage', chatId, messageId, () => bot.api.deleteMessage(chatId, messageId).then(() => undefined)),
     );
@@ -586,6 +594,21 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           refreshPictures: input.refreshPictures === true,
         });
       },
+    };
+    tempoRedraw.current = async (telegramChatId, topicId) => {
+      const targets = await topicCanvasTargets(database, telegramChatId, topicId).catch(() => []);
+      await Promise.all(
+        targets.map((target) =>
+          redrawTaskCanvas.redraw({
+            projectId: target.projectId,
+            assigneeId: target.assigneeId,
+            causationId: randomUUID(),
+            cause: `tempo:${telegramChatId}:${String(topicId)}`,
+            messageId: target.messageId,
+            refreshPictures: true,
+          }),
+        ),
+      );
     };
     wakeRepository = async (repositoryId) => {
       const targets = await existingCanvasTargets(database, repositoryId);

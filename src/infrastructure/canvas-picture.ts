@@ -17,6 +17,38 @@ export interface CanvasPicture {
   github: Buffer;
 }
 
+/** Поля шапки, от которых зависит её рисунок. Плашки GitHub сюда не входят. */
+export interface HeaderDrawing {
+  projectName: string;
+  share: { completed: number; remaining: number; ratio: number | null } | null;
+  reasons: readonly string[];
+}
+
+/** Имя, темп, полоса с процентом и причины. Пустая причина рисунка не меняет. */
+export function headerDrawingKey(owner: string, tempo: number, projects: readonly HeaderDrawing[]): string {
+  const rows = projects
+    .map((project) => {
+      const share = project.share;
+      const shareMark = share === null || share.ratio === null ? 'none' : `${String(share.completed)}/${String(share.remaining)}`;
+      const reasons = project.reasons
+        .map((reason) => reason.trim())
+        .filter((reason) => reason.length > 0)
+        .join('\n');
+      return `${project.projectName.trim()}:${shareMark}:${reasons}`;
+    })
+    .join('|');
+  return `${owner.trim()}:${String(tempo)}:${rows}`;
+}
+
+/**
+ * Новая шапка нужна в этой правке.
+ * Прежняя картинка остаётся, когда рисунок шапки тот же и эта правка его не просила.
+ */
+export function headerPictureDue(requested: boolean, previous: string | undefined, next: string): boolean {
+  if (requested) return true;
+  return previous !== undefined && previous !== next;
+}
+
 const cache = new Map<string, { at: number; picture: CanvasPicture }>();
 const pageCache = new Map<string, { at: number; pages: Buffer[] }>();
 

@@ -47,6 +47,31 @@ export async function existingCanvasTargets(
   });
 }
 
+/** Висящий канвас топика. Новое сообщение отсюда не заказывается. */
+export async function topicCanvasTargets(
+  db: Kysely<Database>,
+  telegramChatId: string,
+  topicId: number,
+): Promise<CanvasWakeTarget[]> {
+  const rows = await sql<{ assignee_id: string; project_id: string; message_id: string }>`
+    SELECT DISTINCT ON (c.assignee_id)
+      c.assignee_id::text AS assignee_id,
+      c.project_id::text AS project_id,
+      c.message_id::text AS message_id
+    FROM canvases AS c
+    JOIN projects AS p ON p.id = c.project_id
+    JOIN chats AS ch ON ch.id = p.chat_id
+    WHERE ch.telegram_chat_id = ${telegramChatId}::bigint
+      AND c.topic_id = ${topicId}
+    ORDER BY c.assignee_id, c.canvas_date DESC
+  `.execute(db);
+  return rows.rows.flatMap((row) => {
+    const messageId = Number(row.message_id);
+    if (!Number.isInteger(messageId)) return [];
+    return [{ projectId: row.project_id, assigneeId: row.assignee_id, messageId }];
+  });
+}
+
 /** Куда писать «канвас заполнен», если правка картинки не влезла. */
 export async function canvasTopicPlace(
   db: Kysely<Database>,
