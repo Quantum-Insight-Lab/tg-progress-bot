@@ -1532,3 +1532,5 @@ atoms:
   R-1247: { kind: view, scope: R-001 }
   # §5 шапка: плашки PR и расхождения уходят с картинки GitHub
   R-1248: { kind: view, scope: R-001 }
+  # §5 подвал канваса: таблица вместо картинки GitHub
+  R-1249: { kind: view, scope: R-001 }

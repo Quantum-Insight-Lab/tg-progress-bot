@@ -2,7 +2,6 @@ import { createCanvasFollow } from './canvas-follow.ts';
 
 export interface CanvasPictureBytes {
   board: Buffer;
-  github: Buffer;
 }
 
 interface RefreshWake {

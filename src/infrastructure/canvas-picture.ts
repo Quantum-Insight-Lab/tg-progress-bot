@@ -10,11 +10,10 @@ import {
 import { topicDivergenceShown, type TopicProjectView } from '../projections/topic-canvas.ts';
 import { blockerPullRequestText } from '../projections/blockers-block.ts';
 import { DIVERGENCE_LINE } from '../projections/divergence-line.ts';
-import { GITHUB_LINE_DISCONNECTED, GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
+import { GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
 
 export interface CanvasPicture {
   board: Buffer;
-  github: Buffer;
 }
 
 /** Поля шапки, от которых зависит её рисунок. Красный CI основной ветки сюда не входит. */
@@ -222,25 +221,6 @@ export function boardHtml(projects: readonly TopicProjectView[], tempo: number, 
   );
 }
 
-function ciCell(ci: string | null): string {
-  if (ci === 'success') return '<div class="ci ok"><span class="dot ok"></span>CI</div>';
-  if (ci === 'failure') return '<div class="ci bad"><span class="dot bad"></span>CI</div>';
-  return `<div class="muted">${GITHUB_LINE_NO_DATA}</div>`;
-}
-
-export function githubHtml(projects: readonly TopicProjectView[]): string {
-  const rows: string[] = [];
-  for (const project of projects) {
-    const line = project.github;
-    if (line === null) continue;
-    rows.push(
-      `<div class="reponame">${escapeHtml(line.name)}</div>${ciCell(line.ci)}<div class="count"><b>${String(line.openPullRequests)}</b> <span class="muted">PR</span></div><div class="count"><b>${String(line.commitsOnDay)}</b> <span class="muted">комм.</span></div>`,
-    );
-  }
-  const grid = rows.length === 0 ? `<div data-row>${escapeHtml(GITHUB_LINE_DISCONNECTED)}</div>` : `<div class="grid" data-row>${rows.join('')}</div>`;
-  return page(grid);
-}
-
 /** Снимок HTML той же ширины и потолка высоты, что у картинки канваса. Без Chromium — пусто. */
 export async function paintHtml(html: string): Promise<Buffer | null> {
   const executablePath = process.env.CHROMIUM_PATH?.trim() ?? '';
@@ -376,7 +356,7 @@ export async function paintHtmlPages(html: string, maxHeight: number, nowMs: num
   }
 }
 
-/** Две картинки канваса. Без Chromium — пусто, сообщение остаётся текстом. Свежая картинка не пересобирается. */
+/** Картинка шапки. Без Chromium — пусто, табло остаётся текстом. Свежая картинка не пересобирается. */
 export async function canvasPictures(
   key: string,
   nowMs: number,
@@ -389,9 +369,8 @@ export async function canvasPictures(
   if (hit !== undefined && canvasPictureFresh(nowMs, hit.at)) return hit.picture;
   const bytes = await avatar().catch(() => null);
   const board = await paintHtml(boardHtml(projects, tempo, owner, bytes === null ? null : pictureDataUrl(bytes)));
-  const github = await paintHtml(githubHtml(projects));
-  if (board === null || github === null) return hit?.picture ?? null;
-  const picture = { board, github };
+  if (board === null) return hit?.picture ?? null;
+  const picture = { board };
   cache.set(key, { at: nowMs, picture });
   return picture;
 }

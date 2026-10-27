@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCanvasRefresh, type CanvasPictureBytes } from '../src/telegram/canvas-refresh.ts';
 
-const picture = (mark: string): CanvasPictureBytes => ({ board: Buffer.from(mark), github: Buffer.from(mark) });
+const picture = (mark: string): CanvasPictureBytes => ({ board: Buffer.from(mark) });
 
 function gate<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve: (value: T) => void = () => undefined;
@@ -107,7 +107,7 @@ describe('строки канваса не ждут картинку', () => {
       async editPictures() {
         return undefined;
       },
-      same: (left, right) => left.board.equals(right.board) && left.github.equals(right.github),
+      same: (left, right) => left.board.equals(right.board),
       onPictureError() {
         return undefined;
       },
@@ -189,7 +189,7 @@ describe('строки канваса не ждут картинку', () => {
       async editPictures() {
         uploads += 1;
       },
-      same: (left, right) => left.board.equals(right.board) && left.github.equals(right.github),
+      same: (left, right) => left.board.equals(right.board),
       onPictureError() {
         return undefined;
       },

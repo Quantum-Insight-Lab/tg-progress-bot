@@ -54,32 +54,42 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   }
   flushReasons();
   flush();
+  if (message.table !== undefined && message.table.length > 0) blocks.push(richTable(message.table));
   return { blocks };
 }
 
-/** Табло сверху, GitHub снизу, между ними текст. */
+/** Табло сверху, под текстом таблица GitHub. */
 export function canvasWithPictures(message: CanvasRichMessage): { blocks: unknown[] } {
-  return canvasWithPhotoMedia(message, 'attach://board', 'attach://github');
+  return canvasWithPhotoMedia(message, 'attach://board');
 }
 
-/** Уже загруженные картинки: правка строк их не снимает и файл заново не шлёт. */
+/** Уже загруженная шапка: правка строк её не снимает и файл заново не шлёт. */
 export interface CanvasPhotoIds {
   board: string;
-  github: string;
 }
 
-/** Табло и GitHub по `file_id`, без новой загрузки. */
+/** Табло по `file_id`, без новой загрузки. */
 function canvasWithFileIds(message: CanvasRichMessage, photos: CanvasPhotoIds): { blocks: unknown[] } {
-  return canvasWithPhotoMedia(message, photos.board, photos.github);
+  return canvasWithPhotoMedia(message, photos.board);
 }
 
-function canvasWithPhotoMedia(message: CanvasRichMessage, board: string, github: string): { blocks: unknown[] } {
+function richTable(cells: readonly (readonly string[])[]): unknown {
   return {
-    blocks: [
-      { type: 'photo', photo: { type: 'photo', media: board } },
-      ...canvasDeliveryBlocks(message).blocks,
-      { type: 'photo', photo: { type: 'photo', media: github } },
-    ],
+    type: 'table',
+    cells: cells.map((row, rowIndex) =>
+      row.map((text) => ({
+        text,
+        ...(rowIndex === 0 ? { is_header: true } : {}),
+        align: 'left',
+        valign: 'top',
+      })),
+    ),
+  };
+}
+
+function canvasWithPhotoMedia(message: CanvasRichMessage, board: string): { blocks: unknown[] } {
+  return {
+    blocks: [{ type: 'photo', photo: { type: 'photo', media: board } }, ...canvasDeliveryBlocks(message).blocks],
   };
 }
 
@@ -98,7 +108,7 @@ export function rememberCanvasPhotos(chatId: string, messageId: number, photos: 
   rememberedPhotos.set(photoKey(chatId, messageId), photos);
 }
 
-/** Две первые фотографии сообщения: табло и GitHub. */
+/** Первая фотография сообщения — шапка. */
 export function canvasPhotoFileIds(message: unknown): CanvasPhotoIds | null {
   if (typeof message !== 'object' || message === null || !('rich_message' in message)) return null;
   const rich = message.rich_message;
@@ -113,9 +123,8 @@ export function canvasPhotoFileIds(message: unknown): CanvasPhotoIds | null {
     ids.push(last.file_id);
   }
   const board = ids[0];
-  const github = ids[1];
-  if (board === undefined || github === undefined) return null;
-  return { board, github };
+  if (board === undefined) return null;
+  return { board };
 }
 
 /** Нажатие несёт сообщение канваса: запоминаем картинки, чтобы правка строк их не ждала. */

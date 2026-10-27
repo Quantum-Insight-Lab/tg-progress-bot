@@ -26,12 +26,11 @@ export interface TopicProjectView {
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
 }
 
-export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github';
+export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table';
 
-export interface TopicCanvasRow {
-  paragraph: CanvasParagraph;
-  kind: TopicCanvasKind;
-}
+export type TopicCanvasRow =
+  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table'> }
+  | { kind: 'github-table'; cells: readonly (readonly string[])[] };
 
 const PERCENT_SCALE = 100;
 
@@ -65,25 +64,22 @@ function boardLine(project: TopicProjectView): string {
   return `${name} ${topicShareBar(percentOf(project.share), project.share.remaining)}`;
 }
 
-function ciWord(ci: GithubLineView['ci']): string {
-  if (ci === 'success') return 'CI';
-  if (ci === 'failure') return 'CI';
-  if (ci === null || ci === 'cancelled' || ci === 'other') return GITHUB_LINE_NO_DATA;
+const GITHUB_TABLE_HEADERS = ['репозиторий', 'CI', 'PR', 'коммиты'] as const;
+
+function ciGlyph(ci: GithubLineView['ci']): string {
+  if (ci === 'success') return '🟢';
+  if (ci === 'failure') return '🔴';
   return GITHUB_LINE_NO_DATA;
 }
 
-function ciMark(ci: GithubLineView['ci']): string {
-  if (ci === 'success') return '🟢';
-  if (ci === 'failure') return '🔴';
-  return '';
-}
-
-function githubLine(project: TopicProjectView): string | null {
-  const line = project.github;
-  if (line === null) return null;
-  const mark = ciMark(line.ci);
-  const markText = mark.length === 0 ? '' : ` ${mark}`;
-  return `${line.owner}/${line.name} ${ciWord(line.ci)}${markText} · ${String(line.openPullRequests)} PR · ${String(line.commitsOnDay)} комм.`;
+function githubTableCells(projects: readonly TopicProjectView[]): readonly (readonly string[])[] {
+  const body = projects.flatMap((project) => {
+    const line = project.github;
+    if (line === null) return [];
+    return [[line.name.trim(), ciGlyph(line.ci), String(line.openPullRequests), String(line.commitsOnDay)]];
+  });
+  if (body.length === 0) return [];
+  return [GITHUB_TABLE_HEADERS, ...body];
 }
 
 function plaqueLines(project: TopicProjectView): string[] {
@@ -91,9 +87,9 @@ function plaqueLines(project: TopicProjectView): string[] {
 }
 
 /**
- * Канвас топика: табло, задачи по проектам, GitHub.
- * Причины блокеров рисуются красной плашкой шапки. Картинки заменяют текстовые табло и GitHub.
- * Подписи «осталось N из M» нет. Milestone на GitHub нет.
+ * Канвас топика: табло, задачи по проектам, таблица GitHub.
+ * Причины, плашки PR и жёлтая строка — на шапке. Картинка заменяет текстовое табло.
+ * Подписи «осталось N из M» нет. Milestone в таблице нет.
  */
 export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, pictures: boolean, owner: string): TopicCanvasRow[] {
   const rows: TopicCanvasRow[] = [];
@@ -139,19 +135,11 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
     for (const paragraph of tasks) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
     for (const paragraph of plan) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
   }
-  if (!pictures) {
-    rows.push({ paragraph: { pieces: [{ kind: 'bold', text: 'GITHUB' }] }, kind: 'github' });
-    let connected = false;
-    for (const project of projects) {
-      const line = githubLine(project);
-      if (line !== null) {
-        connected = true;
-        rows.push({ paragraph: { pieces: [{ kind: 'text', text: line }] }, kind: 'github' });
-      }
-    }
-    if (!connected) {
-      rows.push({ paragraph: { pieces: [{ kind: 'text', text: GITHUB_LINE_DISCONNECTED }] }, kind: 'github' });
-    }
+  const cells = githubTableCells(projects);
+  if (cells.length === 0) {
+    rows.push({ paragraph: { pieces: [{ kind: 'text', text: GITHUB_LINE_DISCONNECTED }] }, kind: 'github' });
+  } else {
+    rows.push({ kind: 'github-table', cells });
   }
   return rows;
 }
