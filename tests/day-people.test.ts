@@ -193,35 +193,96 @@ describe('сутки: картинка людей', () => {
     expect(dayPeopleHtml(view)).toContain('сделал:</span> четыре · три · два');
   });
 
-  it('R-1170 «сейчас:» одна самая долгая, «N-й день», с третьего дня выделен', () => {
+  it('R-1170 «N-й день», с третьего дня выделен', () => {
+    const view = dayPeople({
+      projects: ['conveyor'],
+      tasks: [task({ assignee: 'Максим', title: 'длинная', status: 'BLOCKED', day: 6, actionHours: [11] })],
+      members: ['Максим'],
+    });
+    expect(view.cards[0]?.current).toEqual([{ title: 'длинная', day: '6-й день', warn: true }]);
+    const html = dayPeopleHtml(view) ?? '';
+    expect(html).toContain('сейчас:</span> длинная <span class="warn">6-й день</span>');
+    expect(html).not.toContain('Дольше всех');
+  });
+
+  it('R-1250 «сейчас:» все текущие, не только красные, первой самая долгая', () => {
     const view = dayPeople({
       projects: ['conveyor'],
       tasks: [
         task({ assignee: 'Максим', title: 'короткая', status: 'IN_PROGRESS', day: 1, actionHours: [10] }),
-        task({ assignee: 'Максим', title: 'длинная', status: 'BLOCKED', day: 6, actionHours: [11] }),
+        task({ assignee: 'Максим', title: 'бета', status: 'REVIEW', day: 3, actionHours: [12] }),
+        task({ assignee: 'Максим', title: 'альфа', status: 'REVIEW', day: 3, actionHours: [13] }),
+        task({ assignee: 'Максим', title: 'длинная', status: 'BLOCKED', day: 16, actionHours: [11] }),
+        task({ assignee: 'Максим', title: 'потом', status: 'PLANNED', day: 20, actionHours: [14] }),
+        task({ assignee: 'Andrew', title: 'написать ТЗ на платформу', status: 'IN_PROGRESS', day: 1, actionHours: [15] }),
       ],
-      members: ['Максим'],
+      members: ['Максим', 'Andrew'],
     });
-    expect(view.cards[0]?.current).toEqual({ title: 'длинная', day: '6-й день', warn: true });
+    const maxim = view.cards.find((card) => card.name === 'Максим');
+    const andrew = view.cards.find((card) => card.name === 'Andrew');
+    expect(maxim?.current).toEqual([
+      { title: 'длинная', day: '16-й день', warn: true },
+      { title: 'альфа', day: '3-й день', warn: true },
+      { title: 'бета', day: '3-й день', warn: true },
+      { title: 'короткая', day: '1-й день', warn: false },
+    ]);
+    expect(andrew?.current).toEqual([{ title: 'написать ТЗ на платформу', day: '1-й день', warn: false }]);
     const html = dayPeopleHtml(view) ?? '';
-    expect(html).toContain('сейчас:</span> длинная');
-    expect(html).toContain('class="warn"');
-    expect(html).not.toContain('короткая');
-    expect(html).not.toContain('Дольше всех');
+    expect(html).toContain(
+      'сейчас:</span> длинная <span class="warn">16-й день</span> · альфа <span class="warn">3-й день</span> · бета <span class="warn">3-й день</span> · короткая <span class="">1-й день</span>',
+    );
+    expect(html).toContain('сейчас:</span> написать ТЗ на платформу <span class="">1-й день</span>');
+    expect(html).not.toContain('потом');
+    const none = dayPeople({
+      projects: ['conveyor'],
+      tasks: [task({ assignee: 'Яков', title: 'только план', status: 'PLANNED', actionHours: [10] })],
+      members: ['Яков'],
+    });
+    expect(none.cards[0]?.current).toEqual([]);
+    expect(dayPeopleHtml(none)).not.toContain('сейчас:');
   });
 
-  it('R-1171 «мешало:» все причины, первой причина самой долгой', () => {
+  it('R-1171 «мешало:» причины в кавычках, первой причина самой долгой', () => {
     const view = dayPeople({
       projects: ['conveyor'],
       tasks: [
-        task({ assignee: 'Максим', title: 'новая', status: 'IN_PROGRESS', day: 1, blocked: true, reason: 'короче', actionHours: [10] }),
-        task({ assignee: 'Максим', title: 'старая', status: 'DONE', day: 4, blocked: true, reason: 'дольше', actionHours: [11] }),
-        task({ assignee: 'Максим', title: 'пустая', status: 'IN_PROGRESS', day: 9, blocked: true, reason: '  ', actionHours: [12] }),
+        task({ assignee: 'Максим', title: 'новая', status: 'BLOCKED', day: 1, blocked: true, reason: 'короче', actionHours: [10] }),
+        task({ assignee: 'Максим', title: 'старая', status: 'BLOCKED', day: 4, blocked: true, reason: 'дольше', actionHours: [11] }),
+        task({ assignee: 'Максим', title: 'пустая', status: 'BLOCKED', day: 9, blocked: true, reason: '  ', actionHours: [12] }),
       ],
       members: ['Максим'],
     });
     expect(view.cards[0]?.blockedReasons).toEqual(['дольше', 'короче']);
     expect(dayPeopleHtml(view)).toContain('мешало:</span> «дольше» · «короче»');
+  });
+
+  it('R-1251 «мешало:» причины задач, которые BLOCKED сейчас', () => {
+    const view = dayPeople({
+      projects: ['conveyor'],
+      tasks: [
+        task({ assignee: 'Максим', title: 'стоит', status: 'BLOCKED', day: 16, blocked: false, reason: 'страшно' }),
+        task({ assignee: 'Максим', title: 'сегодня', status: 'BLOCKED', day: 1, blocked: true, reason: 'болел', actionHours: [10] }),
+        task({ assignee: 'Максим', title: 'ещё раз', status: 'BLOCKED', day: 2, blocked: true, reason: 'болел', actionHours: [11] }),
+        task({ assignee: 'Максим', title: 'вышла', status: 'IN_PROGRESS', day: 4, blocked: true, reason: 'ушла', actionHours: [12] }),
+        task({ assignee: 'Максим', title: 'снята', status: 'DONE', day: 8, blocked: true, reason: 'была', actionHours: [13] }),
+        task({ assignee: 'Максим', title: 'без слов', status: 'BLOCKED', day: 9, blocked: false, reason: '   ' }),
+      ],
+      members: ['Максим'],
+    });
+    expect(view.cards[0]?.blocked).toBe(4);
+    expect(view.cards[0]?.blockedWord).toBe('блока');
+    expect(view.cards[0]?.blockedReasons).toEqual(['страшно', 'болел']);
+    const html = dayPeopleHtml(view) ?? '';
+    expect(html).toContain('мешало:</span> «страшно» · «болел»');
+    expect(html).not.toContain('ушла');
+    expect(html).not.toContain('была');
+    const quiet = dayPeople({
+      projects: ['conveyor'],
+      tasks: [task({ assignee: 'Andrew', title: 'в работе', status: 'IN_PROGRESS', day: 1, actionHours: [10] })],
+      members: ['Andrew'],
+    });
+    expect(quiet.cards[0]?.blockedReasons).toEqual([]);
+    expect(dayPeopleHtml(quiet)).not.toContain('мешало:');
   });
 
   it('R-1223 «ждёт подтверждения:» одна задача и часы; руководитель не ждёт', () => {

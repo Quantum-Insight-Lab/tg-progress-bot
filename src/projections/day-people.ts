@@ -4,6 +4,7 @@ import { dayHourCounts, dayHourLabels, dayHourSpan } from './team-report-card.ts
 
 const IN_PROGRESS = 'IN_PROGRESS';
 const BLOCKED = 'BLOCKED';
+const REVIEW = 'REVIEW';
 const LEGEND = 'штрих = час, когда человек двигал задачи; ярче — больше действий';
 
 /** Задача суток. Часы действий уже внутри окна, исполнитель — он. */
@@ -40,7 +41,7 @@ export interface DayPersonCard {
   blockedWord: string | null;
   did: string | null;
   didMore: string | null;
-  current: { title: string; day: string; warn: boolean } | null;
+  current: readonly { title: string; day: string; warn: boolean }[];
   blockedReasons: readonly string[];
   waiting: { title: string; hours: number } | null;
 }
@@ -67,7 +68,8 @@ interface PersonFold {
   created: number;
   blocked: number;
   standing: { title: string; day: number }[];
-  blocks: { day: number; reason: string | null }[];
+  current: { title: string; day: number }[];
+  blocks: { title: string; day: number; reason: string | null }[];
   checked: { title: string; at: number }[];
   waits: { title: string; hours: number }[];
 }
@@ -120,6 +122,7 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
         created: 0,
         blocked: 0,
         standing: [],
+        current: [],
         blocks: [],
         checked: [],
         waits: [],
@@ -129,16 +132,18 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
     person.hours.push(...task.actionHours);
     if (task.created) person.created += 1;
     if (task.confirmed) person.confirmed += 1;
-    if (task.blocked) {
-      person.blocked += 1;
-      person.blocks.push({ day: task.day, reason: task.reason });
-    }
+    if (task.blocked) person.blocked += 1;
+    if (task.status === BLOCKED) person.blocks.push({ title: task.title.trim(), day: task.day, reason: task.reason });
     if (worked(task) && !person.seen.has(task.project)) {
       person.seen.add(task.project);
       person.projects.push(task.project);
     }
-    if (task.status === IN_PROGRESS || task.status === BLOCKED) {
-      person.standing.push({ title: task.title.trim(), day: task.day });
+    const title = task.title.trim();
+    if (title.length > 0 && (task.status === IN_PROGRESS || task.status === BLOCKED)) {
+      person.standing.push({ title, day: task.day });
+    }
+    if (title.length > 0 && (task.status === IN_PROGRESS || task.status === BLOCKED || task.status === REVIEW)) {
+      person.current.push({ title, day: task.day });
     }
     if (task.checkedAt !== null) person.checked.push({ title: task.title.trim(), at: task.checkedAt });
     if (!task.lead && task.openWait !== null && task.openWait >= millisecondsPerHour()) {
@@ -151,18 +156,14 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
   return [...people.values()];
 }
 
-function longest(standing: readonly PersonFold['standing'][number][]): PersonFold['standing'][number] | null {
-  let best: PersonFold['standing'][number] | null = null;
-  for (const task of standing) {
-    if (best === null || task.day > best.day) best = task;
-  }
-  return best;
+function byLongestDay(left: { day: number; title: string }, right: { day: number; title: string }): number {
+  return right.day - left.day || left.title.localeCompare(right.title, 'ru');
 }
 
 function reasonsOf(blocks: readonly PersonFold['blocks'][number][]): string[] {
   const reasons: string[] = [];
   const seen = new Set<string>();
-  const ordered = [...blocks].sort((left, right) => right.day - left.day);
+  const ordered = [...blocks].sort(byLongestDay);
   for (const block of ordered) {
     const reason = block.reason?.trim() ?? '';
     if (reason.length === 0 || seen.has(reason)) continue;
@@ -198,8 +199,8 @@ function tempoOf(hours: readonly number[]): number {
 
 function cardOf(person: PersonFold, avatars: ReadonlyMap<string, string> | undefined): DayPersonCard {
   const counts = dayHourCounts(person.hours);
-  const current = longest(person.standing);
   const done = didLine(person.checked);
+  const current = [...person.current].sort(byLongestDay);
   return {
     avatar: avatarOf(person.name, avatars),
     name: person.name,
@@ -213,7 +214,7 @@ function cardOf(person: PersonFold, avatars: ReadonlyMap<string, string> | undef
     blockedWord: person.blocked > 0 ? blockWord(person.blocked) : null,
     did: done.did,
     didMore: done.didMore,
-    current: current === null ? null : { title: current.title, day: taskDayMark(current.day), warn: current.day >= STALE_DAYS },
+    current: current.map((task) => ({ title: task.title, day: taskDayMark(task.day), warn: task.day >= STALE_DAYS })),
     blockedReasons: reasonsOf(person.blocks),
     waiting: waiting(person.waits),
   };

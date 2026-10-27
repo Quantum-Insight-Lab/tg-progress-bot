@@ -876,7 +876,7 @@ async function projectFacts(
     };
   });
   const dailyTasks = dailyTeam
-    ? dayTaskFacts(refs, keptRows, tasks, events, declared, blockedReasons, leads, names, periodStart, periodEnd, now, section.timezone)
+    ? dayTaskFacts(refs, keptRows, tasks, events, declared, reasons, leads, names, periodStart, periodEnd, now, section.timezone)
     : null;
   return {
     projects,
@@ -1025,7 +1025,7 @@ function dayTaskFacts(
       const blocked = enteredBlocked && statusAtStart !== TASK_STATUS_BLOCKED;
       const lead = leads.has(`${ref.id}:${task.assignee_id}`);
       const waiting = !lead && task.status === TASK_STATUS_REVIEW && lastCheck !== null ? now.getTime() - lastCheck.getTime() : null;
-      const reason = blocked ? (blockReason.get(task.id)?.trim() ?? '') : '';
+      const reason = task.status === TASK_STATUS_BLOCKED ? (blockReason.get(task.id)?.trim() ?? '') : '';
       facts.push({
         project,
         assignee,
