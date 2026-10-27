@@ -27,7 +27,8 @@
 | --- | --- | --- | --- | --- |
 | `task.created` | tasks | исполнитель | новая задача в «Задачах» | A-1 |
 | `task.checked`, `task.unchecked` | tasks | исполнитель | задача входит в `REVIEW` и выходит из него | A-2, A-3 |
-| `task.confirmed`, `task.returned` | tasks | руководитель | `DONE` или возврат в работу | A-4, A-5 |
+| `task.confirmed` | tasks | руководитель | `DONE` | A-4 |
+| `task.returned` | tasks | исполнитель своей задачи или руководитель её проекта | возврат в работу | A-5 |
 | `task.planned`, `task.resumed` | tasks | исполнитель | задача уходит в план и возвращается | A-6, A-7 |
 | `task.prioritized` | tasks | исполнитель | приоритет и порядок плана | A-8 |
 | `task.cancelled` | tasks | исполнитель, руководитель, система | задача уходит с канваса | A-9, A-25 |
