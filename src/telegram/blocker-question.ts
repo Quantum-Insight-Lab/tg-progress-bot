@@ -4,9 +4,9 @@ import { blockerQuestionText, noBlockerButton, privateBlockerQuestionText } from
 /** Вопрос в личку: тот же текст, без кнопки и без топика. */
 export async function sendPrivateBlockerQuestion(
   api: Pick<Api, 'sendMessage'>,
-  input: { telegramUserId: string; taskNumber: number; day: number; projectName: string },
+  input: { telegramUserId: string; title: string; day: number; projectName: string },
 ): Promise<number> {
-  const sent = await api.sendMessage(input.telegramUserId, privateBlockerQuestionText(input.taskNumber, input.day, input.projectName), {
+  const sent = await api.sendMessage(input.telegramUserId, privateBlockerQuestionText(input.title, input.day, input.projectName), {
     disable_notification: true,
   });
   return sent.message_id;
@@ -21,11 +21,11 @@ export function privateChatMissing(error: unknown): boolean {
 /** Вопрос о блокере в топик исполнителя: текст и кнопка «нет блокера». */
 export async function sendBlockerQuestion(
   api: Pick<Api, 'sendMessage'>,
-  input: { chatId: string; messageThreadId: number; taskNumber: number; day: number; projectName: string },
+  input: { chatId: string; messageThreadId: number; taskNumber: number; title: string; day: number; projectName: string },
 ): Promise<number> {
   const button = noBlockerButton(input.taskNumber);
   const keyboard = new InlineKeyboard().text(button.label, button.callbackData);
-  const sent = await api.sendMessage(input.chatId, blockerQuestionText(input.taskNumber, input.day, input.projectName), {
+  const sent = await api.sendMessage(input.chatId, blockerQuestionText(input.title, input.day, input.projectName), {
     message_thread_id: input.messageThreadId,
     reply_markup: keyboard,
     disable_notification: false,

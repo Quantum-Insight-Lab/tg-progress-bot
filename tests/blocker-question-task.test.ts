@@ -54,21 +54,21 @@ describe('вопрос о блокере', () => {
     await Promise.all(opened.splice(0).map((item) => item.close()));
   });
 
-  it('R-1016 перед номером стоит слово «задача»', () => {
-    expect(blockerQuestionText(2, 4, 'progress-bot')).toBe('progress-bot: задача 2 не двигается 4-й день, что мешает?');
+  it('R-1016 перед названием стоит слово «задача», у старого вопроса — перед номером', () => {
+    expect(blockerQuestionText('Сигнал', 4, 'progress-bot')).toBe('progress-bot: задача «Сигнал» не двигается 4-й день, что мешает?');
     expect(parseBlockerQuestion('progress-bot: задача 2 не двигается 4-й день, что мешает?')).toEqual({
       taskNumber: 2,
       day: 4,
     });
   });
 
-  it('R-1011 в вопросе о блокере, кроме номера, стоит имя проекта', () => {
-    const text = blockerQuestionText(1, 3, 'ЭКГ-патч');
-    expect(text).toBe('ЭКГ-патч: задача 1 не двигается 3-й день, что мешает?');
-    expect(parseBlockerQuestion(text)).toEqual({ taskNumber: 1, day: 3 });
-    expect(blockerQuestionText(7, 3)).toBe('задача 7 не двигается 3-й день, что мешает?');
-    expect(parseBlockerQuestion(privateBlockerQuestionText(2, 4, 'progress-bot'))).toEqual({
-      taskNumber: 2,
+  it('R-1011 в вопросе о блокере стоит имя проекта', () => {
+    const text = blockerQuestionText('Схема', 3, 'ЭКГ-патч');
+    expect(text).toBe('ЭКГ-патч: задача «Схема» не двигается 3-й день, что мешает?');
+    expect(parseBlockerQuestion(text)).toEqual({ taskNumber: null, day: 3 });
+    expect(blockerQuestionText('Ждёт', 3)).toBe('задача «Ждёт» не двигается 3-й день, что мешает?');
+    expect(parseBlockerQuestion(privateBlockerQuestionText('Сигнал', 4, 'progress-bot'))).toEqual({
+      taskNumber: null,
       day: 4,
     });
     expect(parseBlockerQuestion('progress-bot: задача 2 не двигается 4-й день, что мешает?')).toEqual({
@@ -79,6 +79,17 @@ describe('вопрос о блокере', () => {
       taskNumber: 2,
       day: 4,
     });
+  });
+
+  it('R-1253 вопрос называет задачу текстом с канваса, старый вопрос с номером остаётся вопросом', () => {
+    const topic = blockerQuestionText('Классификация сигнала', 16, 'Альфа');
+    const direct = privateBlockerQuestionText('Классификация сигнала', 16, 'Альфа');
+    expect(topic).toBe('Альфа: задача «Классификация сигнала» не двигается 16-й день, что мешает?');
+    expect(direct).toBe(`${topic}\nОтветьте реплаем на это сообщение.`);
+    expect(parseBlockerQuestion(topic)).toEqual({ taskNumber: null, day: 16 });
+    expect(parseBlockerQuestion(direct)).toEqual({ taskNumber: null, day: 16 });
+    expect(parseBlockerQuestion('задача 7 не двигается 16-й день, что мешает?')).toEqual({ taskNumber: 7, day: 16 });
+    expect(blockerQuestionText('Классификация сигнала', 16)).toBe('задача «Классификация сигнала» не двигается 16-й день, что мешает?');
   });
 
   it('INV-11 R-1012 R-1013 R-1014 R-1015 вопрос относится к задаче, о которой задан', async () => {
@@ -178,7 +189,7 @@ describe('вопрос о блокере', () => {
       borisAccount,
       'update-alpha',
       'ждёт схему',
-      { messageId: alphaMessage, text: blockerQuestionText(1, 3, 'Альфа'), fromBot: true },
+      { messageId: alphaMessage, text: blockerQuestionText(alphaTask.task.title, 3, 'Альфа'), fromBot: true },
       actions,
     );
     expect(declared?.task.projectId).toBe(alpha.project.id);

@@ -15,7 +15,7 @@ describe('вопрос о блокере в личку', () => {
     } satisfies Pick<Api, 'sendMessage'>;
     const messageId = await sendPrivateBlockerQuestion(api, {
       telegramUserId: '7620103880',
-      taskNumber: 7,
+      title: 'Классификация сигнала',
       day: 3,
       projectName: 'Rhythm layer',
     });
@@ -23,12 +23,13 @@ describe('вопрос о блокере в личку', () => {
     expect(calls).toEqual([
       {
         chat: '7620103880',
-        text: privateBlockerQuestionText(7, 3, 'Rhythm layer'),
+        text: privateBlockerQuestionText('Классификация сигнала', 3, 'Rhythm layer'),
         extra: { disable_notification: true },
       },
     ]);
     expect(calls[0]?.text).toContain('Rhythm layer');
-    expect(calls[0]?.text).toContain('задача 7');
+    expect(calls[0]?.text).toContain('задача «Классификация сигнала»');
+    expect(calls[0]?.text).toContain('3-й день');
   });
 
   it('R-1068 следующий вопрос ждёт ответа на предыдущий', () => {

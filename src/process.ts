@@ -643,7 +643,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       try {
         messageId = await sendPrivateBlockerQuestion(bot.api, {
           telegramUserId: hit.assigneeTelegramUserId,
-          taskNumber: hit.taskNumber,
+          title: hit.title,
           day: hit.day,
           projectName: hit.projectName,
         });
@@ -653,6 +653,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           chatId: hit.telegramChatId,
           messageThreadId: hit.topicId,
           taskNumber: hit.taskNumber,
+          title: hit.title,
           day: hit.day,
           projectName: hit.projectName,
         });
