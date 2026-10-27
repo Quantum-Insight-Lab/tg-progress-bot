@@ -297,9 +297,14 @@ function dayPersonHtml(card: DayPersonCard): string {
     const more = card.didMore === null ? '' : ` <span class="muted">${escapeHtml(card.didMore)}</span>`;
     lines.push(`<div><span class="muted">сделал:</span> ${escapeHtml(card.did)}${more}</div>`);
   }
-  if (card.current !== null) {
-    const day = `<span class="${card.current.warn ? 'warn' : ''}">${escapeHtml(card.current.day)}</span>`;
-    lines.push(`<div><span class="muted">сейчас:</span> ${escapeHtml(card.current.title)} ${day}</div>`);
+  if (card.current.length > 0) {
+    const tasks = card.current
+      .map((task) => {
+        const day = `<span class="${task.warn ? 'warn' : ''}">${escapeHtml(task.day)}</span>`;
+        return `${escapeHtml(task.title)} ${day}`;
+      })
+      .join(' · ');
+    lines.push(`<div><span class="muted">сейчас:</span> ${tasks}</div>`);
   }
   if (card.blockedReasons.length > 0) {
     const reasons = card.blockedReasons.map((reason) => `«${escapeHtml(reason)}»`).join(' · ');
