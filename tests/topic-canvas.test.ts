@@ -109,14 +109,14 @@ describe('канвас топика', () => {
     expect(board).toContain('class="plaque"');
     expect(board).toContain('нет доступа');
     expect(board.indexOf('class="share"')).toBeLessThan(board.indexOf('class="plaque"'));
-    expect(board).not.toContain('PR #138');
+    expect(githubHtml(projects)).not.toContain('нет доступа');
     const quiet = boardHtml([project({ projectName: 'conveyor', reasons: ['  '] })], 0, 'Максим', null);
     expect(quiet).not.toContain('class="plaque"');
+    expect(quiet).not.toContain('нет доступа');
     const rows = topicCanvasRows(projects, 0, true, 'Максим');
     expect(rows.some((row) => row.kind === 'blockers')).toBe(false);
     const delivered = canvasDeliveryBlocks(renderCanvasMessage(rows.map((row) => row.paragraph))).blocks;
     expect(JSON.stringify(delivered)).not.toContain('"type":"details"');
-    expect(githubHtml(projects)).toContain('PR #138 без движения, CI красный');
     expect(githubHtml(projects)).not.toContain('нет доступа');
   });
 
@@ -160,12 +160,14 @@ describe('канвас топика', () => {
     const empty = project({ projectName: 'conveyor', share: null, github: null });
     expect(topicDivergenceShown(empty)).toBe(true);
     expect(textOf(topicCanvasRows([empty], 0, false, 'Максим'))).toContain(`conveyor: В репозитории есть движение, в задачах за сутки тишина`);
-    expect(githubHtml([empty])).toContain('conveyor: В репозитории есть движение, в задачах за сутки тишина');
+    expect(boardHtml([empty], 0, 'Максим', null)).toContain('conveyor: В репозитории есть движение, в задачах за сутки тишина');
+    expect(githubHtml([empty])).not.toContain('репозитории есть движение');
     const busy = project({
       projectName: 'progress-bot',
       tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
     });
     expect(topicDivergenceShown(busy)).toBe(false);
+    expect(boardHtml([busy], 0, 'Максим', null)).not.toContain('репозитории есть движение');
     expect(githubHtml([busy])).not.toContain('репозитории есть движение');
   });
 
@@ -200,8 +202,8 @@ describe('канвас топика', () => {
     expect(board).toContain('class="plaque"');
     expect(board).toContain('нет доступа');
     expect(board.indexOf('class="share"')).toBeLessThan(board.indexOf('нет доступа'));
-    expect(board).not.toContain('PR #138');
-    expect(githubHtml(projects)).toContain('PR #138 без движения, CI красный');
+    expect(board).toContain('PR #138 без движения, CI красный');
+    expect(githubHtml(projects)).not.toContain('PR #138');
     expect(githubHtml(projects)).not.toContain('нет доступа');
   });
 
@@ -236,6 +238,28 @@ describe('канвас топика', () => {
     expect(renamed).not.toBe(plain);
     expect(otherBar).not.toBe(plain);
     expect(headerDrawingKey('Максим', 3, [stalled])).toBe(plain);
+    const working = project({
+      projectName: 'progress-bot',
+      tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
+      github: { owner: 'org', name: 'repo', ci: 'success', openPullRequests: 1, commitsOnDay: 0, milestone: null },
+    });
+    const moved = project({
+      ...working,
+      stalledPullRequests: [{ pullRequestNumber: 138, ciRed: true }],
+    });
+    const quietRepo = project({ ...working, divergence: true });
+    const redMain = project({ ...working, defaultBranchCiRed: true });
+    expect(headerDrawingKey('Максим', 3, [moved])).not.toBe(headerDrawingKey('Максим', 3, [working]));
+    expect(headerDrawingKey('Максим', 3, [quietRepo])).not.toBe(headerDrawingKey('Максим', 3, [working]));
+    expect(headerDrawingKey('Максим', 3, [redMain])).toBe(headerDrawingKey('Максим', 3, [working]));
+    const board = boardHtml(projects, 3, 'Максим', null);
+    expect(board.indexOf('нет доступа')).toBeLessThan(board.indexOf('PR #138 без движения, CI красный'));
+    expect(board.indexOf('PR #138 без движения, CI красный')).toBeLessThan(board.indexOf('sensor: В репозитории есть движение'));
+    expect(githubHtml(projects)).not.toContain('PR #138');
+    expect(githubHtml(projects)).not.toContain('репозитории есть движение');
+    const spoken = textOf(topicCanvasRows(projects, 0, false, 'Максим'));
+    expect(spoken.indexOf('PR #138')).toBeLessThan(spoken.indexOf('GITHUB'));
+    expect(spoken.indexOf('репозитории есть движение')).toBeLessThan(spoken.indexOf('GITHUB'));
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: ['нет доступа'] })], 3, 'Максим', null)).toContain('нет доступа');
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: ['  '] })], 3, 'Максим', null)).not.toContain('class="plaque"');
     expect(headerPictureDue(false, plain, plain)).toBe(false);
