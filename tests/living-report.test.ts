@@ -14,7 +14,7 @@ import {
 } from '../src/domain/projects/living-report.ts';
 import { EVENT_TYPES, type EventJournal, type EventRow } from '../src/events/index.ts';
 import { teamReportWindows } from '../src/infrastructure/zoned-day.ts';
-import { reportFramesRejected } from '../src/telegram/report.ts';
+import { reportFramesRejected, reportMessageMissing } from '../src/telegram/report.ts';
 
 const CAUSE = '00000000-0000-4000-8000-000000000001';
 const CHAT = 'chat-1';
@@ -117,6 +117,8 @@ describe('живая карточка командного отчёта', () => 
     expect(stored.rows.some((row) => row.eventType === EVENT_TYPES.REPORT_POSTED)).toBe(false);
     const rejected = Object.assign(new Error('Bad Request: message to edit not found'), { error_code: 400 });
     expect(reportFramesRejected(rejected)).toBe(true);
+    expect(reportMessageMissing(Object.assign(new Error('Bad Request: message to delete not found'), { error_code: 400 }))).toBe(true);
+    expect(reportMessageMissing(rejected)).toBe(false);
     expect(reportFramesRejected(Object.assign(new Error('message is not modified'), { error_code: 400 }))).toBe(false);
     expect(reportFramesRejected(Object.assign(new Error('Too Many Requests'), { error_code: 429 }))).toBe(false);
   });

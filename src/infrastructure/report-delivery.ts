@@ -990,6 +990,7 @@ function dayTaskFacts(
       if (assignee.length === 0) continue;
       const own = byTask.get(task.id) ?? [];
       const hours: number[] = [];
+      let acted = false;
       let created = during(instantOf(task.created_at), periodStart, periodEnd);
       let statusAtStart: string | null = TASK_STATUS_IN_PROGRESS;
       let enteredBlocked = false;
@@ -999,6 +1000,7 @@ function dayTaskFacts(
       for (const event of own) {
         if (event.type === EVENT_TYPES.TASK_CREATED) {
           created = during(event.at, periodStart, periodEnd);
+          if (created) acted = true;
           const hour = hourInWindow(event.at, periodStart, periodEnd, zone);
           if (hour !== null) hours.push(hour);
           continue;
@@ -1008,7 +1010,8 @@ function dayTaskFacts(
           if (event.at.getTime() < periodStart.getTime()) statusAtStart = next;
           else if (during(event.at, periodStart, periodEnd) && next === TASK_STATUS_BLOCKED) enteredBlocked = true;
         }
-        if (PERSON_ACTIONS.has(event.type)) {
+        if (PERSON_ACTIONS.has(event.type) && during(event.at, periodStart, periodEnd)) {
+          acted = true;
           const hour = hourInWindow(event.at, periodStart, periodEnd, zone);
           if (hour !== null) hours.push(hour);
         }
@@ -1019,6 +1022,7 @@ function dayTaskFacts(
         }
       }
       for (const at of declaredByTask.get(task.id) ?? []) {
+        if (during(at, periodStart, periodEnd)) acted = true;
         const hour = hourInWindow(at, periodStart, periodEnd, zone);
         if (hour !== null) hours.push(hour);
       }
@@ -1037,6 +1041,7 @@ function dayTaskFacts(
         confirmed,
         blocked,
         actionHours: hours,
+        acted,
         checkedAt,
         openWait: waiting !== null && waiting >= 0 ? waiting : null,
         lead,

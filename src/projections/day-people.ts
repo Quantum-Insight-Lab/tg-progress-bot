@@ -19,6 +19,8 @@ export interface DayTaskFact {
   confirmed: boolean;
   blocked: boolean;
   actionHours: readonly number[];
+  /** Действие за сутки в любой час. Окно 9–21 его не отсекает. */
+  acted: boolean;
   /** Момент `task.checked` за сутки. Нет отметки — null. */
   checkedAt: number | null;
   /** Сколько миллисекунд задача ждёт подтверждения. Нет ожидания — null. */
@@ -64,6 +66,7 @@ interface PersonFold {
   projects: string[];
   seen: Set<string>;
   hours: number[];
+  moved: boolean;
   confirmed: number;
   created: number;
   blocked: number;
@@ -94,7 +97,7 @@ function millisecondsPerHour(): number {
 }
 
 function worked(task: DayTaskFact): boolean {
-  return task.actionHours.length > 0 || task.status === IN_PROGRESS || task.status === BLOCKED;
+  return task.acted || task.actionHours.length > 0 || task.status === IN_PROGRESS || task.status === BLOCKED;
 }
 
 function ticksOf(counts: readonly number[]): ('zero' | 'dim' | 'peak')[] {
@@ -118,6 +121,7 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
         projects: [],
         seen: new Set(),
         hours: [],
+        moved: false,
         confirmed: 0,
         created: 0,
         blocked: 0,
@@ -130,6 +134,7 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
       people.set(name, person);
     }
     person.hours.push(...task.actionHours);
+    if (task.acted || task.actionHours.length > 0) person.moved = true;
     if (task.created) person.created += 1;
     if (task.confirmed) person.confirmed += 1;
     if (task.blocked) person.blocked += 1;
@@ -221,7 +226,7 @@ function cardOf(person: PersonFold, avatars: ReadonlyMap<string, string> | undef
 }
 
 function hasCard(person: PersonFold): boolean {
-  return tempoOf(person.hours) > 0 || person.standing.length > 0;
+  return person.moved || person.standing.length > 0;
 }
 
 /** Карточки людей суток. Темп — целое число действий внутри окна часов. */
