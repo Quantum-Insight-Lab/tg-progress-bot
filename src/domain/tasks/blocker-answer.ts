@@ -32,7 +32,7 @@ export interface BlockerReasonReply {
   chat: string;
   telegramChatId: string;
   topicId: number | null;
-  taskNumber: number;
+  taskNumber: number | null;
   reason: string;
   replyToMessageId: number | null;
   questionTaskNumber: number | null;
@@ -76,7 +76,7 @@ export interface BlockerAnswering {
 export function questionReplyForTask(input: {
   replyToMessageId: number | null;
   questionTaskNumber: number | null;
-  taskNumber: number;
+  taskNumber: number | null;
 }): { replyToMessageId: number } {
   if (
     input.replyToMessageId === null ||
@@ -89,7 +89,7 @@ export function questionReplyForTask(input: {
   return { replyToMessageId: input.replyToMessageId };
 }
 
-function placeOf(input: { chat: string; topicId: number | null; taskNumber: number; idempotencyKey: string }): {
+function placeOf(input: { chat: string; topicId: number | null; taskNumber: number | null; idempotencyKey: string }): {
   topicId: number;
   idempotencyKey: string;
 } {
@@ -101,7 +101,7 @@ function placeOf(input: { chat: string; topicId: number | null; taskNumber: numb
   if (input.chat !== TASK_TOPIC_CHAT || topicId === null || !Number.isInteger(topicId) || topicId <= 0) {
     throw new DomainError(DOMAIN_ERROR.TASK_PLACE, 'ответ на блокер — в топике исполнителя');
   }
-  if (!Number.isInteger(input.taskNumber) || input.taskNumber <= 0) {
+  if (input.taskNumber !== null && (!Number.isInteger(input.taskNumber) || input.taskNumber <= 0)) {
     throw new DomainError(DOMAIN_ERROR.TASK_NUMBER, 'номер задачи — целое число внутри проекта');
   }
   return { topicId, idempotencyKey };
@@ -119,7 +119,7 @@ async function taskForAnswer(
     telegramUserId: string;
     telegramChatId: string;
     topicId: number;
-    taskNumber: number;
+    taskNumber: number | null;
     questionMessageId: number | null | undefined;
   },
 ): Promise<{ senderId: string; task: Task }> {
@@ -129,8 +129,13 @@ async function taskForAnswer(
   }
   const messageId = questionMessageId(input.questionMessageId);
   const asked = messageId === undefined ? null : await store.taskOfQuestion(input.telegramChatId, input.topicId, messageId);
-  const task = asked ?? (await taskInTopic(store, input.telegramChatId, input.topicId, input.taskNumber));
-  if (asked !== null && task.number !== input.taskNumber) {
+  const task =
+    asked ??
+    (input.taskNumber === null ? null : await taskInTopic(store, input.telegramChatId, input.topicId, input.taskNumber));
+  if (task === null) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'задачи с этим номером в топике нет');
+  }
+  if (asked !== null && input.taskNumber !== null && task.number !== input.taskNumber) {
     throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'задачи с этим номером в топике нет');
   }
   if (task.assigneeId !== sender.id) {
@@ -283,7 +288,11 @@ async function declareFromPrivate(
     throw new DomainError(DOMAIN_ERROR.BLOCKER_REPLY, 'причина — только reply на вопрос бота');
   }
   const task = await store.taskOfPrivateQuestion(input.telegramUserId, messageId);
-  if (task === null || task.number !== input.taskNumber || task.assigneeId !== sender.id) {
+  if (
+    task === null ||
+    task.assigneeId !== sender.id ||
+    (input.taskNumber !== null && task.number !== input.taskNumber)
+  ) {
     throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
   }
   return saveDeclaredReason(store, journal, clock, { senderId: sender.id, task, reason: input.reason, idempotencyKey });

@@ -189,6 +189,7 @@ async function run(db: Kysely<Database>, at: Date): Promise<Hit[]> {
           assigneeTelegramUserId: '',
           topicId: extra?.message_thread_id ?? 0,
           taskNumber: 0,
+          title: '',
           day: 0,
         },
         text,
@@ -202,6 +203,7 @@ async function run(db: Kysely<Database>, at: Date): Promise<Hit[]> {
       chatId: hit.telegramChatId,
       messageThreadId: hit.topicId,
       taskNumber: hit.taskNumber,
+      title: hit.title,
       day: hit.day,
       projectName: hit.projectName,
     });
@@ -328,10 +330,10 @@ describe('застой задачи', () => {
     expect(sent).toEqual(['canvas', 'question']);
   });
 
-  it('R-254 «7 не двигается 3-й день, что мешает?»', () => {
+  it('R-254 вопрос о блокере называет день', () => {
     const day = taskCanvasDay(projectCalendarDate(created, 'Europe/Moscow'), projectCalendarDate(now, 'Europe/Moscow'));
     expect(day).toBe(STALE_DAYS + 1);
-    expect(blockerQuestionText(7, day)).toBe(`задача 7 не двигается ${String(day)}-й день, что мешает?`);
+    expect(blockerQuestionText('Ждёт', day)).toBe(`задача «Ждёт» не двигается ${String(day)}-й день, что мешает?`);
   });
 
   it('R-255 с кнопкой «нет блокера»', () => {
@@ -344,7 +346,7 @@ describe('застой задачи', () => {
     await seed(handle.db);
     const hits = await run(handle.db, now);
     expect(hits).toHaveLength(1);
-    expect(hits[0]?.text).toBe(`Альфа: задача 7 не двигается ${String(STALE_DAYS + 1)}-й день, что мешает?`);
+    expect(hits[0]?.text).toBe(`Альфа: задача «Ждёт» не двигается ${String(STALE_DAYS + 1)}-й день, что мешает?`);
     expect(hits[0]?.button).toEqual({ label: 'нет блокера', callbackData: 'task:noblock:7' });
     expect(hits[0]?.detected.telegramChatId).toBe(telegramChatId);
     expect(hits[0]?.detected.topicId).toBe(topic);

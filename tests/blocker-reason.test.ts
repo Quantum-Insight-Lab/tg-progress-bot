@@ -164,7 +164,7 @@ function clockAt(at: Date): Clock {
 function questionReply() {
   return {
     messageId: 15,
-    text: blockerQuestionText(7, questionDay),
+    text: 'задача 7 не двигается 3-й день, что мешает?',
     fromBot: true,
   };
 }
@@ -212,23 +212,30 @@ describe('причина блокера и «нет блокера»', () => {
   });
 
   it('INV-11 причина — только reply на вопрос бота об этой задаче', () => {
-    expect(blockerQuestionText(7, questionDay)).toBe('задача 7 не двигается 3-й день, что мешает?');
+    expect(blockerQuestionText('Ждёт', questionDay)).toBe('задача «Ждёт» не двигается 3-й день, что мешает?');
     expect(
       blockerQuestionReply({
         replyToMessageId: 15,
-        repliedText: blockerQuestionText(7, questionDay),
+        repliedText: 'задача 7 не двигается 3-й день, что мешает?',
         fromBot: true,
       }),
     ).toEqual({ replyToMessageId: 15, taskNumber: 7 });
+    expect(
+      blockerQuestionReply({
+        replyToMessageId: 15,
+        repliedText: blockerQuestionText('Ждёт', questionDay),
+        fromBot: true,
+      }),
+    ).toEqual({ replyToMessageId: 15, taskNumber: null });
     expect(blockerQuestionReply({ replyToMessageId: 15, repliedText: 'просто текст', fromBot: true })).toBeNull();
     expect(
       blockerQuestionReply({
         replyToMessageId: 15,
-        repliedText: blockerQuestionText(7, questionDay),
+        repliedText: 'задача 7 не двигается 3-й день, что мешает?',
         fromBot: false,
       }),
     ).toBeNull();
-    expect(blockerQuestionReply({ replyToMessageId: null, repliedText: blockerQuestionText(7, questionDay), fromBot: true })).toBeNull();
+    expect(blockerQuestionReply({ replyToMessageId: null, repliedText: 'задача 7 не двигается 3-й день, что мешает?', fromBot: true })).toBeNull();
     expect(() => questionReplyForTask({ replyToMessageId: null, questionTaskNumber: 7, taskNumber: 7 })).toThrowError(
       expect.objectContaining({ code: DOMAIN_ERROR.BLOCKER_REPLY }),
     );
