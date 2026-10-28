@@ -17,8 +17,8 @@ describe('темп суток', () => {
     expect(tempoHour(EVENT_TYPES.BLOCKER_DECLARED, noon, start, end, zone)).toBe(15);
     expect(tempoHour(EVENT_TYPES.TASK_CONFIRMED, noon, start, end, zone)).toBeNull();
     expect(tempoHour(EVENT_TYPES.TASK_RETURNED, noon, start, end, zone)).toBeNull();
-    expect(tempoHour(EVENT_TYPES.TASK_CHECKED, morning, start, end, zone)).toBeNull();
-    expect(dayActionTempo([15, 15])).toBe(2);
+    expect(tempoHour(EVENT_TYPES.TASK_CHECKED, morning, start, end, zone)).toBe(7);
+    expect(dayActionTempo([7, 15, 15])).toBe(3);
     expect(dayActionTempo([])).toBe(0);
   });
 });

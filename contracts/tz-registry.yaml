@@ -1376,6 +1376,8 @@ atoms:
   R-1109: { kind: rule, scope: R-001 }
   # §5 шапка канваса: темп — действия суток, как на карточке
   R-1255: { kind: rule, scope: R-001 }
+  # §7.1 штрихи человека на карточке суток — все часы дня
+  R-1256: { kind: view, scope: R-001 }
   R-1110: { kind: view, scope: R-013 }
   R-1111: { kind: view, scope: R-013 }
   R-1112: { kind: view, scope: R-001 }

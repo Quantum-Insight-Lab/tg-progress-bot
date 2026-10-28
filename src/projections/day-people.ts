@@ -1,13 +1,13 @@
-import { MINUTES_PER_HOUR, REPORT_NEXT_TASKS, STALE_DAYS } from '../config/constants.ts';
+import { HOURS_PER_DAY, MINUTES_PER_HOUR, REPORT_NEXT_TASKS, STALE_DAYS } from '../config/constants.ts';
 import { taskDayMark } from './tasks-block.ts';
-import { dayHourCounts, dayHourLabels, dayHourSpan } from './team-report-card.ts';
+import { hourMarks } from './team-report-card.ts';
 
 const IN_PROGRESS = 'IN_PROGRESS';
 const BLOCKED = 'BLOCKED';
 const REVIEW = 'REVIEW';
 const LEGEND = 'штрих = час, когда человек двигал задачи; ярче — больше действий';
 
-/** Задача суток. Часы действий уже внутри окна, исполнитель — он. */
+/** Задача суток. Часы действий — все часы местных суток, исполнитель — он. */
 export interface DayTaskFact {
   project: string;
   assignee: string;
@@ -198,9 +198,26 @@ function waiting(waits: readonly PersonFold['waits'][number][]): { title: string
   return ordered[0] ?? null;
 }
 
-/** Целое темпа: сколько действий попало в окно часов. Ноль — ноль. */
+/** Счётчики каждого часа суток. Час вне суток в штрихи не входит. */
+function personHourCounts(hours: readonly number[]): number[] {
+  const counts = Array.from({ length: HOURS_PER_DAY }, () => 0);
+  for (const hour of hours) {
+    if (hour < 0 || hour >= HOURS_PER_DAY) continue;
+    const current = counts[hour];
+    if (current === undefined) continue;
+    counts[hour] = current + 1;
+  }
+  return counts;
+}
+
+/** Подписи штрихов: первый час суток и каждый третий до последнего. */
+function personHourLabels(): number[] {
+  return hourMarks(0, HOURS_PER_DAY - 1);
+}
+
+/** Целое темпа: сколько действий попало в сутки. Ноль — ноль. */
 export function dayActionTempo(hours: readonly number[]): number {
-  return dayHourCounts(hours).reduce((sum, count) => sum + count, 0);
+  return personHourCounts(hours).reduce((sum, count) => sum + count, 0);
 }
 
 function tempoOf(hours: readonly number[]): number {
@@ -208,7 +225,7 @@ function tempoOf(hours: readonly number[]): number {
 }
 
 function cardOf(person: PersonFold, avatars: ReadonlyMap<string, string> | undefined): DayPersonCard {
-  const counts = dayHourCounts(person.hours);
+  const counts = personHourCounts(person.hours);
   const done = didLine(person.checked);
   const current = [...person.current].sort(byLongestDay);
   return {
@@ -217,7 +234,7 @@ function cardOf(person: PersonFold, avatars: ReadonlyMap<string, string> | undef
     projects: person.projects.join(' · '),
     tempo: tempoOf(person.hours),
     ticks: ticksOf(counts),
-    labels: dayHourLabels(),
+    labels: personHourLabels(),
     confirmed: person.confirmed,
     created: person.created,
     blocked: person.blocked,
@@ -234,7 +251,7 @@ function hasCard(person: PersonFold): boolean {
   return person.moved || person.standing.length > 0;
 }
 
-/** Карточки людей суток. Темп — целое число действий внутри окна часов. */
+/** Карточки людей суток. Темп — целое число действий за все часы суток. */
 export function dayPeople(input: {
   projects: readonly string[];
   tasks: readonly DayTaskFact[];
@@ -250,6 +267,6 @@ export function dayPeople(input: {
   quietNames.sort((left, right) => left.localeCompare(right, 'ru'));
   const quiet = quietNames.map((name) => ({ name, avatar: avatarOf(name, input.avatars) }));
   if (cards.length === 0 && quiet.length === 0) return { cards, legend: null, quiet };
-  if (cards[0] !== undefined && cards[0].ticks.length !== dayHourSpan()) throw new Error('штрихи суток — окно часов');
+  if (cards[0] !== undefined && cards[0].ticks.length !== HOURS_PER_DAY) throw new Error('штрихи суток — все часы дня');
   return { cards, legend: cards.length === 0 ? null : LEGEND, quiet };
 }

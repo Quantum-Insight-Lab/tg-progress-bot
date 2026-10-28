@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
+import { CANVAS_PICTURE_WIDTH, HOURS_PER_DAY } from '../src/config/constants.ts';
 import { PICTURE_AVATAR_CSS, PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { dayPeopleHtml, dayPeoplePageHtmls } from '../src/infrastructure/report-card-picture.ts';
 import { dayPeople, type DayTaskFact } from '../src/projections/day-people.ts';
-import { dayHourSpan } from '../src/projections/team-report-card.ts';
+import { dayHourCounts, dayHourSpan } from '../src/projections/team-report-card.ts';
 import { dailyReport, type DailyReportView } from '../src/projections/daily-report.ts';
 
 const HOUR = 60 * 60_000;
@@ -139,10 +139,10 @@ describe('сутки: картинка людей', () => {
     });
     expect(view.cards.map((card) => card.name)).toEqual(['Максим', 'Andrew']);
     expect(view.cards[0]).toMatchObject({ avatar: null, tempo: 3, projects: 'fast-money-med' });
-    expect(view.cards[1]?.tempo).toBe(1);
-    expect(view.cards[0]?.ticks).toHaveLength(dayHourSpan());
+    expect(view.cards[1]?.tempo).toBe(2);
+    expect(view.cards[0]?.ticks).toHaveLength(HOURS_PER_DAY);
     expect(view.cards[0]?.ticks.filter((tick) => tick === 'peak')).toEqual(['peak']);
-    expect(view.cards[0]?.labels).toEqual([9, 12, 15, 18, 21]);
+    expect(view.cards[0]?.labels).toEqual([0, 3, 6, 9, 12, 15, 18, 21, 23]);
     expect(view.legend).toBe('штрих = час, когда человек двигал задачи; ярче — больше действий');
     const html = dayPeopleHtml(view) ?? '';
     expect(html).not.toContain('class="letter"');
@@ -160,6 +160,24 @@ describe('сутки: картинка людей', () => {
     expect(onlyQuiet.legend).toBeNull();
     expect(dayPeopleHtml(onlyQuiet)).toContain('Яков');
     expect(dayPeopleHtml(onlyQuiet)).not.toContain('штрих =');
+  });
+
+  it('R-1256 штрихи человека — все часы суток, столбцы команды остаются окном', () => {
+    const view = dayPeople({
+      projects: ['Rhythm layer'],
+      tasks: [task({ assignee: 'Andrew', title: 'утро', status: 'IN_PROGRESS', actionHours: [8, 8, 18] })],
+      members: ['Andrew'],
+    });
+    const card = view.cards[0];
+    expect(card?.ticks).toHaveLength(HOURS_PER_DAY);
+    expect(card?.labels).toEqual([0, 3, 6, 9, 12, 15, 18, 21, 23]);
+    expect(card?.tempo).toBe(3);
+    expect(card?.ticks[8]).toBe('peak');
+    expect(card?.ticks[18]).toBe('dim');
+    expect(card?.ticks[0]).toBe('zero');
+    const team = dayHourCounts([8, 8, 18]);
+    expect(team).toHaveLength(dayHourSpan());
+    expect(team.reduce((sum, count) => sum + count, 0)).toBe(1);
   });
 
   it('R-1172 участник без карточки — «имя · сегодня без движения»', () => {
