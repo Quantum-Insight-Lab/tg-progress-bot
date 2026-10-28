@@ -1,4 +1,3 @@
-import { REPORT_DAY_FIRST_HOUR, REPORT_DAY_LAST_HOUR } from '../config/constants.ts';
 import { projectClock } from '../domain/shared/project-time.ts';
 import { EVENT_TYPES } from '../events/index.ts';
 
@@ -28,12 +27,10 @@ function during(at: Date, periodStart: Date, periodEnd: Date): boolean {
 }
 
 /**
- * Час действия внутри окна суток. Вне окна, вне периода и для чужого типа — null.
- * Тот же отбор, что у штрихов карточки суток.
+ * Час действия в местных сутках. Вне периода и для чужого типа — null.
+ * Окно столбцов команды этот час не режет: его оставляет `dayHourCounts`.
  */
 export function tempoHour(type: string, at: Date, periodStart: Date, periodEnd: Date, zone: string): number | null {
   if (!countsTowardTempo(type) || !during(at, periodStart, periodEnd)) return null;
-  const hour = Number(projectClock(at, zone).time.slice(0, 2));
-  if (hour < REPORT_DAY_FIRST_HOUR || hour > REPORT_DAY_LAST_HOUR) return null;
-  return hour;
+  return Number(projectClock(at, zone).time.slice(0, 2));
 }
