@@ -70,7 +70,7 @@ import { attachChatBinding, sendSupergroupRequest } from './telegram/chat-bindin
 import { attachExecutorTopic } from './telegram/executor-topic.ts';
 import { attachReportsTopic } from './telegram/reports-topic.ts';
 import { attachSchedule } from './telegram/schedule.ts';
-import { attachReport, editReportMessage, renderReportDocuments, reportFramesRejected, sendReportMessage } from './telegram/report.ts';
+import { attachReport, editReportMessage, renderReportDocuments, reportFramesRejected, reportMessageMissing, sendReportMessage } from './telegram/report.ts';
 import { attachProjectRepository, deliverProjectRepositoryStep } from './telegram/connect-repository.ts';
 import { attachInstallationRepositories } from './telegram/installation-repositories.ts';
 import { attachCanvasSettings, attachCanvasSettingsGate } from './telegram/canvas-settings.ts';
@@ -429,11 +429,15 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     attachSchedule(bot, schedule);
     const profilePhoto = (telegramUserId: string) => telegramProfilePhoto(config.botToken, telegramUserId);
     async function replaceTeamReport(message: ReportMessage, previousId: number): Promise<{ messageId: number; replaced: boolean }> {
+      try {
+        await callTelegram('deleteMessage', message.telegramChatId, previousId, () =>
+          bot.api.deleteMessage(message.telegramChatId, previousId).then(() => undefined),
+        );
+      } catch (error) {
+        if (!reportMessageMissing(error)) throw error;
+      }
       const next = await callTelegram('sendRichMessage', message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
       if (next === null) throw new Error('живая карточка не встала');
-      await callTelegram('deleteMessage', message.telegramChatId, previousId, () =>
-        bot.api.deleteMessage(message.telegramChatId, previousId).then(() => undefined),
-      ).catch(() => undefined);
       return { messageId: next, replaced: true };
     }
     const reportEditor: TeamReportEditor = {

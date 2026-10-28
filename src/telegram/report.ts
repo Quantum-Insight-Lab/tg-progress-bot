@@ -129,6 +129,13 @@ function telegramError(method: string, body: TelegramBody): Error {
   return Object.assign(new Error(description), { error_code: body.error_code ?? 400, description });
 }
 
+/** Прежнего сообщения уже нет: удалять нечего, новую карточку ставить можно. */
+export function reportMessageMissing(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as { error_code?: number }).error_code;
+  return code === 400 && error.message.includes('to delete not found');
+}
+
 /** Правка rich message не смогла сменить число кадров. «Не изменилось» — не отказ. */
 export function reportFramesRejected(error: unknown): boolean {
   if (!(error instanceof Error)) return false;

@@ -20,6 +20,7 @@ function task(extra: Partial<DayTaskFact> & Pick<DayTaskFact, 'assignee' | 'titl
     confirmed: extra.confirmed ?? false,
     blocked: extra.blocked ?? false,
     actionHours: extra.actionHours ?? [],
+    acted: extra.acted ?? false,
     checkedAt: extra.checkedAt ?? null,
     openWait: extra.openWait ?? null,
     lead: extra.lead ?? false,
@@ -109,6 +110,21 @@ describe('сутки: картинка людей', () => {
     });
     expect(standing.cards.map((card) => card.name)).toEqual(['Яков']);
     expect(standing.cards[0]?.tempo).toBe(0);
+    const night = dayPeople({
+      projects: ['aeon'],
+      tasks: [task({ assignee: 'Яков', title: 'ночью', status: 'DONE', project: 'aeon', acted: true })],
+      members: ['Яков'],
+    });
+    expect(night.cards.map((card) => card.name)).toEqual(['Яков']);
+    expect(night.cards[0]?.tempo).toBe(0);
+    expect(night.cards[0]?.projects).toBe('aeon');
+    const confirmed = dayPeople({
+      projects: ['aeon'],
+      tasks: [task({ assignee: 'Яков', title: 'сдано', status: 'DONE', confirmed: true })],
+      members: ['Яков'],
+    });
+    expect(confirmed.cards).toHaveLength(0);
+    expect(confirmed.quiet.map((person) => person.name)).toEqual(['Яков']);
   });
 
   it('R-1222 аватар канваса, целое темп, штрихи одной высоты, подпись под карточками', () => {
