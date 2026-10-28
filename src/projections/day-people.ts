@@ -198,8 +198,13 @@ function waiting(waits: readonly PersonFold['waits'][number][]): { title: string
   return ordered[0] ?? null;
 }
 
-function tempoOf(hours: readonly number[]): number {
+/** Целое темпа: сколько действий попало в окно часов. Ноль — ноль. */
+export function dayActionTempo(hours: readonly number[]): number {
   return dayHourCounts(hours).reduce((sum, count) => sum + count, 0);
+}
+
+function tempoOf(hours: readonly number[]): number {
+  return dayActionTempo(hours);
 }
 
 function cardOf(person: PersonFold, avatars: ReadonlyMap<string, string> | undefined): DayPersonCard {

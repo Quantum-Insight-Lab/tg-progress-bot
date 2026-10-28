@@ -129,7 +129,7 @@ describe('канвас топика', () => {
     expect(text).toContain('🔴');
     expect(text).not.toContain('Quantum-Insight-Lab/tg-progress-bot');
     expect(text).not.toContain('GITHUB');
-    expect(text).toContain('репозиторий CI PR коммиты');
+    expect(text).toContain('GitHub  PR Commits');
     expect(text).not.toContain('CI основной ветки красный');
     expect(text).toContain('PR #138 без движения, CI красный');
     expect(text).toContain('репозитории есть движение');
@@ -158,7 +158,7 @@ describe('канвас топика', () => {
     expect(html).toContain('Нет данных');
     expect(html).not.toContain('milestone');
     expect(html).not.toContain('GITHUB');
-    expect(html).toContain('🔴');
+    expect(html).toContain('🟥');
     expect(html).not.toContain('CI основной ветки красный');
     expect(html).not.toContain('class="ci');
   });
@@ -222,13 +222,20 @@ describe('канвас топика', () => {
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
     const kinds = delivered.map((block) => blockType(block));
     expect(kinds).not.toContain('blockquote');
-    expect(kinds).not.toContain('divider');
+    const githubAt = delivered.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
+    expect(githubAt).toBeGreaterThan(0);
+    expect(blockType(delivered[githubAt - 1])).toBe('divider');
+    expect(kinds.filter((kind) => kind === 'divider')).toEqual(['divider']);
     expect(JSON.stringify(delivered)).toContain('progress-bot');
     expect(JSON.stringify(delivered)).toContain('sensor');
     expect(JSON.stringify(delivered)).not.toContain('conveyor');
     const alone = prepareTopicCanvas(topicCanvasRows(projects.slice(0, 1), 0, true, 'Максим'));
     if (alone.status !== 'ready') throw new Error('канвас не собрался');
-    expect(canvasDeliveryBlocks(alone.message).blocks.map((block) => blockType(block))).not.toContain('divider');
+    const aloneBlocks = canvasDeliveryBlocks(alone.message).blocks;
+    const aloneGithub = aloneBlocks.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
+    expect(aloneGithub).toBeGreaterThan(0);
+    expect(blockType(aloneBlocks[aloneGithub - 1])).toBe('divider');
+    expect(aloneBlocks.filter((block) => blockType(block) === 'divider')).toHaveLength(1);
     expect(text).toContain('⚪️ Собрать ⏬');
     expect(text).toContain('🟡 Потом');
     expect(JSON.stringify(delivered)).not.toContain('"type":"details"');
@@ -293,14 +300,14 @@ describe('канвас топика', () => {
     const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(pictured).not.toContain('PR #138');
     expect(pictured).not.toContain('репозитории есть движение');
-    expect(pictured).toContain('tg-progress-bot 🔴 0 7');
+    expect(pictured).toContain('tg-progress-bot 🟥 0 7');
     expect(pictured).toContain('sensor Нет данных 2 3');
     expect(pictured).not.toContain('M8');
     expect(pictured).not.toContain('Quantum-Insight-Lab');
     const spoken = textOf(topicCanvasRows(projects, 0, false, 'Максим'));
     expect(spoken).not.toContain('GITHUB');
-    expect(spoken.indexOf('PR #138')).toBeLessThan(spoken.indexOf('репозиторий CI PR коммиты'));
-    expect(spoken.indexOf('репозитории есть движение')).toBeLessThan(spoken.indexOf('репозиторий CI PR коммиты'));
+    expect(spoken.indexOf('PR #138')).toBeLessThan(spoken.indexOf('GitHub  PR Commits'));
+    expect(spoken.indexOf('репозитории есть движение')).toBeLessThan(spoken.indexOf('GitHub  PR Commits'));
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: ['нет доступа'] })], 3, 'Максим', null)).toContain('нет доступа');
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: ['  '] })], 3, 'Максим', null)).not.toContain('class="plaque"');
     expect(headerPictureDue(false, plain, plain)).toBe(false);
@@ -310,7 +317,7 @@ describe('канвас топика', () => {
     expect(canvasPictureFresh(119_999, 0)).toBe(true);
   });
 
-  it('R-1254 блок задач — одна таблица из трёх колонок перед таблицей GitHub', () => {
+  it('R-1256 блок задач — одна таблица из трёх колонок перед таблицей GitHub', () => {
     const gamma = '00000000-0000-4000-8000-0000000000cc';
     const rows = topicCanvasRows(
       [
@@ -433,9 +440,8 @@ describe('канвас топика', () => {
         ],
       ],
     });
-    expect(tasks).not.toHaveProperty('is_bordered');
+    expect(tasks).toMatchObject({ is_bordered: true, is_compact: true });
     expect(tasks).not.toHaveProperty('is_striped');
-    expect(tasks).not.toHaveProperty('is_compact');
     const raw = JSON.stringify(tasks);
     expect(raw).not.toContain('пусто');
     expect(raw).not.toContain('💊');
@@ -445,7 +451,8 @@ describe('канвас топика', () => {
     expect(raw).not.toContain('Настройки');
     expect(raw).not.toContain('4-й день');
     expect(raw).not.toContain('"text":" 4"');
-    const githubAt = delivered.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('репозиторий'));
+    const githubAt = delivered.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
+    expect(blockType(delivered[githubAt - 1])).toBe('divider');
     const tasksAt = delivered.indexOf(tables[0] as never);
     expect(tasksAt).toBeGreaterThanOrEqual(0);
     expect(githubAt).toBeGreaterThan(tasksAt);
@@ -461,30 +468,34 @@ describe('канвас топика', () => {
     const prepared = prepareTopicCanvas(topicCanvasRows(projects, 0, true, 'Максим'));
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
-    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('репозиторий'));
+    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
     expect(table).toMatchObject({
       type: 'table',
+      is_bordered: true,
+      is_compact: true,
       cells: [
         [
-          { text: 'репозиторий', is_header: true, align: 'left', valign: 'top' },
-          { text: 'CI', is_header: true, align: 'left', valign: 'top' },
-          { text: 'PR', is_header: true, align: 'left', valign: 'top' },
-          { text: 'коммиты', is_header: true, align: 'left', valign: 'top' },
+          { text: 'GitHub', is_header: true, colspan: 10, align: 'left', valign: 'middle' },
+          { text: '', is_header: true, colspan: 2, align: 'right', valign: 'middle' },
+          { text: 'PR', is_header: true, colspan: 2, align: 'right', valign: 'middle' },
+          { text: 'Commits', is_header: true, colspan: 4, align: 'right', valign: 'middle' },
         ],
         [
-          { text: 'tg-progress-bot', align: 'left', valign: 'top' },
-          { text: '🔴', align: 'left', valign: 'top' },
-          { text: '0', align: 'left', valign: 'top' },
-          { text: '7', align: 'left', valign: 'top' },
+          { text: 'tg-progress-bot', colspan: 10, align: 'left', valign: 'middle' },
+          { text: '🟥', colspan: 2, align: 'right', valign: 'middle' },
+          { text: '0', colspan: 2, align: 'right', valign: 'middle' },
+          { text: '7', colspan: 4, align: 'right', valign: 'middle' },
         ],
         [
-          { text: 'sensor', align: 'left', valign: 'top' },
-          { text: 'Нет данных', align: 'left', valign: 'top' },
-          { text: '2', align: 'left', valign: 'top' },
-          { text: '3', align: 'left', valign: 'top' },
+          { text: 'sensor', colspan: 10, align: 'left', valign: 'middle' },
+          { text: 'Нет данных', colspan: 2, align: 'right', valign: 'middle' },
+          { text: '2', colspan: 2, align: 'right', valign: 'middle' },
+          { text: '3', colspan: 4, align: 'right', valign: 'middle' },
         ],
       ],
     });
+    expect(blockType(delivered.at(-2))).toBe('divider');
+    expect(blockType(delivered.at(-1))).toBe('table');
     expect(delivered.some((block) => blockType(block) === 'photo')).toBe(false);
     expect(JSON.stringify(delivered)).not.toContain('PR #138');
     expect(JSON.stringify(delivered)).not.toContain('M8');

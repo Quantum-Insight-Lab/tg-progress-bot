@@ -19,7 +19,10 @@ import type { Canvas } from '../domain/tasks/canvas.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
-import { projectCalendarDate } from '../domain/shared/project-time.ts';
+import { canvasDayTimezone, projectCalendarDate } from '../domain/shared/project-time.ts';
+import { EVENT_TYPES } from '../events/index.ts';
+import { countsTowardTempo, tempoEventTypes } from './action-tempo.ts';
+import { zonedDayStart } from './zoned-day.ts';
 import { tasksBlock } from '../domain/tasks/github-link.ts';
 import { orderPlan, taskPriority, taskStatus, tasksStandingInBlock } from '../domain/tasks/status.ts';
 import { taskCanvasDay } from '../domain/tasks/task-day.ts';
@@ -413,24 +416,74 @@ async function topicPaint(
       stalledPullRequests: facts.blockers.pullRequests,
     });
   }
-  return { topicProjects, tempo: await tempoOf(db, telegramChatId, topicId, canvasDate) };
+  const firstTimezone = found.rows[0]?.timezone ?? '';
+  return { topicProjects, tempo: await tempoOf(db, assigneeId, telegramChatId, canvasDate, firstTimezone) };
 }
 
+function nextCalendarDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (match === null) return iso;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  const textMonth = String(next.getUTCMonth() + 1).padStart(2, '0');
+  const textDay = String(next.getUTCDate()).padStart(2, '0');
+  return `${String(next.getUTCFullYear())}-${textMonth}-${textDay}`;
+}
+
+function missingRelation(error: unknown, name: string): boolean {
+  const message = error instanceof Error ? error.message : '';
+  return message.includes(name) && message.includes('does not exist');
+}
+
+/** Темп шапки — действия человека за сутки канваса, от полуночи до полуночи. */
 async function tempoOf(
   db: Kysely<Database>,
+  assigneeId: string,
   telegramChatId: string,
-  topicId: number,
   canvasDate: string,
+  firstProjectTimezone: string,
 ): Promise<number> {
   try {
-    const found = await sql<{ speech_count: number }>`
-      SELECT speech_count
-      FROM topic_speech
-      WHERE telegram_chat_id = ${telegramChatId}::bigint
-        AND topic_id = ${topicId}
-        AND speech_day = ${canvasDate}::date
+    const chat = await sql<{ timezone: string | null }>`
+      SELECT timezone FROM chats WHERE telegram_chat_id = ${telegramChatId}::bigint
     `.execute(db);
-    return found.rows[0]?.speech_count ?? 0;
+    const zone = canvasDayTimezone(chat.rows[0]?.timezone ?? null, firstProjectTimezone);
+    const start = zonedDayStart(canvasDate, zone);
+    const end = new Date(zonedDayStart(nextCalendarDate(canvasDate), zone).getTime() - 1);
+    const types = tempoEventTypes().filter((type) => type !== EVENT_TYPES.BLOCKER_DECLARED);
+    const found = await sql<{ event_type: string; created_at: Date | string }>`
+      SELECT DISTINCT e.id::text AS id, e.event_type, e.created_at
+      FROM events e
+      WHERE e.created_at >= ${start.toISOString()}::timestamptz
+        AND e.created_at <= ${end.toISOString()}::timestamptz
+        AND e.event_type IN (${sql.join(types.map((type) => sql`${type}`))})
+        AND (
+          e.subject_id IN (SELECT id::text FROM tasks WHERE assignee_id = ${assigneeId}::uuid)
+          OR e.payload->>'task_id' IN (SELECT id::text FROM tasks WHERE assignee_id = ${assigneeId}::uuid)
+        )
+    `.execute(db);
+    let tempo = 0;
+    for (const row of found.rows) {
+      if (countsTowardTempo(row.event_type)) tempo += 1;
+    }
+    try {
+      const declared = await sql<{ created_at: Date | string }>`
+        SELECT e.created_at
+        FROM events e
+        JOIN blockers b ON b.id::text = e.payload->>'blocker_id'
+        JOIN tasks t ON t.id = b.task_id
+        WHERE e.event_type = ${EVENT_TYPES.BLOCKER_DECLARED}
+          AND t.assignee_id = ${assigneeId}::uuid
+          AND e.created_at >= ${start.toISOString()}::timestamptz
+          AND e.created_at <= ${end.toISOString()}::timestamptz
+      `.execute(db);
+      tempo += declared.rows.length;
+    } catch (error) {
+      if (!missingRelation(error, 'blockers')) throw error;
+    }
+    return tempo;
   } catch {
     return 0;
   }
