@@ -1,6 +1,8 @@
 import {
   CANVAS_ACTION_PLAN,
   CANVAS_ACTION_RETURN,
+  CANVAS_CI_FAILURE,
+  CANVAS_CI_SUCCESS,
   CANVAS_MARK_BLOCKED,
   CANVAS_MARK_FIFTH_DAY,
   CANVAS_MARK_FOURTH_DAY,
@@ -31,6 +33,11 @@ const ACTION_ID: Record<string, string> = {
   [TASK_RETURN_LABEL]: CANVAS_ACTION_RETURN,
 };
 
+const CI_ID: Record<string, string> = {
+  '🟩': CANVAS_CI_SUCCESS,
+  '🟥': CANVAS_CI_FAILURE,
+};
+
 const PLAN_PREFIX = `${TASK_PLAN_MARK} `;
 const REVIEW_PREFIX = `${TASK_REVIEW_MARK} `;
 
@@ -55,11 +62,15 @@ interface CustomEmoji {
 }
 
 function emoji(fallback: string): CustomEmoji {
-  return { type: 'custom_emoji', custom_emoji_id: MARK_ID[fallback] ?? ACTION_ID[fallback] ?? '', alternative_text: fallback };
+  return {
+    type: 'custom_emoji',
+    custom_emoji_id: MARK_ID[fallback] ?? ACTION_ID[fallback] ?? CI_ID[fallback] ?? '',
+    alternative_text: fallback,
+  };
 }
 
 function liftString(value: string): unknown {
-  if (MARK_ID[value] !== undefined || ACTION_ID[value] !== undefined) return emoji(value);
+  if (MARK_ID[value] !== undefined || ACTION_ID[value] !== undefined || CI_ID[value] !== undefined) return emoji(value);
   if (value.startsWith(PLAN_PREFIX)) return [emoji(TASK_PLAN_MARK), value.slice(TASK_PLAN_MARK.length)];
   if (value.startsWith(REVIEW_PREFIX)) return [emoji(TASK_REVIEW_MARK), value.slice(TASK_REVIEW_MARK.length)];
   return value;

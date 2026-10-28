@@ -70,3 +70,7 @@ export const CANVAS_ACTION_RETURN = '5372808588974664006';
 export const REPORT_DAY_FIRST_HOUR = 9;
 /** C-41, последний час столбцов и штрихов суточного отчёта, в таймзоне чата. */
 export const REPORT_DAY_LAST_HOUR = 21;
+/** C-42, кастомный эмодзи зелёного CI. */
+export const CANVAS_CI_SUCCESS = '5408941019259511021';
+/** C-43, кастомный эмодзи красного CI. */
+export const CANVAS_CI_FAILURE = '5409318272006921325';

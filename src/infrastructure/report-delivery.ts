@@ -40,7 +40,7 @@ import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } fro
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
-import { isTeamFriday, projectCalendarDate, projectClock, projectDaysBetween, teamPeriodOpening, weekDayDates } from '../domain/shared/project-time.ts';
+import { isTeamFriday, projectCalendarDate, projectDaysBetween, teamPeriodOpening, weekDayDates } from '../domain/shared/project-time.ts';
 import {
   TASK_STATUS_BLOCKED,
   TASK_STATUS_CANCELLED,
@@ -50,8 +50,8 @@ import {
   TASK_STATUS_REVIEW,
 } from '../domain/tasks/status.ts';
 import { TASK_CANCEL_SYSTEM_ACTOR } from '../domain/tasks/cancel-task.ts';
-import { REPORT_DAY_FIRST_HOUR, REPORT_DAY_LAST_HOUR } from '../config/constants.ts';
 import { EVENT_TYPES } from '../events/index.ts';
+import { TEMPO_ACTIONS, tempoHour } from './action-tempo.ts';
 import { REPORT_CANCELLED_BY_SYSTEM } from '../projections/report-tasks-line.ts';
 import { dayPeople, type DayTaskFact } from '../projections/day-people.ts';
 import { projectInReport } from '../projections/daily-report.ts';
@@ -104,15 +104,6 @@ const STATUS_EVENT: Record<string, string> = {
   [EVENT_TYPES.BLOCKER_DETECTED]: TASK_STATUS_BLOCKED,
   [EVENT_TYPES.BLOCKER_DISMISSED]: TASK_STATUS_IN_PROGRESS,
 };
-
-const PERSON_ACTIONS = new Set<string>([
-  EVENT_TYPES.TASK_CHECKED,
-  EVENT_TYPES.TASK_UNCHECKED,
-  EVENT_TYPES.TASK_PLANNED,
-  EVENT_TYPES.TASK_RESUMED,
-  EVENT_TYPES.TASK_CANCELLED,
-  EVENT_TYPES.BLOCKER_DISMISSED,
-]);
 
 const COUNTER_EVENTS = [
   EVENT_TYPES.TASK_CREATED,
@@ -350,7 +341,7 @@ function periodMarks(
       if (event.at.getTime() < periodStart.getTime()) statusAtStart = next;
       else if (during(event.at, periodStart, periodEnd) && next === TASK_STATUS_BLOCKED) enteredBlocked = true;
     }
-    if (during(event.at, periodStart, periodEnd) && PERSON_ACTIONS.has(event.type)) actionDates.push(projectCalendarDate(event.at, zone));
+    if (during(event.at, periodStart, periodEnd) && TEMPO_ACTIONS.has(event.type)) actionDates.push(projectCalendarDate(event.at, zone));
     if (event.type === EVENT_TYPES.TASK_CONFIRMED && during(event.at, periodStart, periodEnd)) confirmedAt = event.at;
   }
   for (const at of declared) {
@@ -897,17 +888,6 @@ async function projectFacts(
   };
 }
 
-function clockHour(at: Date, zone: string): number {
-  return Number(projectClock(at, zone).time.slice(0, 2));
-}
-
-function hourInWindow(at: Date, periodStart: Date, periodEnd: Date, zone: string): number | null {
-  if (!during(at, periodStart, periodEnd)) return null;
-  const hour = clockHour(at, zone);
-  if (hour < REPORT_DAY_FIRST_HOUR || hour > REPORT_DAY_LAST_HOUR) return null;
-  return hour;
-}
-
 async function memberRows(db: Kysely<Database>, projectIds: readonly string[]): Promise<{ userId: string; name: string }[]> {
   if (projectIds.length === 0) return [];
   const found = await sql<{ user_id: string; name: string }>`
@@ -1001,7 +981,7 @@ function dayTaskFacts(
         if (event.type === EVENT_TYPES.TASK_CREATED) {
           created = during(event.at, periodStart, periodEnd);
           if (created) acted = true;
-          const hour = hourInWindow(event.at, periodStart, periodEnd, zone);
+          const hour = tempoHour(event.type, event.at, periodStart, periodEnd, zone);
           if (hour !== null) hours.push(hour);
           continue;
         }
@@ -1010,9 +990,9 @@ function dayTaskFacts(
           if (event.at.getTime() < periodStart.getTime()) statusAtStart = next;
           else if (during(event.at, periodStart, periodEnd) && next === TASK_STATUS_BLOCKED) enteredBlocked = true;
         }
-        if (PERSON_ACTIONS.has(event.type) && during(event.at, periodStart, periodEnd)) {
+        if (TEMPO_ACTIONS.has(event.type) && during(event.at, periodStart, periodEnd)) {
           acted = true;
-          const hour = hourInWindow(event.at, periodStart, periodEnd, zone);
+          const hour = tempoHour(event.type, event.at, periodStart, periodEnd, zone);
           if (hour !== null) hours.push(hour);
         }
         if (event.type === EVENT_TYPES.TASK_CONFIRMED && during(event.at, periodStart, periodEnd)) confirmed = true;
@@ -1023,7 +1003,7 @@ function dayTaskFacts(
       }
       for (const at of declaredByTask.get(task.id) ?? []) {
         if (during(at, periodStart, periodEnd)) acted = true;
-        const hour = hourInWindow(at, periodStart, periodEnd, zone);
+        const hour = tempoHour(EVENT_TYPES.BLOCKER_DECLARED, at, periodStart, periodEnd, zone);
         if (hour !== null) hours.push(hour);
       }
       const blocked = enteredBlocked && statusAtStart !== TASK_STATUS_BLOCKED;

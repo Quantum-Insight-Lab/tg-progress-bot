@@ -54,7 +54,10 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   }
   flushReasons();
   flush();
-  if (message.table !== undefined && message.table.length > 0) blocks.push(richTable(message.table));
+  if (message.table !== undefined && message.table.length > 0) {
+    if (blocks.length > 0) blocks.push({ type: 'divider' });
+    blocks.push(richTable(message.table));
+  }
   return { blocks };
 }
 
@@ -73,15 +76,21 @@ function canvasWithFileIds(message: CanvasRichMessage, photos: CanvasPhotoIds): 
   return canvasWithPhotoMedia(message, photos.board);
 }
 
+/** Доли ширины: имя забирает левую часть, три узкие колонки стоят справа. */
+const GITHUB_COLUMN_SPAN = [10, 2, 2, 4] as const;
+
 function richTable(cells: readonly (readonly string[])[]): unknown {
   return {
     type: 'table',
+    is_bordered: true,
+    is_compact: true,
     cells: cells.map((row, rowIndex) =>
-      row.map((text) => ({
+      row.map((text, column) => ({
         text,
         ...(rowIndex === 0 ? { is_header: true } : {}),
-        align: 'left',
-        valign: 'top',
+        colspan: GITHUB_COLUMN_SPAN[column] ?? 1,
+        align: column === 0 ? 'left' : 'right',
+        valign: 'middle',
       })),
     ),
   };

@@ -1374,6 +1374,8 @@ atoms:
   R-1107: { kind: view, scope: R-001 }
   R-1108: { kind: rule, scope: R-001 }
   R-1109: { kind: rule, scope: R-001 }
+  # §5 шапка канваса: темп — действия суток, как на карточке
+  R-1255: { kind: rule, scope: R-001 }
   R-1110: { kind: view, scope: R-013 }
   R-1111: { kind: view, scope: R-013 }
   R-1112: { kind: view, scope: R-001 }
@@ -1534,6 +1536,8 @@ atoms:
   R-1248: { kind: view, scope: R-001 }
   # §5 подвал канваса: таблица вместо картинки GitHub
   R-1249: { kind: view, scope: R-001 }
+  # §5 таблица GitHub: рамка, черта перед ней, квадраты CI
+  R-1254: { kind: view, scope: R-001 }
   # §7.1 суточная карточка: все активные в «сейчас», причины стоящих блоков в «мешало»
   R-1250: { kind: view, scope: R-001 }
   R-1251: { kind: view, scope: R-001 }
