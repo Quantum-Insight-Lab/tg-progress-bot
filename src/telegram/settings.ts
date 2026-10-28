@@ -37,6 +37,8 @@ export const SETTINGS_ROLE_SHAPE = 'Роль: имя человека, зате�
 
 export const SETTINGS_UNKNOWN_FIELD = 'Такого поля нет. Поля: имя, описание, таймзона, супергруппа, роль.';
 
+export const SETTINGS_NEED_EMOJI = 'Нужен один эмодзи.';
+
 export const SETTINGS_HINT = 'Четыре строки: «Настройки», имя проекта, поле, значение.';
 
 export const SETTINGS_UNBOUND = 'не привязана';
@@ -143,6 +145,8 @@ function replyOf(error: unknown): string | null {
       return SETTINGS_MEMBER_AMBIGUOUS;
     case DOMAIN_ERROR.PROJECT_ROLE:
       return SETTINGS_ROLE;
+    case DOMAIN_ERROR.SETTINGS_EMOJI:
+      return SETTINGS_NEED_EMOJI;
     default:
       throw error;
   }

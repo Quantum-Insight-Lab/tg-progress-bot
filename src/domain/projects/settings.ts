@@ -49,6 +49,7 @@ export interface SettingsStore {
   saveTimezone(projectId: string, timezone: string): Promise<void>;
   saveChat(projectId: string, chatId: string): Promise<void>;
   saveRole(memberId: string, role: ProjectRole): Promise<void>;
+  saveEmoji(projectId: string, emoji: string | null): Promise<void>;
 }
 
 export interface SettingsCommand {
@@ -62,7 +63,19 @@ export type SettingUpdate =
   | { field: 'description'; value: string }
   | { field: 'timezone'; value: string }
   | { field: 'chat'; telegramChatId: string }
-  | { field: 'member_role'; memberName: string; role: string };
+  | { field: 'member_role'; memberName: string; role: string }
+  | { field: 'emoji'; value: string };
+
+/** Один эмодзи, в том числе составной. Пустая строка сюда не входит: её пишет «убрать». */
+export function oneProjectEmoji(value: string): string {
+  const emoji = value.trim();
+  const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(emoji)];
+  const pictograph = /\p{Extended_Pictographic}/u.test(emoji);
+  if (graphemes.length !== 1 || !pictograph) {
+    throw new DomainError(DOMAIN_ERROR.SETTINGS_EMOJI, 'нужен один эмодзи');
+  }
+  return emoji;
+}
 
 export interface ChangeSetting extends SettingsCommand {
   update: SettingUpdate;
@@ -174,6 +187,15 @@ async function apply(store: SettingsStore, clock: Clock, project: StoredProject,
       if (chat === null) throw new DomainError(DOMAIN_ERROR.SETTINGS_CHAT_UNKNOWN, 'супергруппа боту неизвестна');
       await store.saveChat(project.id, chat.id);
       return chat.id;
+    }
+    case 'emoji': {
+      if (update.value.length === 0) {
+        await store.saveEmoji(project.id, null);
+        return '';
+      }
+      const emoji = oneProjectEmoji(update.value);
+      await store.saveEmoji(project.id, emoji);
+      return emoji;
     }
     case 'member_role': {
       const memberName = update.memberName.trim();

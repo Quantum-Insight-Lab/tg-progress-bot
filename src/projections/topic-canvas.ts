@@ -2,9 +2,9 @@ import { NO_DATA_SHARE, shareBar } from './backlog-line.ts';
 import { blockerPullRequestText } from './blockers-block.ts';
 import { DIVERGENCE_LINE } from './divergence-line.ts';
 import { GITHUB_LINE_DISCONNECTED, GITHUB_LINE_NO_DATA, type GithubLineView } from './github-line.ts';
-import { planBlockParagraphs } from './plan-block.ts';
-import { tasksBlockParagraphs, type TaskFirstLine } from './tasks-block.ts';
-import type { CanvasParagraph } from './canvas-message.ts';
+import { planParagraphPieces } from './plan-block.ts';
+import { TASKS_BLOCK_HEADING, taskMarkPiece, taskSidePiece, type TaskFirstLine } from './tasks-block.ts';
+import type { CanvasParagraph, CanvasPiece } from './canvas-message.ts';
 
 /** Доля проекта на табло. Пустой знаменатель — числа нет. */
 export interface TopicShareView {
@@ -16,6 +16,8 @@ export interface TopicShareView {
 /** Один проект общего канваса топика. */
 export interface TopicProjectView {
   projectName: string;
+  /** Пусто — в первой клетке строки проекта эмодзи нет. */
+  emoji?: string | null;
   share: TopicShareView | null;
   tasks: readonly TaskFirstLine[];
   plan: readonly TaskFirstLine[];
@@ -26,11 +28,18 @@ export interface TopicProjectView {
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
 }
 
-export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table';
+export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table' | 'tasks-table';
+
+export interface TasksTableCell {
+  pieces: readonly CanvasPiece[];
+  align: 'left' | 'center';
+  header: boolean;
+}
 
 export type TopicCanvasRow =
-  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table'> }
-  | { kind: 'github-table'; cells: readonly (readonly string[])[] };
+  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table' | 'tasks-table'> }
+  | { kind: 'github-table'; cells: readonly (readonly string[])[] }
+  | { kind: 'tasks-table'; rows: readonly (readonly TasksTableCell[])[] };
 
 const PERCENT_SCALE = 100;
 
@@ -86,8 +95,54 @@ function plaqueLines(project: TopicProjectView): string[] {
   return project.stalledPullRequests.map((pullRequest) => blockerPullRequestText(pullRequest));
 }
 
+function tableCell(pieces: readonly CanvasPiece[], align: 'left' | 'center', header = false): TasksTableCell {
+  return { pieces, align, header };
+}
+
+function projectEmoji(project: TopicProjectView): string {
+  return project.emoji?.trim() ?? '';
+}
+
+/** Одна таблица на все проекты, у которых есть задачи или план. Пустой проект строки не занимает. */
+function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
+  const body: TasksTableCell[][] = [];
+  for (const project of projects) {
+    if (project.tasks.length === 0 && project.plan.length === 0) continue;
+    const emoji = projectEmoji(project);
+    body.push([
+      tableCell(emoji.length === 0 ? [] : [{ kind: 'text', text: emoji }], 'center'),
+      tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left'),
+      tableCell([], 'center'),
+    ]);
+    for (const task of project.tasks) {
+      body.push([
+        tableCell([taskMarkPiece(task)], 'center'),
+        tableCell([{ kind: 'text', text: task.title }], 'left'),
+        tableCell([taskSidePiece(task)], 'center'),
+      ]);
+    }
+    for (const task of project.plan) {
+      const mark = planParagraphPieces(task)[0];
+      body.push([
+        tableCell(mark === undefined ? [] : [mark], 'center'),
+        tableCell([{ kind: 'text', text: task.title }], 'left'),
+        tableCell([], 'center'),
+      ]);
+    }
+  }
+  if (body.length === 0) return null;
+  return [
+    [
+      tableCell([], 'center', true),
+      tableCell([{ kind: 'text', text: TASKS_BLOCK_HEADING }], 'center', true),
+      tableCell([], 'center', true),
+    ],
+    ...body,
+  ];
+}
+
 /**
- * Канвас топика: табло, задачи по проектам, таблица GitHub.
+ * Канвас топика: табло, таблица задач, таблица GitHub.
  * Причины, плашки PR и жёлтая строка — на шапке. Картинка заменяет текстовое табло.
  * Подписи «осталось N из M» нет. Milestone в таблице нет.
  */
@@ -124,17 +179,8 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
       }
     }
   }
-  for (const project of projects) {
-    const tasks = tasksBlockParagraphs(project.tasks);
-    const plan = planBlockParagraphs(project.plan);
-    if (tasks.length === 0 && plan.length === 0) continue;
-    rows.push({
-      paragraph: { pieces: [{ kind: 'bold', text: project.projectName.trim() }], group: 'start' },
-      kind: 'tasks',
-    });
-    for (const paragraph of tasks) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
-    for (const paragraph of plan) rows.push({ paragraph: { ...paragraph, group: 'body' }, kind: 'tasks' });
-  }
+  const taskRows = tasksTable(projects);
+  if (taskRows !== null) rows.push({ kind: 'tasks-table', rows: taskRows });
   const cells = githubTableCells(projects);
   if (cells.length === 0) {
     rows.push({ paragraph: { pieces: [{ kind: 'text', text: GITHUB_LINE_DISCONNECTED }] }, kind: 'github' });

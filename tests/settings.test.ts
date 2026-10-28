@@ -3,12 +3,12 @@ import { Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SupergroupOffer } from '../src/domain/projects/chat.ts';
 import { LEAD_ROLE, MEMBER_ROLE } from '../src/domain/projects/member.ts';
-import { memberRoleValue, SETTINGS_ACTOR_ROLE } from '../src/domain/projects/settings.ts';
+import { memberRoleValue, oneProjectEmoji, SETTINGS_ACTOR_ROLE } from '../src/domain/projects/settings.ts';
 import { projectCalendarDate, projectDaysBetween, staleByProjectZone } from '../src/domain/shared/project-time.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
-import { DOMAIN_ERROR } from '../src/domain/shared/errors.ts';
+import { DOMAIN_ERROR, DomainError } from '../src/domain/shared/errors.ts';
 import { STALE_DAYS } from '../src/config/constants.ts';
-import { EVENT_TYPES } from '../src/events/index.ts';
+import { EVENT_TYPES, EVENT_VERSIONS } from '../src/events/index.ts';
 import { createChatBinding } from '../src/infrastructure/chats.ts';
 import type { Database } from '../src/infrastructure/database.ts';
 import { assumeJournalRole } from '../src/infrastructure/db.ts';
@@ -36,6 +36,7 @@ import {
   SETTINGS_HEADING,
   SETTINGS_HINT,
   SETTINGS_MEMBER_ABSENT,
+  SETTINGS_NEED_EMOJI,
   SETTINGS_NEED_NAME,
   SETTINGS_NOT_SUPERGROUP,
   SETTINGS_NO_PROJECT,
@@ -599,5 +600,82 @@ describe('INV-24 сутки и застой по таймзоне проекта
       FROM canvases
     `.execute(fixture.db);
     expect(storedCanvas.rows).toEqual([{ topic_id: '42', message_id: '900', canvas_date: sentCanvasDate }]);
+  });
+
+  it('R-1255 R-1256 корень ставит один эмодзи, «убрать» оставляет поле пустым', async () => {
+    expect(oneProjectEmoji(' ⚙️ ')).toBe('⚙️');
+    expect(oneProjectEmoji('👨‍👩‍👧‍👦')).toBe('👨‍👩‍👧‍👦');
+    expect(oneProjectEmoji('👍🏻')).toBe('👍🏻');
+    for (const value of ['привет', '⚙️💊', ' ']) {
+      try {
+        oneProjectEmoji(value);
+        throw new Error('эмодзи принят');
+      } catch (error) {
+        expect(error).toBeInstanceOf(DomainError);
+        if (error instanceof DomainError) expect(error.code).toBe(DOMAIN_ERROR.SETTINGS_EMOJI);
+      }
+    }
+    const fixture = await seed();
+    opened.push(fixture);
+    const actions = createProjectSettings(fixture.db, silentLogger, clock);
+    const refused = await replyToSettings(
+      'private',
+      borisAccount,
+      { kind: 'change', projectName: 'Альфа', update: { field: 'emoji', value: '⚙️' } },
+      'emoji-member',
+      actions,
+    );
+    expect(refused).toBe(SETTINGS_ROOT_ONLY);
+    const text = await replyToSettings(
+      'private',
+      rootAccount,
+      { kind: 'change', projectName: 'Альфа', update: { field: 'emoji', value: 'лента' } },
+      'emoji-text',
+      actions,
+    );
+    expect(text).toBe(SETTINGS_NEED_EMOJI);
+    const set = await replyToSettings(
+      'private',
+      rootAccount,
+      { kind: 'change', projectName: 'Альфа', update: { field: 'emoji', value: '⚙️' } },
+      'emoji-set',
+      actions,
+    );
+    expect(set).toContain('Имя: Альфа');
+    const stored = await sql<{ emoji: string | null }>`
+      SELECT emoji FROM projects WHERE id = ${fixture.alphaId}::uuid
+    `.execute(fixture.db);
+    expect(stored.rows[0]?.emoji).toBe('⚙️');
+    const cleared = await replyToSettings(
+      'private',
+      rootAccount,
+      { kind: 'change', projectName: 'Альфа', update: { field: 'emoji', value: '' } },
+      'emoji-clear',
+      actions,
+    );
+    expect(cleared).toContain('Имя: Альфа');
+    const empty = await sql<{ emoji: string | null }>`
+      SELECT emoji FROM projects WHERE id = ${fixture.alphaId}::uuid
+    `.execute(fixture.db);
+    expect(empty.rows[0]?.emoji).toBeNull();
+    const beta = await sql<{ emoji: string | null }>`
+      SELECT emoji FROM projects WHERE id = ${fixture.betaId}::uuid
+    `.execute(fixture.db);
+    expect(beta.rows[0]?.emoji).toBeNull();
+    const events = await sql<{ schema_version: number; payload: { field: string; value: string } }>`
+      SELECT schema_version, payload
+      FROM events
+      WHERE event_type = ${EVENT_TYPES.PROJECT_SETTINGS_CHANGED}
+        AND idempotency_key IN ('emoji-set', 'emoji-clear')
+      ORDER BY idempotency_key
+    `.execute(fixture.db);
+    expect(events.rows.map((row) => row.schema_version)).toEqual([
+      EVENT_VERSIONS[EVENT_TYPES.PROJECT_SETTINGS_CHANGED],
+      EVENT_VERSIONS[EVENT_TYPES.PROJECT_SETTINGS_CHANGED],
+    ]);
+    expect(events.rows.map((row) => row.payload)).toEqual([
+      { project_id: fixture.alphaId, field: 'emoji', value: '' },
+      { project_id: fixture.alphaId, field: 'emoji', value: '⚙️' },
+    ]);
   });
 });

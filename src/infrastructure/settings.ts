@@ -137,6 +137,9 @@ function storeOf(trx: Transaction<Database>): SettingsStore {
     async saveRole(memberId, role) {
       await trx.updateTable('project_members').set({ role }).where('id', '=', memberId).execute();
     },
+    async saveEmoji(projectId, emoji) {
+      await trx.updateTable('projects').set({ emoji }).where('id', '=', projectId).execute();
+    },
   };
 }
 

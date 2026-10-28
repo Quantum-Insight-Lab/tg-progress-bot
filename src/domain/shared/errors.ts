@@ -91,6 +91,7 @@ export const DOMAIN_ERROR = {
   SETTINGS_MEMBER_AMBIGUOUS: 'settings_member_ambiguous',
   SETTINGS_DUPLICATE: 'settings_duplicate',
   SETTINGS_IDEMPOTENCY_KEY: 'settings_idempotency_key',
+  SETTINGS_EMOJI: 'settings_emoji',
   REPOSITORY_ID: 'repository_id',
   REPOSITORY_OWNER_BLANK: 'repository_owner_blank',
   REPOSITORY_NAME_BLANK: 'repository_name_blank',

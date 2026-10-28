@@ -100,6 +100,35 @@ function taskAction(action: TaskCanvasAction, taskNumber: number, projectId?: st
   return { kind: 'action', label: TASK_CANVAS_ACTIONS[action], callbackData: taskCanvasActionData(action, taskNumber, projectId) };
 }
 
+/** Отметка статуса: кнопка той же строки. */
+export function taskMarkPiece(task: TaskFirstLine): CanvasPiece {
+  const review = task.status === REVIEW;
+  const mark = taskStatusMark(task.status);
+  if (review) {
+    return {
+      kind: 'action',
+      label: mark,
+      callbackData: taskCanvasActionData('confirm', task.number, task.projectId),
+    };
+  }
+  if (mark === TASK_OPEN_MARK) {
+    return {
+      kind: 'action',
+      label: mark,
+      callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId),
+      markDay: task.day,
+    };
+  }
+  return { kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId) };
+}
+
+/** «в план» или «вернуть» в той же строке. */
+export function taskSidePiece(task: TaskFirstLine): CanvasPiece {
+  const piece = taskSecondLinePieces(task)[0];
+  if (piece === undefined) throw new Error('у строки задачи есть действие');
+  return piece;
+}
+
 /**
  * «в план» стоит в строке названия. «Подтвердить» — нажатие синего кольца, «вернуть» — иконка в той же строке.
  * Слова приоритета и «отменить» нет.
@@ -115,28 +144,7 @@ export function taskSecondLinePieces(task: TaskFirstLine): CanvasPiece[] {
  * У подтверждения нажатие кольца подтверждает. Слова и точки между ними нет.
  */
 export function taskParagraphPieces(task: TaskFirstLine): CanvasPiece[] {
-  const review = task.status === REVIEW;
-  const mark = taskStatusMark(task.status);
-  const pieces: CanvasPiece[] = [];
-  if (review) {
-    pieces.push({
-      kind: 'action',
-      label: mark,
-      callbackData: taskCanvasActionData('confirm', task.number, task.projectId),
-    });
-  } else if (mark === TASK_OPEN_MARK) {
-    pieces.push({
-      kind: 'action',
-      label: mark,
-      callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId),
-      markDay: task.day,
-    });
-  } else {
-    pieces.push({ kind: 'action', label: mark, callbackData: taskCanvasActionData(TASK_MARK_ACTION, task.number, task.projectId) });
-  }
-  pieces.push(...taskSecondLinePieces(task));
-  pieces.push({ kind: 'text', text: ` ${task.title}` });
-  return pieces;
+  return [taskMarkPiece(task), taskSidePiece(task), { kind: 'text', text: ` ${task.title}` }];
 }
 
 /**

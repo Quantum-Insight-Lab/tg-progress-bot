@@ -16,9 +16,14 @@ export function readGithubLoginMigration(root = process.cwd()): string {
   return readFileSync(join(root, 'migrations', '006_users_github_login.sql'), 'utf8');
 }
 
-/** Таблица проектов: поля и constraint'ы единицы учёта. */
+/** Таблица проектов: поля и constraint'ы единицы учёта, затем эмодзи. */
 export function readProjectsMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '003_projects.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '003_projects.sql'), 'utf8')}\n${readProjectEmojiMigration(root)}`;
+}
+
+/** `projects.emoji`: пусто — эмодзи нет. */
+export function readProjectEmojiMigration(root = process.cwd()): string {
+  return readFileSync(join(root, 'migrations', '033_project_emoji.sql'), 'utf8');
 }
 
 /** Таблица супергрупп: поля и constraint'ы группы, затем командный топик и время рассылки. */

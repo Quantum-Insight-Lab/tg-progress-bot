@@ -33,7 +33,7 @@ import {
   type ReportsChannel,
 } from './reports-topic.ts';
 import { replyToClearSchedule, replyToScheduleMessage } from './schedule.ts';
-import { replyToSettings, SETTINGS_HEADING } from './settings.ts';
+import { replyToSettings, SETTINGS_HEADING, SETTINGS_NEED_EMOJI } from './settings.ts';
 import { traceHandler } from './update-log.ts';
 
 export const SETTINGS_BACK_LABEL = 'Назад';
@@ -74,6 +74,18 @@ export const SETTINGS_DESCRIPTION_QUESTION = settingsQuestion('Новое опи
 export const SETTINGS_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
 export const SETTINGS_CHAT_QUESTION = settingsQuestion('Номер супергруппы начинается с -100', '-1002757819468');
 export const SETTINGS_LOGIN_QUESTION = settingsQuestion('Ваш логин GitHub', 'drost-dev');
+
+const SETTINGS_EMOJI_CLEAR = 'убрать';
+const SETTINGS_EMOJI_EXAMPLE = '⚙️';
+
+/** Вопрос эмодзи: чего ждут, пример и что ответ — на это сообщение. */
+export function settingsEmojiPrompt(): string {
+  return `${settingsQuestion('Эмодзи проекта', SETTINGS_EMOJI_EXAMPLE)}\n— ответом на это сообщение.`;
+}
+
+function settingsEmojiClearData(projectId: string): string {
+  return `sc:xe:${projectId}`;
+}
 
 /** Записанный логин при подключении репозитория снова не спрашивается. */
 export function githubLoginNeeded(login: string | null): boolean {
@@ -118,7 +130,7 @@ const BACK = 'cs:back';
 
 type PickNext = 'executor' | 'reports' | 'github' | 'rest';
 
-type TextField = 'name' | 'description' | 'timezone' | 'chat';
+type TextField = 'name' | 'description' | 'timezone' | 'chat' | 'emoji';
 
 type Flow =
   | { kind: 'menu' }
@@ -533,6 +545,7 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
     id: string;
     name: string;
     description: string;
+    emoji: string | null;
     timezone: string;
     repo: string | null;
     people: string;
@@ -543,6 +556,7 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
     SELECT p.id::text AS id,
            btrim(p.name) AS name,
            p.description,
+           p.emoji,
            p.timezone,
            r.name AS repo,
            (SELECT count(*) FROM project_members AS headcount WHERE headcount.project_id = p.id)::text AS people,
@@ -590,6 +604,7 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
       hasRepo: row.repo !== null && row.repo.trim().length > 0,
       people: Number(row.people),
       description: row.description,
+      emoji: row.emoji,
       offset: offsetLabel(row.timezone),
       repo: row.repo,
     })),
@@ -1105,11 +1120,46 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     await closeStep(slot, answerId);
   }
 
+  function emojiAskMarkup(projectId: string): InlineKeyboard {
+    return new InlineKeyboard().text(SETTINGS_EMOJI_CLEAR, settingsEmojiClearData(projectId)).text(SETTINGS_BACK_TO_CARD, 'sc:back');
+  }
+
+  async function emojiAsk(slot: Slot, projectName: string): Promise<void> {
+    const project = (await projectsOf(deps.db, String(slot.chatId))).find((item) => item.name === projectName);
+    const markup = project === undefined ? new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back') : emojiAskMarkup(project.id);
+    await ask(slot, { kind: 'field-text', projectName, field: 'emoji' }, settingsEmojiPrompt(), markup, false);
+  }
+
+  async function refreshTopicRows(slot: Slot): Promise<void> {
+    const notice = deps.canvas?.rowsRefreshed;
+    if (notice === undefined) return;
+    const found = await sql<{ telegram_user_id: string }>`
+      SELECT u.telegram_user_id::text AS telegram_user_id
+      FROM project_members AS pm
+      JOIN users AS u ON u.id = pm.user_id
+      JOIN projects AS p ON p.id = pm.project_id
+      JOIN chats AS c ON c.id = p.chat_id
+      WHERE pm.topic_id = ${slot.topicId}
+        AND c.telegram_chat_id = ${String(slot.chatId)}
+      ORDER BY btrim(p.name)
+      LIMIT 1
+    `.execute(deps.db);
+    const telegramUserId = found.rows[0]?.telegram_user_id;
+    if (telegramUserId === undefined) return;
+    await notice({ telegramUserId, topicId: slot.topicId }).catch(() => undefined);
+  }
+
   async function applyField(slot: Slot, projectName: string, field: TextField, value: string, answerId?: number): Promise<void> {
     const update =
       field === 'chat'
         ? { field: 'chat' as const, telegramChatId: value }
-        : { field, value };
+        : field === 'emoji'
+          ? { field: 'emoji' as const, value }
+          : field === 'name'
+            ? { field: 'name' as const, value }
+            : field === 'description'
+              ? { field: 'description' as const, value }
+              : { field: 'timezone' as const, value };
     const reply = await replyToSettings(
       'supergroup',
       slot.from,
@@ -1117,7 +1167,17 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       String(slot.updateId),
       deps.settings,
     );
-    if (reply === null || reply.startsWith('Такого поля') || reply.startsWith('Нужен час') || reply.startsWith('Нужно имя')) {
+    if (
+      reply === null ||
+      reply.startsWith('Такого поля') ||
+      reply.startsWith('Нужен час') ||
+      reply.startsWith('Нужно имя') ||
+      reply.startsWith(SETTINGS_NEED_EMOJI)
+    ) {
+      if (field === 'emoji') {
+        await emojiAsk(slot, projectName);
+        return;
+      }
       const again = field === 'name' ? settingsNamePrompt(projectName) : fieldQuestion(field);
       if (again === null) {
         await closeStep(slot, answerId);
@@ -1129,6 +1189,23 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       return;
     }
     await closeStep(slot, answerId);
+    if (field === 'emoji') await refreshTopicRows(slot);
+  }
+
+  async function clearProjectEmoji(slot: Slot, projectName: string): Promise<void> {
+    const reply = await replyToSettings(
+      'supergroup',
+      slot.from,
+      { kind: 'change', projectName, update: { field: 'emoji', value: '' } },
+      String(slot.updateId),
+      deps.settings,
+    );
+    if (reply === null || reply.startsWith(SETTINGS_NEED_EMOJI) || reply.startsWith('Такого поля')) {
+      await emojiAsk(slot, projectName);
+      return;
+    }
+    await closeStep(slot);
+    await refreshTopicRows(slot);
   }
 
   function slotOf(ctx: {
@@ -1249,7 +1326,14 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         await showCard(slot);
         return;
       }
-      const field = /^sc:([ndzr]):([0-9a-f-]{36})$/.exec(data);
+      const cleared = /^sc:xe:([0-9a-f-]{36})$/.exec(data)?.[1];
+      if (cleared !== undefined) {
+        const project = (await projectsOf(deps.db, String(slot.chatId))).find((item) => item.id === cleared);
+        if (project === undefined) return;
+        await clearProjectEmoji(slot, project.name);
+        return;
+      }
+      const field = /^sc:([ndzre]):([0-9a-f-]{36})$/.exec(data);
       const mark = field?.[1];
       const projectId = field?.[2];
       if (field !== null && mark !== undefined && projectId !== undefined) {
@@ -1257,6 +1341,10 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         if (project === undefined) return;
         if (mark === 'r') {
           await repositoryAfterProject(slot, project.name);
+          return;
+        }
+        if (mark === 'e') {
+          await emojiAsk(slot, project.name);
           return;
         }
         const kind = mark === 'n' ? 'name' : mark === 'd' ? 'description' : 'timezone';
@@ -1659,5 +1747,6 @@ function fieldQuestion(field: TextField): string | null {
   if (field === 'description') return SETTINGS_DESCRIPTION_QUESTION;
   if (field === 'timezone') return SETTINGS_HOUR_QUESTION;
   if (field === 'chat') return SETTINGS_CHAT_QUESTION;
+  if (field === 'emoji') return settingsEmojiPrompt();
   return null;
 }

@@ -1,5 +1,5 @@
 import { InlineKeyboard, type Api } from 'grammy';
-import type { CanvasRichMessage } from '../projections/canvas-message.ts';
+import type { CanvasRichMessage, CanvasTasksCell } from '../projections/canvas-message.ts';
 import { BLOCKER_REASON_MARK } from '../projections/blockers-block.ts';
 import { ADD_TASK_DATA, ADD_TASK_LABEL, CANVAS_SETTINGS_DATA, CANVAS_SETTINGS_LABEL } from '../projections/tasks-block.ts';
 import { silenceGroupPayload } from './bot.ts';
@@ -54,6 +54,7 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   }
   flushReasons();
   flush();
+  if (message.tasksTable !== undefined && message.tasksTable.length > 0) blocks.push(tasksRichTable(message.tasksTable));
   if (message.table !== undefined && message.table.length > 0) blocks.push(richTable(message.table));
   return { blocks };
 }
@@ -71,6 +72,20 @@ export interface CanvasPhotoIds {
 /** Табло по `file_id`, без новой загрузки. */
 function canvasWithFileIds(message: CanvasRichMessage, photos: CanvasPhotoIds): { blocks: unknown[] } {
   return canvasWithPhotoMedia(message, photos.board);
+}
+
+function tasksRichTable(rows: readonly (readonly CanvasTasksCell[])[]): unknown {
+  return {
+    type: 'table',
+    cells: rows.map((row) =>
+      row.map((cell) => ({
+        text: cell.text,
+        ...(cell.header ? { is_header: true } : {}),
+        align: cell.align,
+        valign: 'middle',
+      })),
+    ),
+  };
 }
 
 function richTable(cells: readonly (readonly string[])[]): unknown {

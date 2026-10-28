@@ -93,11 +93,16 @@ const person = { name: 'Андрей', place: personBacklogPlace('andrey', REPOS
 const projectBar =
   share.ratio === null ? topicShareBar(null, null) : topicShareBar(Math.round(share.ratio * 100), share.remaining);
 
-function visible(text: CanvasRichText): string {
+function visible(text: unknown): string {
   if (typeof text === 'string') return text;
   if (Array.isArray(text)) return text.map(visible).join('');
-  if (text.type === 'bold') return text.text;
-  return text.button.text;
+  if (typeof text !== 'object' || text === null || !('type' in text)) return '';
+  if (text.type === 'bold' && 'text' in text && typeof text.text === 'string') return text.text;
+  if (text.type === 'button' && 'button' in text && typeof text.button === 'object' && text.button !== null && 'text' in text.button) {
+    return visible(text.button.text);
+  }
+  if (text.type === 'custom_emoji' && 'alternative_text' in text && typeof text.alternative_text === 'string') return text.alternative_text;
+  return '';
 }
 
 interface Captured {
@@ -166,9 +171,10 @@ async function topicLines(): Promise<string[]> {
   if (typeof message !== 'object' || message === null || !('blocks' in message)) throw new Error('rich message');
   const blocks = message.blocks;
   if (!Array.isArray(blocks)) throw new Error('блоки канваса');
-  return blocks.map((block: { text?: CanvasRichText; summary?: CanvasRichText }) =>
-    visible(block.summary ?? block.text ?? ''),
-  );
+  return blocks.map((block: { text?: CanvasRichText; summary?: CanvasRichText; cells?: { text?: unknown }[][] }) => {
+    if (Array.isArray(block.cells)) return block.cells.map((row) => row.map((cell) => visible(cell.text ?? '')).join(' ')).join('\n');
+    return visible(block.summary ?? block.text ?? '');
+  });
 }
 
 const SHARE_TOTAL = 13 + 18;
