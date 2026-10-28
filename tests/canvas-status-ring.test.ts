@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   CANVAS_ACTION_PLAN,
   CANVAS_ACTION_RETURN,
+  CANVAS_CI_FAILURE,
+  CANVAS_CI_SUCCESS,
   CANVAS_MARK_BLOCKED,
   CANVAS_MARK_FIFTH_DAY,
   CANVAS_MARK_FOURTH_DAY,
@@ -108,5 +110,15 @@ describe('отметки канваса кольцами', () => {
   it('точка CI в тексте строки не становится кольцом', () => {
     const rich = { blocks: [{ type: 'paragraph', text: 'lab/bot CI 🟢 · 1 PR' }] };
     expect(statusRingBlocks(rich)).toBe(rich);
+  });
+
+  it('R-1254 клетка CI — квадрат из набора, не кольцо статуса', () => {
+    const rich = { blocks: [{ type: 'table', cells: [[{ text: '🟥' }, { text: '🟩' }, { text: 'Нет данных' }]] }] };
+    const raw = JSON.stringify(statusRingBlocks(rich));
+    expect(raw).toContain(JSON.stringify(emoji(CANVAS_CI_FAILURE, '🟥')));
+    expect(raw).toContain(JSON.stringify(emoji(CANVAS_CI_SUCCESS, '🟩')));
+    expect(raw).toContain('Нет данных');
+    expect(raw).not.toContain(CANVAS_MARK_BLOCKED);
+    expect(raw).not.toContain(CANVAS_MARK_REVIEW);
   });
 });

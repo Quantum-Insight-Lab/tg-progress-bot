@@ -64,11 +64,14 @@ function boardLine(project: TopicProjectView): string {
   return `${name} ${topicShareBar(percentOf(project.share), project.share.remaining)}`;
 }
 
-const GITHUB_TABLE_HEADERS = ['репозиторий', 'CI', 'PR', 'коммиты'] as const;
+const GITHUB_TABLE_HEADERS = ['GitHub', '', 'PR', 'Commits'] as const;
+
+const CI_SUCCESS_MARK = '🟩';
+const CI_FAILURE_MARK = '🟥';
 
 function ciGlyph(ci: GithubLineView['ci']): string {
-  if (ci === 'success') return '🟢';
-  if (ci === 'failure') return '🔴';
+  if (ci === 'success') return CI_SUCCESS_MARK;
+  if (ci === 'failure') return CI_FAILURE_MARK;
   return GITHUB_LINE_NO_DATA;
 }
 

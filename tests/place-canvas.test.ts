@@ -1051,6 +1051,107 @@ describe('канвас выставляется в топик', () => {
     expect(await eventTypes(fixture.db, EVENT_TYPES.CANVAS_CARRIED_OVER)).toHaveLength(1);
   }, 20000);
 
+  it('R-1255 темп шапки считает действия суток, а не сообщения', async () => {
+    const fixture = await seed(true);
+    opened.push(fixture);
+    await setTopic(fixture.db, fixture.borisId, 42);
+    const taskId = '00000000-0000-4000-8000-0000000000f2';
+    await sql`
+      INSERT INTO tasks (id, project_id, number, title, status, priority, assignee_id, created_at, updated_at, completed_at)
+      VALUES (
+        ${taskId}::uuid,
+        ${fixture.alphaId}::uuid,
+        ${1},
+        ${'Классификация сигнала'},
+        ${TASK_STATUS_REVIEW},
+        ${TASK_PRIORITY_NORMAL},
+        ${fixture.borisId}::uuid,
+        ${noon.toISOString()}::timestamptz,
+        ${noon.toISOString()}::timestamptz,
+        NULL
+      )
+    `.execute(fixture.db);
+    const gate = io();
+    const input = {
+      projectId: fixture.alphaId,
+      assigneeId: fixture.borisId,
+      destination: CANVAS_DESTINATION_TOPIC,
+      now: noon,
+      send: gate.send,
+      edit: gate.edit,
+    };
+    await showCanvas(fixture.db, silentLogger, { ...input, causationId: null });
+    expect(gate.sent[0]?.tempo).toBe(0);
+    const morning = new Date('2026-09-28T04:00:00.000Z');
+    await sql`
+      INSERT INTO events (
+        id, source, event_type, payload, created_at, idempotency_key, causation_id, correlation_id,
+        schema_version, actor_id, actor_role, subject_entity, subject_id
+      ) VALUES (
+        '00000000-0000-4000-8000-0000000000e5'::uuid,
+        'telegram',
+        ${EVENT_TYPES.TASK_PLANNED},
+        ${JSON.stringify({ task_id: taskId, project_id: fixture.alphaId })}::jsonb,
+        ${morning.toISOString()}::timestamptz,
+        'task-planned-tempo',
+        NULL,
+        NULL,
+        1,
+        ${fixture.borisId},
+        'assignee',
+        'Task',
+        ${taskId}
+      )
+    `.execute(fixture.db);
+    await showCanvas(fixture.db, silentLogger, { ...input, causationId: causationA });
+    expect(gate.edited.at(-1)?.home.tempo).toBe(1);
+    await sql`
+      INSERT INTO events (
+        id, source, event_type, payload, created_at, idempotency_key, causation_id, correlation_id,
+        schema_version, actor_id, actor_role, subject_entity, subject_id
+      ) VALUES (
+        '00000000-0000-4000-8000-0000000000e3'::uuid,
+        'telegram',
+        ${EVENT_TYPES.TASK_CHECKED},
+        ${JSON.stringify({ task_id: taskId, project_id: fixture.alphaId })}::jsonb,
+        ${noon.toISOString()}::timestamptz,
+        'task-checked-tempo',
+        NULL,
+        NULL,
+        1,
+        ${fixture.borisId},
+        'assignee',
+        'Task',
+        ${taskId}
+      )
+    `.execute(fixture.db);
+    await showCanvas(fixture.db, silentLogger, { ...input, causationId: causationB });
+    expect(gate.edited.at(-1)?.home.tempo).toBe(2);
+    await rememberTopicSpeech(fixture.db, telegramChatId, 42, noon);
+    await sql`
+      INSERT INTO events (
+        id, source, event_type, payload, created_at, idempotency_key, causation_id, correlation_id,
+        schema_version, actor_id, actor_role, subject_entity, subject_id
+      ) VALUES (
+        '00000000-0000-4000-8000-0000000000e4'::uuid,
+        'telegram',
+        ${EVENT_TYPES.TASK_CONFIRMED},
+        ${JSON.stringify({ task_id: taskId, project_id: fixture.alphaId })}::jsonb,
+        ${noon.toISOString()}::timestamptz,
+        'task-confirmed-tempo',
+        NULL,
+        NULL,
+        1,
+        ${fixture.borisId},
+        'lead',
+        'Task',
+        ${taskId}
+      )
+    `.execute(fixture.db);
+    await showCanvas(fixture.db, silentLogger, { ...input, causationId: '00000000-0000-4000-8000-0000000000e6' });
+    expect(gate.edited.at(-1)?.home.tempo).toBe(2);
+  }, 20000);
+
   it('R-1235 сдвиг минут перевод не роняет, пропущенный час 00 догоняется без нового сообщения', async () => {
     const skew = await seed(true);
     opened.push(skew);
