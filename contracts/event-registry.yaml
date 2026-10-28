@@ -387,18 +387,19 @@ events:
     owner: max
 
   - type: project.settings_changed
-    version: 1
+    # Версия 2 добавляет emoji в field. Строки версии 1 в журнале остаются.
+    version: 2
     context: projects
     actor: root
     subject: Project
     payload:
       project_id: string
-      field: enum[name, description, timezone, chat, member_role]
+      field: enum[name, description, timezone, chat, member_role, emoji]
       value: string
     idempotency_key: telegram update_id
     invariants: [INV-19, INV-22, INV-24]
-    realizes: [R-513, R-514, R-515, R-516, R-518]
-    projections: [P-2, P-12]
+    realizes: [R-513, R-514, R-515, R-516, R-518, R-1255]
+    projections: [P-2, P-6, P-12]
     owner: max
 
   - type: project.member_added
