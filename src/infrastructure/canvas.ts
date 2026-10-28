@@ -48,6 +48,7 @@ export interface CanvasTaskLine {
 export interface CanvasTopicProject {
   projectId: string;
   projectName: string;
+  emoji: string | null;
   share: BacklogShare | null;
   tasks: readonly CanvasTaskLine[];
   plan: readonly CanvasTaskLine[];
@@ -390,8 +391,8 @@ async function topicPaint(
   telegramChatId: string,
   now: Date,
 ): Promise<Pick<CanvasHome, 'topicProjects' | 'tempo'>> {
-  const found = await sql<{ project_id: string; name: string; timezone: string }>`
-    SELECT projects.id::text AS project_id, projects.name, projects.timezone
+  const found = await sql<{ project_id: string; name: string; timezone: string; emoji: string | null }>`
+    SELECT projects.id::text AS project_id, projects.name, projects.timezone, projects.emoji
     FROM project_members
     JOIN projects ON projects.id = project_members.project_id
     WHERE project_members.user_id = ${assigneeId}::uuid
@@ -404,6 +405,7 @@ async function topicPaint(
     topicProjects.push({
       projectId: row.project_id,
       projectName: row.name,
+      emoji: row.emoji,
       share: facts.backlogShare,
       tasks: facts.tasks,
       plan: facts.plan,
@@ -648,6 +650,52 @@ async function dropEarlierCanvases(
   for (const row of found.rows) {
     await drop(telegramChatId, whole(row.message_id, 'message_id')).catch(() => undefined);
   }
+}
+
+/**
+ * Правка уже стоящего канваса топика.
+ * Нового сообщения нет. Шапка не перерисовывается: эмодзи в неё не входит.
+ */
+export async function editTopicCanvasIfPresent(
+  db: Kysely<Database>,
+  logger: Logger,
+  input: {
+    telegramUserId: string;
+    topicId: number;
+    now: Date;
+    causationId: string;
+    edit: ShowCanvasInput['edit'];
+  },
+): Promise<void> {
+  const found = await sql<{ project_id: string; user_id: string; timezone: string }>`
+    SELECT project_members.project_id::text AS project_id,
+           project_members.user_id::text AS user_id,
+           projects.timezone
+    FROM project_members
+    JOIN users ON users.id = project_members.user_id
+    JOIN projects ON projects.id = project_members.project_id
+    WHERE users.telegram_user_id = ${input.telegramUserId}::bigint
+      AND project_members.topic_id = ${input.topicId}
+    ORDER BY projects.name
+    LIMIT 1
+  `.execute(db);
+  const row = found.rows[0];
+  if (row === undefined) return;
+  const canvasDate = projectCalendarDate(input.now, row.timezone);
+  const slot = await slotFor(db, row.project_id, row.user_id, canvasDate);
+  if (slot.existing === null) return;
+  await showCanvas(db, logger, {
+    projectId: row.project_id,
+    assigneeId: row.user_id,
+    destination: CANVAS_DESTINATION_TOPIC,
+    now: input.now,
+    causationId: input.causationId,
+    cause: input.causationId,
+    send: () => Promise.reject(new Error('эмодзи не ставит новый канвас')),
+    edit: input.edit,
+    messageId: slot.existing.messageId,
+    refreshPictures: false,
+  });
 }
 
 /** Топик только что указан: канвас этого исполнителя на сегодня. */

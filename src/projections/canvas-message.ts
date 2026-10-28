@@ -64,10 +64,17 @@ export interface CanvasExpandableBlock {
 
 export type CanvasBlock = CanvasParagraphBlock | CanvasExpandableBlock;
 
-/** Таблица GitHub внизу канваса. Первая строка — шапка колонок. */
+export interface CanvasTasksCell {
+  text: CanvasRichText;
+  align: 'left' | 'center';
+  header: boolean;
+}
+
+/** Таблица GitHub внизу канваса. Первая строка — шапка колонок. Таблица задач — отдельно, выше неё. */
 export interface CanvasRichMessage {
   blocks: CanvasBlock[];
   table?: readonly (readonly string[])[];
+  tasksTable?: readonly (readonly CanvasTasksCell[])[];
 }
 
 /** Галочка `- [ ]` в rich message — рисунок: у неё нет `callback_data`. */
@@ -105,6 +112,11 @@ function linkButton(label: string, callbackData: string, markDay?: number): Canv
       ...(markDay === undefined ? {} : { mark_day: markDay }),
     },
   };
+}
+
+/** Текст клетки или абзаца. Пустые куски — пустая строка, не пропущенный текст. */
+export function canvasPiecesText(pieces: readonly CanvasPiece[]): CanvasRichText {
+  return paragraphText(pieces);
 }
 
 function paragraphText(pieces: readonly CanvasPiece[]): CanvasRichText {

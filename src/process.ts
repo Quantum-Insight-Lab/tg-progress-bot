@@ -29,7 +29,7 @@ import { createProjectSettings } from './infrastructure/settings.ts';
 import { askAfterCanvas } from './domain/tasks/detect-blocker.ts';
 import { holdsNextBlockerQuestion } from './domain/tasks/blocker-answer.ts';
 import { CANVAS_DESTINATION_TOPIC } from './domain/tasks/place-canvas.ts';
-import { createCanvasPlacement, type CanvasHome } from './infrastructure/canvas.ts';
+import { createCanvasPlacement, editTopicCanvasIfPresent, type CanvasHome } from './infrastructure/canvas.ts';
 import { canvasTopicPlace, existingCanvasTargets, topicCanvasTargets } from './infrastructure/canvas-wake.ts';
 import { carryOpenCanvases } from './infrastructure/carry-canvas.ts';
 import {
@@ -419,6 +419,15 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
             edit: deliverCanvas.edit,
           })
           .then(() => undefined);
+      },
+      rowsRefreshed(input: { telegramUserId: string; topicId: number }) {
+        return editTopicCanvasIfPresent(database, logger, {
+          telegramUserId: input.telegramUserId,
+          topicId: input.topicId,
+          now: config.clock.now(),
+          causationId: randomUUID(),
+          edit: (home, messageId) => deliverCanvas.edit({ ...home, refreshPictures: false }, messageId),
+        });
       },
     };
     const executor = createExecutorTopics(config.db, logger, config.clock);

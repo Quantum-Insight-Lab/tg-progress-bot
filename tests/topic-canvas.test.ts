@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_PICTURE_INTERVAL_MS, CANVAS_PICTURE_MAX_HEIGHT, CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
+import {
+  CANVAS_ACTION_PLAN,
+  CANVAS_MARK_PLANNED,
+  CANVAS_MARK_REVIEW,
+  CANVAS_MARK_SECOND_DAY,
+  CANVAS_PICTURE_INTERVAL_MS,
+  CANVAS_PICTURE_MAX_HEIGHT,
+  CANVAS_PICTURE_WIDTH,
+} from '../src/config/constants.ts';
 import { canvasDayTimezone } from '../src/domain/shared/project-time.ts';
 import {
   boardHtml,
@@ -19,7 +27,8 @@ import {
   topicTempoLine,
   type TopicProjectView,
 } from '../src/projections/topic-canvas.ts';
-import { TASK_STATUS_BLOCKED, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED } from '../src/domain/tasks/status.ts';
+import { TASK_STATUS_BLOCKED, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED, TASK_STATUS_REVIEW } from '../src/domain/tasks/status.ts';
+import { statusRingBlocks } from '../src/telegram/canvas-status-ring.ts';
 
 const alpha = '00000000-0000-4000-8000-0000000000aa';
 const beta = '00000000-0000-4000-8000-0000000000bb';
@@ -38,17 +47,24 @@ function project(patch: Partial<TopicProjectView> & Pick<TopicProjectView, 'proj
   };
 }
 
+function pieceText(piece: { kind: string; label?: string; text?: string }): string {
+  return piece.kind === 'action' ? (piece.label ?? '') : (piece.text ?? '');
+}
+
 function textOf(rows: ReturnType<typeof topicCanvasRows>): string {
   return rows
     .map((row) => {
       if (row.kind === 'github-table') return row.cells.map((line) => line.join(' ')).join('\n');
-      return row.paragraph.pieces.map((piece) => (piece.kind === 'action' ? piece.label : piece.text)).join('');
+      if (row.kind === 'tasks-table') {
+        return row.rows.map((line) => line.map((cell) => cell.pieces.map(pieceText).join('')).join(' ')).join('\n');
+      }
+      return row.paragraph.pieces.map(pieceText).join('');
     })
     .join('\n');
 }
 
 function paragraphsOf(rows: ReturnType<typeof topicCanvasRows>) {
-  return rows.flatMap((row) => (row.kind === 'github-table' ? [] : [row.paragraph]));
+  return rows.flatMap((row) => (row.kind === 'github-table' || row.kind === 'tasks-table' ? [] : [row.paragraph]));
 }
 
 function blockType(block: unknown): string {
@@ -57,7 +73,17 @@ function blockType(block: unknown): string {
 }
 
 function callbacks(rows: ReturnType<typeof topicCanvasRows>): string[] {
-  return paragraphsOf(rows).flatMap((paragraph) => paragraph.pieces.flatMap((piece) => (piece.kind === 'action' ? [piece.callbackData] : [])));
+  const fromParagraphs = paragraphsOf(rows).flatMap((paragraph) =>
+    paragraph.pieces.flatMap((piece) => (piece.kind === 'action' ? [piece.callbackData] : [])),
+  );
+  const fromTable = rows.flatMap((row) =>
+    row.kind === 'tasks-table'
+      ? row.rows.flatMap((line) =>
+          line.flatMap((cell) => cell.pieces.flatMap((piece) => (piece.kind === 'action' ? [piece.callbackData] : []))),
+        )
+      : [],
+  );
+  return [...fromParagraphs, ...fromTable];
 }
 
 describe('канвас топика', () => {
@@ -180,7 +206,7 @@ describe('канвас топика', () => {
     expect(textOf(topicCanvasRows([busy], 0, true, 'Максим'))).not.toContain('репозитории есть движение');
   });
 
-  it('R-1121 между проектами разделитель, у одного проекта его нет, пустой проект не показывается', () => {
+  it('R-1121 пустой проект не показывается, у проектов с задачами одна таблица', () => {
     const rows = topicCanvasRows(
       [...projects, project({ projectName: 'conveyor' })],
       0,
@@ -191,19 +217,26 @@ describe('канвас топика', () => {
     expect(text).toContain('progress-bot');
     expect(text).not.toContain('conveyor');
     expect(text).not.toContain('⬇️');
-    const delivered = canvasDeliveryBlocks(renderCanvasMessage(paragraphsOf(rows))).blocks;
+    const prepared = prepareTopicCanvas(rows);
+    if (prepared.status !== 'ready') throw new Error('канвас не собрался');
+    const delivered = canvasDeliveryBlocks(prepared.message).blocks;
     const kinds = delivered.map((block) => blockType(block));
     expect(kinds).not.toContain('blockquote');
+    const githubAt = delivered.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
+    expect(githubAt).toBeGreaterThan(0);
+    expect(blockType(delivered[githubAt - 1])).toBe('divider');
     expect(kinds.filter((kind) => kind === 'divider')).toEqual(['divider']);
-    const split = kinds.indexOf('divider');
-    expect(JSON.stringify(delivered.slice(0, split))).toContain('progress-bot');
-    expect(JSON.stringify(delivered.slice(split + 1))).toContain('sensor');
+    expect(JSON.stringify(delivered)).toContain('progress-bot');
+    expect(JSON.stringify(delivered)).toContain('sensor');
     expect(JSON.stringify(delivered)).not.toContain('conveyor');
-    const alone = canvasDeliveryBlocks(
-      renderCanvasMessage(paragraphsOf(topicCanvasRows(projects.slice(0, 1), 0, true, 'Максим'))),
-    ).blocks;
-    expect(alone.map((block) => blockType(block))).not.toContain('divider');
-    expect(text).toContain('⚪️⏬ Собрать');
+    const alone = prepareTopicCanvas(topicCanvasRows(projects.slice(0, 1), 0, true, 'Максим'));
+    if (alone.status !== 'ready') throw new Error('канвас не собрался');
+    const aloneBlocks = canvasDeliveryBlocks(alone.message).blocks;
+    const aloneGithub = aloneBlocks.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
+    expect(aloneGithub).toBeGreaterThan(0);
+    expect(blockType(aloneBlocks[aloneGithub - 1])).toBe('divider');
+    expect(aloneBlocks.filter((block) => blockType(block) === 'divider')).toHaveLength(1);
+    expect(text).toContain('⚪️ Собрать ⏬');
     expect(text).toContain('🟡 Потом');
     expect(JSON.stringify(delivered)).not.toContain('"type":"details"');
     expect(JSON.stringify(delivered)).not.toContain('нет доступа');
@@ -284,11 +317,158 @@ describe('канвас топика', () => {
     expect(canvasPictureFresh(119_999, 0)).toBe(true);
   });
 
+  it('R-1257 блок задач — одна таблица из трёх колонок перед таблицей GitHub', () => {
+    const gamma = '00000000-0000-4000-8000-0000000000cc';
+    const rows = topicCanvasRows(
+      [
+        project({
+          projectName: 'conveyor',
+          emoji: '⚙️',
+          tasks: [
+            { number: 4, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 2, priority: 'normal', projectId: alpha },
+            { number: 5, title: 'Ждать', status: TASK_STATUS_BLOCKED, day: 1, priority: 'normal', projectId: alpha },
+            { number: 6, title: 'Проверить', status: TASK_STATUS_REVIEW, day: 1, priority: 'normal', projectId: alpha },
+          ],
+          plan: [{ number: 7, title: 'Потом', status: TASK_STATUS_PLANNED, day: 1, priority: 'normal', projectId: alpha }],
+          github: { owner: 'org', name: 'conveyor', ci: 'success', openPullRequests: 1, commitsOnDay: 0, milestone: null },
+        }),
+        project({
+          projectName: 'пусто',
+          emoji: '💊',
+          github: { owner: 'org', name: 'empty', ci: null, openPullRequests: 0, commitsOnDay: 0, milestone: null },
+        }),
+        project({
+          projectName: 'sensor',
+          tasks: [{ number: 1, title: 'Держать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'high', projectId: gamma }],
+          github: null,
+        }),
+      ],
+      0,
+      true,
+      'Максим',
+    );
+    const prepared = prepareTopicCanvas(rows);
+    if (prepared.status !== 'ready') throw new Error('канвас не собрался');
+    const delivered = canvasDeliveryBlocks(prepared.message).blocks;
+    const tables = delivered.filter((block) => blockType(block) === 'table');
+    expect(tables).toHaveLength(2);
+    const tasks = tables[0];
+    expect(tasks).toMatchObject({
+      type: 'table',
+      cells: [
+        [
+          { text: '', is_header: true, align: 'center', valign: 'middle' },
+          { text: 'Задачи', is_header: true, align: 'center', valign: 'middle' },
+          { text: '', is_header: true, align: 'center', valign: 'middle' },
+        ],
+        [
+          { text: '⚙️', align: 'center', valign: 'middle' },
+          { text: { type: 'bold', text: 'conveyor' }, align: 'left', valign: 'middle' },
+          { text: '', align: 'center', valign: 'middle' },
+        ],
+        [
+          {
+            text: {
+              type: 'button',
+              button: { text: '⚪️', style: 'link', callback_data: `task:mark:${alpha}:4`, mark_day: 2 },
+            },
+            align: 'center',
+            valign: 'middle',
+          },
+          { text: 'Собрать', align: 'left', valign: 'middle' },
+          {
+            text: { type: 'button', button: { text: '⏬', style: 'link', callback_data: `task:plan:${alpha}:4` } },
+            align: 'center',
+            valign: 'middle',
+          },
+        ],
+        [
+          {
+            text: { type: 'button', button: { text: '🔴', style: 'link', callback_data: `task:mark:${alpha}:5` } },
+            align: 'center',
+            valign: 'middle',
+          },
+          { text: 'Ждать', align: 'left', valign: 'middle' },
+          {
+            text: { type: 'button', button: { text: '⏬', style: 'link', callback_data: `task:plan:${alpha}:5` } },
+            align: 'center',
+            valign: 'middle',
+          },
+        ],
+        [
+          {
+            text: { type: 'button', button: { text: '🟢', style: 'link', callback_data: `task:confirm:${alpha}:6` } },
+            align: 'center',
+            valign: 'middle',
+          },
+          { text: 'Проверить', align: 'left', valign: 'middle' },
+          {
+            text: { type: 'button', button: { text: '↩️', style: 'link', callback_data: `task:return:${alpha}:6` } },
+            align: 'center',
+            valign: 'middle',
+          },
+        ],
+        [
+          {
+            text: { type: 'button', button: { text: '🟡', style: 'link', callback_data: `task:resume:${alpha}:7` } },
+            align: 'center',
+            valign: 'middle',
+          },
+          { text: 'Потом', align: 'left', valign: 'middle' },
+          { text: '', align: 'center', valign: 'middle' },
+        ],
+        [
+          { text: '', align: 'center', valign: 'middle' },
+          { text: { type: 'bold', text: 'sensor' }, align: 'left', valign: 'middle' },
+          { text: '', align: 'center', valign: 'middle' },
+        ],
+        [
+          {
+            text: {
+              type: 'button',
+              button: { text: '⚪️', style: 'link', callback_data: `task:mark:${gamma}:1`, mark_day: 1 },
+            },
+            align: 'center',
+            valign: 'middle',
+          },
+          { text: 'Держать', align: 'left', valign: 'middle' },
+          {
+            text: { type: 'button', button: { text: '⏬', style: 'link', callback_data: `task:plan:${gamma}:1` } },
+            align: 'center',
+            valign: 'middle',
+          },
+        ],
+      ],
+    });
+    expect(tasks).toMatchObject({ is_bordered: true, is_compact: true });
+    expect(tasks).not.toHaveProperty('is_striped');
+    const raw = JSON.stringify(tasks);
+    expect(raw).not.toContain('пусто');
+    expect(raw).not.toContain('💊');
+    expect(raw).not.toContain('План');
+    expect(raw).not.toContain('подтвердить');
+    expect(raw).not.toContain('Добавить задачу');
+    expect(raw).not.toContain('Настройки');
+    expect(raw).not.toContain('4-й день');
+    expect(raw).not.toContain('"text":" 4"');
+    const githubAt = delivered.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
+    expect(blockType(delivered[githubAt - 1])).toBe('divider');
+    const tasksAt = delivered.indexOf(tables[0] as never);
+    expect(tasksAt).toBeGreaterThanOrEqual(0);
+    expect(githubAt).toBeGreaterThan(tasksAt);
+    const rings = JSON.stringify(statusRingBlocks(canvasDeliveryBlocks(prepared.message)));
+    expect(rings).toContain(CANVAS_MARK_SECOND_DAY);
+    expect(rings).toContain(CANVAS_MARK_REVIEW);
+    expect(rings).toContain(CANVAS_MARK_PLANNED);
+    expect(rings).toContain(CANVAS_ACTION_PLAN);
+    expect(rings).toContain('⚙️');
+  });
+
   it('R-1249 подвал — таблица вместо картинки GitHub', () => {
     const prepared = prepareTopicCanvas(topicCanvasRows(projects, 0, true, 'Максим'));
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
-    const table = delivered.find((block) => blockType(block) === 'table');
+    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
     expect(table).toMatchObject({
       type: 'table',
       is_bordered: true,

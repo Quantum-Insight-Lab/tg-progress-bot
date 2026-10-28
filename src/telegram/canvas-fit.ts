@@ -11,11 +11,13 @@ import {
   CANVAS_SECTION_ORDER,
   canvasHeaderLine,
   canvasParagraphChars,
+  canvasPiecesText,
   renderCanvasMessage,
   type CanvasBodySection,
   type CanvasParagraph,
   type CanvasRichMessage,
   type CanvasSectionId,
+  type CanvasTasksCell,
 } from '../projections/canvas-message.ts';
 import type { TopicCanvasRow } from '../projections/topic-canvas.ts';
 
@@ -82,10 +84,17 @@ const TOPIC_KIND: Record<TopicCanvasRow['kind'], CanvasFitKind> = {
   tasks: CANVAS_FIT_TASKS,
   github: CANVAS_FIT_KEEP,
   'github-table': CANVAS_FIT_KEEP,
+  'tasks-table': CANVAS_FIT_TASKS,
 };
 
 function topicRowChars(row: TopicCanvasRow): number {
   if (row.kind === 'github-table') return row.cells.reduce((sum, line) => sum + line.join('').length, 0);
+  if (row.kind === 'tasks-table') {
+    return row.rows.reduce(
+      (sum, line) => sum + line.reduce((inner, cell) => inner + canvasParagraphChars({ pieces: cell.pieces }), 0),
+      0,
+    );
+  }
   return canvasParagraphChars(row.paragraph);
 }
 
@@ -101,6 +110,7 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
   if (fit.status === 'full') return { status: 'full' };
   const paragraphs: CanvasParagraph[] = [];
   let table: readonly (readonly string[])[] | undefined;
+  let tasksTable: CanvasTasksCell[][] | undefined;
   for (const index of fit.kept) {
     const row = rows[index];
     if (row === undefined) continue;
@@ -108,9 +118,20 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
       table = row.cells;
       continue;
     }
+    if (row.kind === 'tasks-table') {
+      tasksTable = row.rows.map((line) =>
+        line.map((cell) => ({
+          text: canvasPiecesText(cell.pieces),
+          align: cell.align,
+          header: cell.header,
+        })),
+      );
+      continue;
+    }
     paragraphs.push(row.paragraph);
   }
   const message = renderCanvasMessage(paragraphs);
+  if (tasksTable !== undefined) message.tasksTable = tasksTable;
   if (table !== undefined) message.table = table;
   return { status: 'ready', shrunk: fit.shrunk, message };
 }

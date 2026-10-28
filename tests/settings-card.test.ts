@@ -59,8 +59,8 @@ describe('карточка настроек группы', () => {
     const text = painted(
       view({
         projects: [
-          { id: projectId, name: 'conveyor', open: false, hasRepo: true, people: 2, description: '', offset: 'UTC+7', repo: 'aeon' },
-          { id: 'b70e4217-0000-4000-8000-000000000002', name: 'ритм', open: false, hasRepo: false, people: 1, description: '', offset: 'UTC+7', repo: null },
+          { id: projectId, name: 'conveyor', open: false, hasRepo: true, people: 2, description: '', emoji: null, offset: 'UTC+7', repo: 'aeon' },
+          { id: 'b70e4217-0000-4000-8000-000000000002', name: 'ритм', open: false, hasRepo: false, people: 1, description: '', emoji: null, offset: 'UTC+7', repo: null },
         ],
       }),
     );
@@ -76,7 +76,7 @@ describe('карточка настроек группы', () => {
     const text = painted(
       view({
         projects: [
-          { id: projectId, name: 'conveyor', open: true, hasRepo: false, people: 1, description: '', offset: 'UTC+7', repo: null },
+          { id: projectId, name: 'conveyor', open: true, hasRepo: false, people: 1, description: '', emoji: null, offset: 'UTC+7', repo: null },
         ],
       }),
     );
@@ -85,7 +85,38 @@ describe('карточка настроек группы', () => {
     expect(text).toContain('Описание: —');
     expect(text).toContain('Таймзона: UTC+7');
     expect(text).toContain('Репо: —');
+    expect(text).toContain('Эмодзи: —');
+    expect(text).toContain(`sc:e:${projectId}`);
     expect(text).toContain('изменить');
+  });
+
+  it('R-1258 открытый проект показывает эмодзи или «—», рядом «изменить»', () => {
+    const empty = painted(
+      view({
+        projects: [
+          { id: projectId, name: 'conveyor', open: true, hasRepo: false, people: 1, description: '', emoji: null, offset: 'UTC+7', repo: null },
+        ],
+      }),
+    );
+    expect(empty).toContain('Эмодзи: —');
+    expect(empty).toContain(`sc:e:${projectId}`);
+    expect(empty).not.toContain('⚙️');
+    const set = painted(
+      view({
+        projects: [
+          { id: projectId, name: 'conveyor', open: true, hasRepo: false, people: 1, description: '', emoji: '⚙️', offset: 'UTC+7', repo: null },
+        ],
+      }),
+    );
+    expect(set).toContain('Эмодзи: ⚙️');
+    const shut = painted(
+      view({
+        projects: [
+          { id: projectId, name: 'conveyor', open: false, hasRepo: false, people: 1, description: '', emoji: '⚙️', offset: 'UTC+7', repo: null },
+        ],
+      }),
+    );
+    expect(shut).not.toContain('Эмодзи:');
   });
 
   it('R-1236 участники внутри открытого проекта, закрытый показывает только число', () => {
@@ -93,8 +124,8 @@ describe('карточка настроек группы', () => {
     const text = painted(
       view({
         projects: [
-          { id: projectId, name: 'conveyor', open: true, hasRepo: true, people: 2, description: '', offset: 'UTC+7', repo: 'aeon' },
-          { id: other, name: 'ЭКГ-патч', open: false, hasRepo: false, people: 1, description: '', offset: 'UTC+7', repo: null },
+          { id: projectId, name: 'conveyor', open: true, hasRepo: true, people: 2, description: '', emoji: null, offset: 'UTC+7', repo: 'aeon' },
+          { id: other, name: 'ЭКГ-патч', open: false, hasRepo: false, people: 1, description: '', emoji: null, offset: 'UTC+7', repo: null },
         ],
         members: [
           { projectId: other, telegramUserId: '7620103880', name: 'Andrew', role: 'member', topicName: null, topicNumber: 1553 },
@@ -110,7 +141,7 @@ describe('карточка настроек группы', () => {
     const shut = painted(
       view({
         projects: [
-          { id: projectId, name: 'conveyor', open: false, hasRepo: true, people: 2, description: '', offset: 'UTC+7', repo: 'aeon' },
+          { id: projectId, name: 'conveyor', open: false, hasRepo: true, people: 2, description: '', emoji: null, offset: 'UTC+7', repo: 'aeon' },
         ],
         members: [{ projectId, telegramUserId: '457051957', name: 'Максим', role: 'lead', topicName: null, topicNumber: 58 }],
       }),
@@ -124,7 +155,7 @@ describe('карточка настроек группы', () => {
     const text = painted(
       view({
         projects: [
-          { id: projectId, name: 'conveyor', open: true, hasRepo: false, people: 2, description: '', offset: 'UTC+7', repo: null },
+          { id: projectId, name: 'conveyor', open: true, hasRepo: false, people: 2, description: '', emoji: null, offset: 'UTC+7', repo: null },
         ],
         members: [
           { projectId, telegramUserId: '457051957', name: 'Максим', role: 'lead', topicName: 'Максим', topicNumber: 58 },

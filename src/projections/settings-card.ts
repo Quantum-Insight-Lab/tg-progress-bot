@@ -8,6 +8,7 @@ export interface SettingsCardProject {
   hasRepo: boolean;
   people: number;
   description: string;
+  emoji: string | null;
   offset: string;
   repo: string | null;
 }
@@ -98,6 +99,7 @@ function projectLine(project: SettingsCardProject, members: readonly SettingsCar
     head,
     { pieces: [text(`Имя: ${project.name}`), text(' '), button('изменить', `sc:n:${project.id}`)] },
     { pieces: [text(`Описание: ${blank(project.description)}`), text(' '), button('изменить', `sc:d:${project.id}`)] },
+    { pieces: [text(`Эмодзи: ${blank(project.emoji)}`), text(' '), button('изменить', `sc:e:${project.id}`)] },
     { pieces: [text(`Таймзона: ${project.offset}`), text(' '), button('сменить', `sc:z:${project.id}`)] },
     { pieces: [text(`Репо: ${blank(project.repo)}`), text(' '), button('сменить', `sc:r:${project.id}`)] },
     ...memberLines(project, members),

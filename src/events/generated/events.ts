@@ -85,7 +85,7 @@ export const EVENT_VERSIONS = {
   'project.chat_bound': 1,
   'project.repository_connected': 1,
   'project.repository_changed': 1,
-  'project.settings_changed': 1,
+  'project.settings_changed': 2,
   'project.member_added': 1,
   'project.member_removed': 1,
   'member.topic_set': 1,
@@ -273,7 +273,7 @@ export interface ProjectRepositoryChangedPayload {
 
 export interface ProjectSettingsChangedPayload {
   project_id: string;
-  field: 'name' | 'description' | 'timezone' | 'chat' | 'member_role';
+  field: 'name' | 'description' | 'timezone' | 'chat' | 'member_role' | 'emoji';
   value: string;
 }
 
@@ -683,7 +683,7 @@ export const ProjectRepositoryChangedPayloadSchema = z.strictObject({
 
 export const ProjectSettingsChangedPayloadSchema = z.strictObject({
   project_id: z.string(),
-  field: z.enum(['name', 'description', 'timezone', 'chat', 'member_role']),
+  field: z.enum(['name', 'description', 'timezone', 'chat', 'member_role', 'emoji']),
   value: z.string(),
 });
 

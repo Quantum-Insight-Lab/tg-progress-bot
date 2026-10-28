@@ -199,6 +199,8 @@ function inPrivate(chatType: string | undefined, from: TelegramAccount | undefin
 /** После топика канвас уходит в него отдельным сообщением. Первое сообщение сотруднику остаётся. */
 export interface CanvasNotice {
   posted(input: { telegramUserId: string; topicId: number; causationId: string }): Promise<void>;
+  /** Правка уже стоящего канваса топика. Новое сообщение не постит. */
+  rowsRefreshed?(input: { telegramUserId: string; topicId: number }): Promise<void>;
 }
 
 /** Один текст сотруднику в личку и тем же текстом в его топик. Канвас этим сообщением не становится. */

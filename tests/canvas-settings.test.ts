@@ -36,6 +36,7 @@ import {
   reportHourTime,
   hourReplyToDailyTime,
   reportTimeStep,
+  settingsEmojiPrompt,
   settingsNamePrompt,
   settingsReplyPrompt,
   settingsReplyCounts,
@@ -202,6 +203,10 @@ describe('настройки с канваса', () => {
     expect(settingsReplyCounts(15, 15)).toBe(true);
     expect(settingsReplyCounts(15, 16)).toBe(false);
     expect(settingsReplyCounts(undefined, 15)).toBe(false);
+  });
+
+  it('R-1258 эмодзи спрашивает ответом на сообщение и показывает пример', () => {
+    expect(settingsEmojiPrompt()).toBe('Эмодзи проекта\nНапример: ⚙️\n— ответом на это сообщение.');
   });
 
   it('R-1148 имя просит ответ на сообщение бота', () => {

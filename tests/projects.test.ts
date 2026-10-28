@@ -94,6 +94,7 @@ describe('E-3 проект — таблица projects', () => {
       'chat_id',
       'created_at',
       'description',
+      'emoji',
       'id',
       'name',
       'timezone',
@@ -121,6 +122,13 @@ describe('E-3 проект — таблица projects', () => {
         chat_id: beta.chatId,
       },
     ]);
+    const emoji = await sql<{ emoji: string | null }>`
+      SELECT emoji FROM projects WHERE id = ${alpha.id}::uuid
+    `.execute(handle.db);
+    expect(emoji.rows[0]?.emoji).toBeNull();
+    await expect(
+      sql`UPDATE projects SET emoji = '' WHERE id = ${alpha.id}::uuid`.execute(handle.db),
+    ).rejects.toThrow(/projects_emoji_blank|23514/);
   });
 
   it('E-3 ключ — id: второй проект с тем же id не пишется', async () => {
