@@ -398,7 +398,7 @@ events:
       value: string
     idempotency_key: telegram update_id
     invariants: [INV-19, INV-22, INV-24]
-    realizes: [R-513, R-514, R-515, R-516, R-518, R-1257]
+    realizes: [R-513, R-514, R-515, R-516, R-518, R-1258]
     projections: [P-2, P-6, P-12]
     owner: max
 

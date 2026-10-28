@@ -91,13 +91,18 @@ export function dayHourSpan(): number {
   return REPORT_DAY_LAST_HOUR - REPORT_DAY_FIRST_HOUR + 1;
 }
 
-/** Подписи столбцов: первый час и каждый третий до последнего. */
-export function dayHourLabels(): number[] {
+/** Подписи часов: первый и каждый третий до последнего. */
+export function hourMarks(first: number, last: number): number[] {
   const labels: number[] = [];
-  for (let hour = REPORT_DAY_FIRST_HOUR; hour <= REPORT_DAY_LAST_HOUR; hour += DAY_HOUR_LABEL_STEP) labels.push(hour);
-  const last = labels[labels.length - 1];
-  if (last !== REPORT_DAY_LAST_HOUR) labels.push(REPORT_DAY_LAST_HOUR);
+  for (let hour = first; hour <= last; hour += DAY_HOUR_LABEL_STEP) labels.push(hour);
+  const tail = labels[labels.length - 1];
+  if (tail !== last) labels.push(last);
   return labels;
+}
+
+/** Подписи столбцов команды: первый час окна и каждый третий до последнего. */
+export function dayHourLabels(): number[] {
+  return hourMarks(REPORT_DAY_FIRST_HOUR, REPORT_DAY_LAST_HOUR);
 }
 
 /** Счётчики часов окна. Час вне окна в столбцы не входит. */

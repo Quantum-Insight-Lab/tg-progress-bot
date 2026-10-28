@@ -602,7 +602,7 @@ describe('INV-24 сутки и застой по таймзоне проекта
     expect(storedCanvas.rows).toEqual([{ topic_id: '42', message_id: '900', canvas_date: sentCanvasDate }]);
   });
 
-  it('R-1257 R-1258 корень ставит один эмодзи, «убрать» оставляет поле пустым', async () => {
+  it('R-1258 R-1259 корень ставит один эмодзи, «убрать» оставляет поле пустым', async () => {
     expect(oneProjectEmoji(' ⚙️ ')).toBe('⚙️');
     expect(oneProjectEmoji('👨‍👩‍👧‍👦')).toBe('👨‍👩‍👧‍👦');
     expect(oneProjectEmoji('👍🏻')).toBe('👍🏻');
