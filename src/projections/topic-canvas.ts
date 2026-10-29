@@ -43,8 +43,6 @@ export interface AttentionReason {
   taskTitle: string;
 }
 
-const PERCENT_DIGIT = ['🔟', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣'] as const;
-
 const HEADER_DASH = '—';
 
 const PROJECTS_COLUMN_SPAN = [8, 4, 2, 2, 3] as const;
@@ -92,13 +90,6 @@ export function topicShareBar(percent: number | null, remaining: number | null):
   return `${String(percent)}% ${cells.slice(0, emptyAt)}${String(remaining)}${cells.slice(emptyAt + String(remaining).length)}`;
 }
 
-function percentGlyphs(percent: number): string {
-  return String(percent)
-    .split('')
-    .map((digit) => PERCENT_DIGIT[Number(digit)] ?? '')
-    .join('');
-}
-
 function shareReady(project: TopicProjectView): boolean {
   return project.share !== null && project.share.ratio !== null;
 }
@@ -109,12 +100,12 @@ function projectCaption(project: TopicProjectView): string | null {
   return `осталось ${String(project.share.remaining)}`;
 }
 
-function percentCell(project: TopicProjectView): string {
-  if (project.github === null) return HEADER_DASH;
-  if (!shareReady(project) || project.share === null) return GITHUB_LINE_NO_DATA;
+function percentPieces(project: TopicProjectView): CanvasPiece[] {
+  if (project.github === null) return [{ kind: 'text', text: HEADER_DASH }];
+  if (!shareReady(project) || project.share === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
   const percent = percentOf(project.share);
-  if (percent === null) return GITHUB_LINE_NO_DATA;
-  return percentGlyphs(percent);
+  if (percent === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
+  return [{ kind: 'percent', label: String(percent) }];
 }
 
 function ciCell(project: TopicProjectView): string {
@@ -146,7 +137,7 @@ function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][
           ];
     return [
       tableCell(pieces, 'left', false, span(0)),
-      tableCell([{ kind: 'text', text: percentCell(project) }], 'right', false, span(1)),
+      tableCell(percentPieces(project), 'right', false, span(1)),
       tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(2)),
       tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(3)),
       tableCell([{ kind: 'text', text: countCell(project, project.github?.commitsOnDay ?? 0) }], 'right', false, span(4)),

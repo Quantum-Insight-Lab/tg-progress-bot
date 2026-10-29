@@ -37,7 +37,7 @@ const taskParagraph = renderCanvasMessage([
 ]);
 
 function isButton(part: CanvasRichText): part is CanvasTextButton {
-  return typeof part !== 'string' && !Array.isArray(part) && part.type === 'button';
+  return typeof part !== 'string' && !Array.isArray(part) && part.type === 'button' && part.button.style === CANVAS_LINK_STYLE;
 }
 
 function buttonsOf(message: CanvasRichMessage): CanvasTextButton[] {
@@ -48,7 +48,7 @@ function buttonsOf(message: CanvasRichMessage): CanvasTextButton[] {
       for (const part of text) walk(part);
       return;
     }
-    if (text.type === 'bold') return;
+    if (!isButton(text)) return;
     found.push(text);
   };
   for (const block of message.blocks) walk(block.text);
