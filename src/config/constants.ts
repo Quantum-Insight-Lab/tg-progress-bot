@@ -75,9 +75,9 @@ export const CANVAS_CI_SUCCESS = '5408941019259511021';
 /** C-43, кастомный эмодзи красного CI. */
 export const CANVAS_CI_FAILURE = '5409318272006921325';
 /** C-44, цифра 0 процента. Запасной знак 🔟. */
-export const CANVAS_DIGIT_ZERO = '5411314289338262744';
+export const CANVAS_DIGIT_ZERO = '5411372580634405073';
 /** C-45, цифра 1 процента. */
-export const CANVAS_DIGIT_ONE = '5413383187969647708';
+export const CANVAS_DIGIT_ONE = '5413585897541119832';
 /** C-46, цифра 2 процента. */
 export const CANVAS_DIGIT_TWO = '5411547334263744714';
 /** C-47, цифра 3 процента. */
