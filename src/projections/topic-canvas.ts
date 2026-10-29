@@ -28,6 +28,27 @@ export interface TopicProjectView {
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
 }
 
+/** Заголовок красной плашки причин. Плашки PR и жёлтой строки нет. */
+export const BLOCKER_PLAQUE_HEADING = 'Блокеры:';
+
+/** Строка плашки: имя проекта, двоеточие и причина. */
+export function blockerReasonLine(projectName: string, reason: string): string {
+  return `${projectName.trim()}: ${reason.trim()}`;
+}
+
+/** Строки причин в порядке проектов. Пустая причина в плашку не входит. */
+export function blockerPlaqueLines(projects: readonly { projectName: string; reasons: readonly string[] }[]): string[] {
+  const lines: string[] = [];
+  for (const project of projects) {
+    for (const reason of project.reasons) {
+      const text = reason.trim();
+      if (text.length === 0) continue;
+      lines.push(blockerReasonLine(project.projectName, text));
+    }
+  }
+  return lines;
+}
+
 export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table' | 'tasks-table';
 
 export interface TasksTableCell {
@@ -161,11 +182,14 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
     }
   }
   if (!pictures) {
-    for (const project of projects) {
-      for (const reason of project.reasons) {
-        const text = reason.trim();
-        if (text.length === 0) continue;
-        rows.push({ paragraph: { pieces: [{ kind: 'text', text }], blockers: true }, kind: 'blockers' });
+    const reasonLines = blockerPlaqueLines(projects);
+    if (reasonLines.length > 0) {
+      rows.push({
+        paragraph: { pieces: [{ kind: 'bold', text: BLOCKER_PLAQUE_HEADING }] },
+        kind: 'blockers',
+      });
+      for (const line of reasonLines) {
+        rows.push({ paragraph: { pieces: [{ kind: 'text', text: line }], blockers: true }, kind: 'blockers' });
       }
     }
     for (const project of projects) {

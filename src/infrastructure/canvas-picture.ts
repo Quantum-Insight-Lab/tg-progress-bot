@@ -7,7 +7,7 @@ import {
   CANVAS_PICTURE_MAX_HEIGHT,
   CANVAS_PICTURE_WIDTH,
 } from '../config/constants.ts';
-import { topicDivergenceShown, type TopicProjectView } from '../projections/topic-canvas.ts';
+import { BLOCKER_PLAQUE_HEADING, blockerPlaqueLines, topicDivergenceShown, type TopicProjectView } from '../projections/topic-canvas.ts';
 import { blockerPullRequestText } from '../projections/blockers-block.ts';
 import { DIVERGENCE_LINE } from '../projections/divergence-line.ts';
 import { GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
@@ -157,6 +157,7 @@ function page(body: string): string {
     .plaque,.yellow{display:flex;flex-direction:column;gap:0.375rem;margin-top:0.625rem;padding:0.625rem 0.75rem;border-radius:0.5rem;font-size:0.8125rem}
     .plaque{background:#2A1917}
     .yellow{background:#2B2414;color:#F2D48A}
+    .head{font-weight:700}
     .line{display:flex;align-items:baseline;gap:0.5rem}
     .foot{margin-top:0.75rem;color:#9AA8A0;font-size:0.75rem}
   </style></head><body>${body}</body></html>`;
@@ -195,12 +196,14 @@ export function boardHtml(projects: readonly TopicProjectView[], tempo: number, 
       return `<div class="share" data-row><div class="pname">${escapeHtml(project.projectName.trim())}</div>${shareBar(value, remaining)}${mark}</div>`;
     })
     .join('');
-  const reasons = projects.flatMap((project) =>
-    project.reasons.flatMap((reason) => {
-      const text = reason.trim();
-      return text.length === 0 ? [] : [`<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(text)}</div></div>`];
-    }),
-  );
+  const reasonLines = blockerPlaqueLines(projects);
+  const reasons =
+    reasonLines.length === 0
+      ? []
+      : [
+          `<div class="head" data-row>${escapeHtml(BLOCKER_PLAQUE_HEADING)}</div>`,
+          ...reasonLines.map((line) => `<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(line)}</div></div>`),
+        ];
   const pulls = projects.flatMap((project) =>
     project.github === null
       ? []

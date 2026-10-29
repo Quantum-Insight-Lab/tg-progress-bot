@@ -11,6 +11,7 @@ import {
   reportEventWakes,
   reportFrameFits,
   reportPictureHeld,
+  teamCardCarry,
 } from '../src/domain/projects/living-report.ts';
 import { EVENT_TYPES, type EventJournal, type EventRow } from '../src/events/index.ts';
 import { teamReportWindows } from '../src/infrastructure/zoned-day.ts';
@@ -153,6 +154,13 @@ describe('живая карточка командного отчёта', () => 
     };
     const sent = new Set([scheduledReportKey(CHAT, '2026-10-16')]);
     expect(scheduledReport(slot, [], new Date('2026-10-17T11:00:00.000Z'), sent, teamReportWindows(new Date('2026-10-17T11:00:00.000Z')))).toBeNull();
+  });
+
+  it('R-1263 тихий топик оставляет карточку, переписка ставит её снова', () => {
+    expect(teamCardCarry(false, false)).toBe('post');
+    expect(teamCardCarry(false, true)).toBe('post');
+    expect(teamCardCarry(true, false)).toBe('roll');
+    expect(teamCardCarry(true, true)).toBe('repost');
   });
 
   it('R-1232 карточку будят факты отчёта, не речь, не CI и не пустая сверка', () => {
