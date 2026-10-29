@@ -86,11 +86,13 @@ const TOPIC_KIND: Record<TopicCanvasRow['kind'], CanvasFitKind> = {
   'github-table': CANVAS_FIT_KEEP,
   'tasks-table': CANVAS_FIT_TASKS,
   'attention-table': CANVAS_FIT_BLOCKERS,
+  'owner-table': CANVAS_FIT_KEEP,
+  'projects-table': CANVAS_FIT_KEEP,
 };
 
 function topicRowChars(row: TopicCanvasRow): number {
   if (row.kind === 'github-table') return row.cells.reduce((sum, line) => sum + line.join('').length, 0);
-  if (row.kind === 'tasks-table' || row.kind === 'attention-table') {
+  if ('rows' in row) {
     return row.rows.reduce(
       (sum, line) => sum + line.reduce((inner, cell) => inner + canvasParagraphChars({ pieces: cell.pieces }), 0),
       0,
@@ -113,6 +115,8 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
   let table: readonly (readonly string[])[] | undefined;
   let tasksTable: CanvasTasksCell[][] | undefined;
   let attentionTable: CanvasTasksCell[][] | undefined;
+  let ownerTable: CanvasTasksCell[][] | undefined;
+  let projectsTable: CanvasTasksCell[][] | undefined;
   for (const index of fit.kept) {
     const row = rows[index];
     if (row === undefined) continue;
@@ -120,7 +124,7 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
       table = row.cells;
       continue;
     }
-    if (row.kind === 'tasks-table' || row.kind === 'attention-table') {
+    if ('rows' in row) {
       const cells = row.rows.map((line) =>
         line.map((cell) => ({
           text: canvasPiecesText(cell.pieces),
@@ -130,12 +134,16 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
         })),
       );
       if (row.kind === 'attention-table') attentionTable = cells;
+      else if (row.kind === 'owner-table') ownerTable = cells;
+      else if (row.kind === 'projects-table') projectsTable = cells;
       else tasksTable = cells;
       continue;
     }
     paragraphs.push(row.paragraph);
   }
   const message = renderCanvasMessage(paragraphs);
+  if (ownerTable !== undefined) message.ownerTable = ownerTable;
+  if (projectsTable !== undefined) message.projectsTable = projectsTable;
   if (attentionTable !== undefined) message.attentionTable = attentionTable;
   if (tasksTable !== undefined) message.tasksTable = tasksTable;
   if (table !== undefined) message.table = table;

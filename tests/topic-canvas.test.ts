@@ -24,7 +24,6 @@ import {
   ATTENTION_HEADING,
   topicCanvasRows,
   topicDivergenceShown,
-  topicShareBar,
   topicTempoLine,
   type AttentionReason,
   type TopicProjectView,
@@ -61,7 +60,7 @@ function textOf(rows: ReturnType<typeof topicCanvasRows>): string {
   return rows
     .map((row) => {
       if (row.kind === 'github-table') return row.cells.map((line) => line.join(' ')).join('\n');
-      if (row.kind === 'tasks-table' || row.kind === 'attention-table') {
+      if ('rows' in row) {
         return row.rows.map((line) => line.map((cell) => cell.pieces.map(pieceText).join('')).join(' ')).join('\n');
       }
       return row.paragraph.pieces.map(pieceText).join('');
@@ -70,7 +69,7 @@ function textOf(rows: ReturnType<typeof topicCanvasRows>): string {
 }
 
 function paragraphsOf(rows: ReturnType<typeof topicCanvasRows>) {
-  return rows.flatMap((row) => (row.kind === 'github-table' || row.kind === 'tasks-table' || row.kind === 'attention-table' ? [] : [row.paragraph]));
+  return rows.flatMap((row) => ('paragraph' in row ? [row.paragraph] : []));
 }
 
 function blockType(block: unknown): string {
@@ -115,11 +114,13 @@ describe('канвас топика', () => {
   it('R-1103 R-1104 R-1105 R-1107 R-1110 R-1111 R-1112 R-1115 строка человека, срезы и динамика не печатаются', () => {
     const rows = topicCanvasRows(projects, 0, false, 'Максим');
     const text = textOf(rows);
-    expect(text.startsWith(`Максим · ${topicTempoLine(0)}`)).toBe(true);
+    expect(text.startsWith('PROGRESS')).toBe(true);
+    expect(text).toContain(`Максим ${topicTempoLine(0)}`);
     expect(text).not.toMatch(/\d+ ПРОЕКТ/);
     expect(text).not.toContain('ПРОЕКТ:');
     expect(text).not.toContain('2026-');
-    expect(text).not.toContain('осталось');
+    expect(text).toContain('осталось 2');
+    expect(text).not.toContain('осталось 2 из');
     expect(text).not.toContain('Сделано');
     expect(text).not.toContain('Без исполнителя');
     expect(text).toContain(ATTENTION_HEADING);
@@ -130,14 +131,15 @@ describe('канвас топика', () => {
     expect(text).toContain('нет доступа');
     expect(text).not.toContain('🔴 нет доступа');
     expect(text).toContain('Нет данных');
-    expect(text).toContain(topicShareBar(80, 2));
+    expect(text).toContain('8️⃣🔟 CI');
+    expect(text).not.toContain('8️⃣🔟%');
     expect(text).toContain('progress-bot');
     expect(text).toContain('🟡 Потом');
-    expect(text).toContain('tg-progress-bot');
+    expect(text).toContain('progress-bot');
     expect(text).toContain('🔴');
     expect(text).not.toContain('Quantum-Insight-Lab/tg-progress-bot');
     expect(text).not.toContain('GITHUB');
-    expect(text).toContain('GitHub  PR Commits');
+    expect(text).not.toContain('GitHub');
     expect(text).not.toContain('CI основной ветки красный');
     expect(text).toContain('PR #138 без движения, CI красный');
     expect(text).toContain('репозитории есть движение');
@@ -200,10 +202,11 @@ describe('канвас топика', () => {
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const blocks = canvasDeliveryBlocks(prepared.message).blocks;
     const tables = blocks.filter((block) => blockType(block) === 'table').map((block) => JSON.stringify(block));
-    expect(tables[0]).toContain(ATTENTION_HEADING);
-    expect(tables[1]).toContain('Задачи');
-    expect(tables[2]).toContain('GitHub');
-    expect(tables[2]).not.toContain('Внимание');
+    const attentionAt = tables.findIndex((table) => table.includes(ATTENTION_HEADING));
+    const tasksAt = tables.findIndex((table) => table.includes('Задачи'));
+    expect(attentionAt).toBeGreaterThanOrEqual(0);
+    expect(tasksAt).toBeGreaterThan(attentionAt);
+    expect(tables.some((table) => table.includes('"text":"GitHub"'))).toBe(false);
     expect(JSON.stringify(blocks)).not.toContain('"type":"details"');
     expect(textOf(topicCanvasRows([project({ projectName: 'conveyor', tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }] })], 1, true, 'Максим'))).not.toContain(ATTENTION_HEADING);
   });
@@ -213,7 +216,8 @@ describe('канвас топика', () => {
     expect(html).toContain('Нет данных');
     expect(html).not.toContain('milestone');
     expect(html).not.toContain('GITHUB');
-    expect(html).toContain('🟥');
+    expect(html).not.toContain('🟥');
+    expect(html).toContain('8️⃣🔟 CI');
     expect(html).not.toContain('CI основной ветки красный');
     expect(html).not.toContain('class="ci');
   });
@@ -252,7 +256,9 @@ describe('канвас топика', () => {
     expect(yellow).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
     expect(yellow).not.toContain('conveyor: В репозитории');
     expect(boardHtml([empty], 0, 'Максим', null)).not.toContain('репозитории есть движение');
-    expect(yellow).toContain('репозиторий не подключён');
+    expect(yellow).toContain('без репо');
+    expect(yellow).toContain('—');
+    expect(yellow).not.toContain('репозиторий не подключён');
     const busy = project({
       projectName: 'progress-bot',
       tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
@@ -278,10 +284,8 @@ describe('канвас топика', () => {
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
     const kinds = delivered.map((block) => blockType(block));
     expect(kinds).not.toContain('blockquote');
-    const githubAt = delivered.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
-    expect(githubAt).toBeGreaterThan(0);
-    expect(blockType(delivered[githubAt - 1])).toBe('divider');
-    expect(kinds.filter((kind) => kind === 'divider')).toEqual(['divider']);
+    expect(JSON.stringify(delivered)).not.toContain('"text":"GitHub"');
+    expect(kinds.filter((kind) => kind === 'divider')).toEqual([]);
     expect(JSON.stringify(delivered)).toContain('progress-bot');
     expect(JSON.stringify(delivered)).toContain('sensor');
     const tasksBlock = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Задачи'));
@@ -289,10 +293,8 @@ describe('канвас топика', () => {
     const alone = prepareTopicCanvas(topicCanvasRows(projects.slice(0, 1), 0, true, 'Максим'));
     if (alone.status !== 'ready') throw new Error('канвас не собрался');
     const aloneBlocks = canvasDeliveryBlocks(alone.message).blocks;
-    const aloneGithub = aloneBlocks.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
-    expect(aloneGithub).toBeGreaterThan(0);
-    expect(blockType(aloneBlocks[aloneGithub - 1])).toBe('divider');
-    expect(aloneBlocks.filter((block) => blockType(block) === 'divider')).toHaveLength(1);
+    expect(JSON.stringify(aloneBlocks)).not.toContain('"text":"GitHub"');
+    expect(aloneBlocks.filter((block) => blockType(block) === 'divider')).toHaveLength(0);
     expect(text).toContain('⚪️ Собрать ⏬');
     expect(text).toContain('🟡 Потом');
     expect(JSON.stringify(delivered)).not.toContain('"type":"details"');
@@ -307,8 +309,9 @@ describe('канвас топика', () => {
 
   it('R-1103 R-1104 R-1105 пустой топик не печатает строку человека, срезы и динамику', () => {
     const text = textOf(topicCanvasRows([], 0, false, 'Максим'));
-    expect(text).toContain('Максим · темп 0');
-    expect(text).toContain('репозиторий не подключён');
+    expect(text).toContain('PROGRESS');
+    expect(text).toContain(`Максим ${topicTempoLine(0)}`);
+    expect(text).not.toContain('репозиторий не подключён');
     expect(text).not.toContain('по issues');
     expect(text).not.toContain('Сделано');
     expect(text).not.toContain('В работе');
@@ -356,14 +359,16 @@ describe('канвас топика', () => {
     const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(pictured).toContain('«PR #138 без движения, CI красный»');
     expect(pictured).toContain('«В репозитории есть движение, в задачах за сутки тишина»');
-    expect(pictured).toContain('tg-progress-bot 🟥 0 7');
-    expect(pictured).toContain('sensor Нет данных 2 3');
+    expect(pictured).toContain('8️⃣🔟 CI');
+    expect(pictured).toContain('Нет данных');
+    expect(pictured).not.toContain('GitHub');
+    expect(pictured).not.toContain('🟥');
     expect(pictured).not.toContain('M8');
     expect(pictured).not.toContain('Quantum-Insight-Lab');
     const spoken = textOf(topicCanvasRows(projects, 0, false, 'Максим'));
     expect(spoken).not.toContain('GITHUB');
-    expect(spoken.indexOf('PR #138')).toBeLessThan(spoken.indexOf('GitHub  PR Commits'));
-    expect(spoken.indexOf('репозитории есть движение')).toBeLessThan(spoken.indexOf('GitHub  PR Commits'));
+    expect(spoken.indexOf('PR #138')).toBeGreaterThan(spoken.indexOf('PROGRESS'));
+    expect(spoken.indexOf('репозитории есть движение')).toBeGreaterThan(spoken.indexOf('PROGRESS'));
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: [reason('нет доступа', 'Собрать')] })], 3, 'Максим', null)).not.toContain('нет доступа');
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: [reason('  ')] })], 3, 'Максим', null)).not.toContain('class="plaque"');
     expect(headerPictureDue(false, plain, plain)).toBe(false);
@@ -408,8 +413,8 @@ describe('канвас топика', () => {
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
     const tables = delivered.filter((block) => blockType(block) === 'table');
-    expect(tables).toHaveLength(3);
-    const tasks = tables[1];
+    expect(tables.length).toBeGreaterThanOrEqual(3);
+    const tasks = tables.find((block) => JSON.stringify(block).includes('Задачи'));
     expect(tasks).toMatchObject({
       type: 'table',
       cells: [
@@ -508,11 +513,9 @@ describe('канвас топика', () => {
     expect(raw).not.toContain('Настройки');
     expect(raw).not.toContain('4-й день');
     expect(raw).not.toContain('"text":" 4"');
-    const githubAt = delivered.findIndex((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
-    expect(blockType(delivered[githubAt - 1])).toBe('divider');
     const tasksAt = delivered.indexOf(tasks as never);
     expect(tasksAt).toBeGreaterThanOrEqual(0);
-    expect(githubAt).toBeGreaterThan(tasksAt);
+    expect(JSON.stringify(delivered)).not.toContain('"text":"GitHub"');
     const rings = JSON.stringify(statusRingBlocks(canvasDeliveryBlocks(prepared.message)));
     expect(rings).toContain(CANVAS_MARK_SECOND_DAY);
     expect(rings).toContain(CANVAS_MARK_REVIEW);
@@ -525,42 +528,26 @@ describe('канвас топика', () => {
     const prepared = prepareTopicCanvas(topicCanvasRows(projects, 0, true, 'Максим'));
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
-    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('GitHub'));
-    expect(table).toMatchObject({
-      type: 'table',
-      is_bordered: true,
-      is_compact: true,
-      cells: [
-        [
-          { text: 'GitHub', is_header: true, colspan: 10, align: 'left', valign: 'middle' },
-          { text: '', is_header: true, colspan: 2, align: 'right', valign: 'middle' },
-          { text: 'PR', is_header: true, colspan: 2, align: 'right', valign: 'middle' },
-          { text: 'Commits', is_header: true, colspan: 4, align: 'right', valign: 'middle' },
-        ],
-        [
-          { text: 'tg-progress-bot', colspan: 10, align: 'left', valign: 'middle' },
-          { text: '🟥', colspan: 2, align: 'right', valign: 'middle' },
-          { text: '0', colspan: 2, align: 'right', valign: 'middle' },
-          { text: '7', colspan: 4, align: 'right', valign: 'middle' },
-        ],
-        [
-          { text: 'sensor', colspan: 10, align: 'left', valign: 'middle' },
-          { text: 'Нет данных', colspan: 2, align: 'right', valign: 'middle' },
-          { text: '2', colspan: 2, align: 'right', valign: 'middle' },
-          { text: '3', colspan: 4, align: 'right', valign: 'middle' },
-        ],
-      ],
-    });
-    expect(blockType(delivered.at(-2))).toBe('divider');
-    expect(blockType(delivered.at(-1))).toBe('table');
+    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Проекты'));
+    const raw = JSON.stringify(table);
+    expect(table).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
+    expect(raw).toContain('Проекты');
+    expect(raw).toContain('%');
+    expect(raw).toContain('PR');
+    expect(raw).toContain('Комм.');
+    expect(raw).toContain('8️⃣🔟 CI');
+    expect(raw).toContain('Нет данных');
+    expect(raw).not.toContain('GitHub');
+    expect(raw).not.toContain('PR #138');
+    expect(raw).not.toContain('% CI');
     expect(delivered.some((block) => blockType(block) === 'photo')).toBe(false);
-    expect(JSON.stringify(delivered.at(-1))).not.toContain('PR #138');
+    expect(JSON.stringify(delivered)).toContain('«PR #138 без движения, CI красный»');
     expect(JSON.stringify(delivered)).not.toContain('M8');
     const alone = prepareTopicCanvas(topicCanvasRows([], 0, false, 'Максим'));
     if (alone.status !== 'ready') throw new Error('пустой канвас');
     const plain = canvasDeliveryBlocks(alone.message).blocks;
-    expect(plain.some((block) => blockType(block) === 'table')).toBe(false);
-    expect(JSON.stringify(plain)).toContain('репозиторий не подключён');
+    expect(JSON.stringify(plain)).toContain('PROGRESS');
+    expect(JSON.stringify(plain)).not.toContain('репозиторий не подключён');
   });
 
   it('R-1108 R-1109 темп ноль — это ноль, сутки чата важнее проекта', () => {

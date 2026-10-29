@@ -79,13 +79,12 @@ import { attachGithubLogin, deliverGithubLoginPrompt } from './telegram/github-l
 import { attachParticipants } from './telegram/members.ts';
 import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
-import { canvasWithPictures, canvasPhotos, editCanvasMessage, postRichCanvas, rememberPressedCanvasPhotos, sendCanvasMessage, type CanvasPictureFile } from './telegram/canvas-message.ts';
+import { editCanvasMessage, rememberPressedCanvasPhotos, sendCanvasMessage } from './telegram/canvas-message.ts';
 import { createCanvasRefresh } from './telegram/canvas-refresh.ts';
 import type { CanvasRichMessage } from './projections/canvas-message.ts';
 import { telegramProfilePhoto } from './telegram/profile-photo.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
 import { prepareTopicCanvas } from './telegram/canvas-fit.ts';
-import { canvasPictures, headerDrawingKey, headerPictureDue } from './infrastructure/canvas-picture.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
 import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
 import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
@@ -225,41 +224,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     rememberPressedCanvasPhotos(ctx.callbackQuery?.message, ctx.chat?.id);
     return next();
   });
-  const headerOf = (home: CanvasHome): string => headerDrawingKey(home.person.name, home.tempo ?? 0, home.topicProjects ?? []);
-  const pictureSlot = (chatId: string, messageId: number): string => `${chatId}:${String(messageId)}`;
-  const paintedHeader = new Map<string, string>();
-  const pictureKey = (home: CanvasHome): string => {
-    const stamp = (home.topicProjects ?? [])
-      .map((project) => {
-        const github = project.github;
-        const githubMark =
-          github === null
-            ? 'off'
-            : `${github.owner}/${github.name}:${github.ci ?? 'unknown'}:${String(github.openPullRequests)}:${String(github.commitsOnDay)}`;
-        return `${project.projectId}:${githubMark}:${String(project.tasks.length)}:${String(project.plan.length)}`;
-      })
-      .join('|');
-    return `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}:${headerOf(home)}:${stamp}`;
-  };
-  const loadPictures = (home: CanvasHome) => {
-    const projects = home.topicProjects;
-    if (projects === undefined || projects.length === 0) return Promise.resolve(null);
-    return canvasPictures(
-      pictureKey(home),
-      config.clock.now().getTime(),
-      projects,
-      home.tempo ?? 0,
-      home.person.name,
-      () => telegramProfilePhoto(config.botToken, home.person.telegramUserId),
-    );
-  };
   const paint = async (home: CanvasHome) => {
     const projects = home.topicProjects ?? [];
-    const pictures = await loadPictures(home);
-    const prepared = prepareTopicCanvas(topicCanvasRows(projects, home.tempo ?? 0, pictures !== null, home.person.name));
-    if (prepared.status === 'full' || pictures === null) return prepared;
-    const files: CanvasPictureFile[] = [{ field: 'board', data: pictures.board, name: 'board.png' }];
-    return { ...prepared, files };
+    return prepareTopicCanvas(topicCanvasRows(projects, home.tempo ?? 0, false, home.person.name));
   };
   async function callTelegram<T>(method: string, chatId: string, messageId: number | null, run: () => Promise<T>): Promise<T> {
     try {
@@ -277,9 +244,6 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       throw error;
     }
   }
-  const pictureFiles = (pictures: { board: Buffer }): CanvasPictureFile[] => [
-    { field: 'board', data: pictures.board, name: 'board.png' },
-  ];
   const canvasRefresh = createCanvasRefresh<{
     key: string;
     eventId: string;
@@ -289,28 +253,14 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     message: CanvasRichMessage;
   }>({
     async editRows(wake) {
-      const ids = canvasPhotos(wake.home.telegramChatId, wake.messageId);
       const topic = { chatId: wake.home.telegramChatId, messageThreadId: wake.home.topicId };
       await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
-        ids === null
-          ? editCanvasMessage(bot.api, topic, wake.messageId, wake.message)
-          : editCanvasMessage(bot.api, topic, wake.messageId, wake.message, ids),
+        editCanvasMessage(bot.api, topic, wake.messageId, wake.message),
       );
     },
-    paint: (wake) => loadPictures(wake.home),
-    async editPictures(wake, pictures) {
-      await callTelegram('editMessageText', wake.home.telegramChatId, wake.messageId, () =>
-        postRichCanvas(
-          config.botToken,
-          'editMessageText',
-          { chat_id: wake.home.telegramChatId, message_id: String(wake.messageId) },
-          canvasWithPictures(wake.message),
-          pictureFiles(pictures),
-        ).then(() => undefined),
-      );
-      paintedHeader.set(pictureSlot(wake.home.telegramChatId, wake.messageId), headerOf(wake.home));
-    },
-    same: (left, right) => left.board.equals(right.board),
+    paint: () => Promise.resolve(null),
+    editPictures: () => Promise.resolve(),
+    same: () => true,
     onPictureError(error) {
       logger.error('canvas.picture', {}, error);
     },
@@ -319,50 +269,23 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     async send(home: CanvasHome) {
       const painted = await paint(home);
       if (painted.status === 'full') return { status: 'full' as const };
-      if ('files' in painted && painted.files !== undefined) {
-        const files = painted.files;
-        const messageId = await callTelegram('sendRichMessage', home.telegramChatId, null, () =>
-          postRichCanvas(
-            config.botToken,
-            'sendRichMessage',
-            { chat_id: home.telegramChatId, message_thread_id: String(home.topicId) },
-            canvasWithPictures(painted.message),
-            files,
-          ),
-        );
-        paintedHeader.set(pictureSlot(home.telegramChatId, messageId), headerOf(home));
-        return { status: 'sent' as const, messageId, shrunk: painted.shrunk };
-      }
       const messageId = await callTelegram('sendRichMessage', home.telegramChatId, null, () =>
         sendCanvasMessage(bot.api, { chatId: home.telegramChatId, messageThreadId: home.topicId }, painted.message),
       );
       return { status: 'sent' as const, messageId, shrunk: painted.shrunk };
     },
     async edit(home: CanvasHome, messageId: number) {
-      const projects = home.topicProjects;
-      if (projects === undefined || projects.length === 0) {
-        const painted = await paint(home);
-        if (painted.status === 'full') return { status: 'full' as const };
-        await callTelegram('editMessageText', home.telegramChatId, messageId, () =>
-          editCanvasMessage(bot.api, { chatId: home.telegramChatId, messageThreadId: home.topicId }, messageId, painted.message),
-        );
-        return { status: 'edited' as const, shrunk: painted.shrunk };
-      }
-      const header = headerOf(home);
-      const refresh = headerPictureDue(home.refreshPictures !== false, paintedHeader.get(pictureSlot(home.telegramChatId, messageId)), header);
-      const prepared = prepareTopicCanvas(
-        topicCanvasRows(projects, home.tempo ?? 0, canvasPhotos(home.telegramChatId, messageId) !== null || refresh, home.person.name),
-      );
-      if (prepared.status === 'full') return { status: 'full' as const };
+      const painted = await paint(home);
+      if (painted.status === 'full') return { status: 'full' as const };
       await canvasRefresh.edit({
         key: `${home.telegramChatId}:${String(home.topicId)}`,
         eventId: randomUUID(),
-        refreshPictures: refresh,
+        refreshPictures: false,
         home,
         messageId,
-        message: prepared.message,
+        message: painted.message,
       });
-      return { status: 'edited' as const, shrunk: prepared.shrunk };
+      return { status: 'edited' as const, shrunk: painted.shrunk };
     },
   };
   let ensureToday: ((now: Date) => Promise<void>) | undefined;
