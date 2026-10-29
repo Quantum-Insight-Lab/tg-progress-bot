@@ -116,7 +116,8 @@ describe('канвас топика', () => {
     expect(text).not.toContain('осталось');
     expect(text).not.toContain('Сделано');
     expect(text).not.toContain('Без исполнителя');
-    expect(text).not.toContain('Блокеры');
+    expect(text).toContain('Блокеры:');
+    expect(text).toContain('progress-bot: нет доступа');
     expect(text).not.toContain('milestone');
     expect(text).not.toContain('M8');
     expect(text).toContain('нет доступа');
@@ -151,6 +152,37 @@ describe('канвас топика', () => {
     const delivered = canvasDeliveryBlocks(renderCanvasMessage(paragraphsOf(rows))).blocks;
     expect(JSON.stringify(delivered)).not.toContain('"type":"details"');
     expect(textOf(rows)).not.toContain('нет доступа');
+  });
+
+  it('R-1261 R-1262 плашка причин начинается с «Блокеры:», строка — имя и причина', () => {
+    const named = [
+      project({ projectName: 'conveyor', reasons: ['страшно'] }),
+      project({ projectName: 'fast-money-med', reasons: ['  ', 'нет данных'] }),
+    ];
+    const board = boardHtml(named, 1, 'Максим', null);
+    expect(board).toContain('Блокеры:');
+    expect(board).toContain('conveyor: страшно');
+    expect(board).toContain('fast-money-med: нет данных');
+    expect(board.indexOf('Блокеры:')).toBeLessThan(board.indexOf('conveyor: страшно'));
+    expect(board.indexOf('conveyor: страшно')).toBeLessThan(board.indexOf('fast-money-med: нет данных'));
+    expect(board).not.toContain('Блокеры: conveyor');
+    const withPull = boardHtml(
+      [project({ projectName: 'conveyor', reasons: ['страшно'], github: { owner: 'org', name: 'conveyor', ci: 'failure', openPullRequests: 1, commitsOnDay: 0, milestone: null }, stalledPullRequests: [{ pullRequestNumber: 4, ciRed: true }], divergence: true })],
+      1,
+      'Максим',
+      null,
+    );
+    expect(withPull).toContain('PR #4 без движения, CI красный');
+    expect(withPull).not.toContain('conveyor: PR');
+    expect(withPull).toContain('conveyor: В репозитории есть движение');
+    expect(withPull.indexOf('Блокеры:')).toBeLessThan(withPull.indexOf('PR #4'));
+    const spoken = textOf(topicCanvasRows(named, 1, false, 'Максим'));
+    expect(spoken).toContain('Блокеры:');
+    expect(spoken).toContain('conveyor: страшно');
+    expect(spoken.indexOf('Блокеры:')).toBeLessThan(spoken.indexOf('conveyor: страшно'));
+    const quiet = boardHtml([project({ projectName: 'conveyor', reasons: [] })], 1, 'Максим', null);
+    expect(quiet).not.toContain('Блокеры:');
+    expect(quiet).not.toContain('class="plaque"');
   });
 
   it('R-1116 неизвестный CI — «Нет данных», без цветной точки', () => {

@@ -2,10 +2,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 import { scheduledReportKey } from '../src/domain/projects/deliver-report.ts';
+import { publishReportPosted } from '../src/domain/projects/living-report.ts';
 import type { SupergroupOffer } from '../src/domain/projects/chat.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
 import { EVENT_TYPES } from '../src/events/index.ts';
 import { createChatBinding } from '../src/infrastructure/chats.ts';
+import { createEventJournal } from '../src/infrastructure/event-journal.ts';
 import type { Database } from '../src/infrastructure/database.ts';
 import { assumeJournalRole } from '../src/infrastructure/db.ts';
 import {
@@ -15,6 +17,7 @@ import {
   readCiMirrorMigration,
   readCommitsMigration,
   readIssuesMigration,
+  readTopicSpeechMigration,
   readPullRequestsMigration,
   readMemberTopicMigration,
   readProjectMembersMigration,
@@ -26,7 +29,7 @@ import {
 } from '../src/infrastructure/migrate.ts';
 import { createMembership } from '../src/infrastructure/membership.ts';
 import { createProjectCreation } from '../src/infrastructure/projects.ts';
-import { chatIdsOfRepository, createReportCommands, deliverDueReports } from '../src/infrastructure/report-delivery.ts';
+import { chatIdsOfRepository, createReportCommands, deliverDueReports, findLivingReport } from '../src/infrastructure/report-delivery.ts';
 import { createUserRegistration } from '../src/infrastructure/users.ts';
 import { REPORT_ACCESS, REPORT_UNBOUND, renderReportDocuments, replyToReportCommand } from '../src/telegram/report.ts';
 import { dailyReport, DAILY_REPORT_DM, DAILY_REPORT_TEAM } from '../src/projections/daily-report.ts';
@@ -75,6 +78,7 @@ async function openDb(): Promise<{ db: Kysely<Database>; close: () => Promise<vo
   await pglite.exec(readPullRequestsMigration());
   await pglite.exec(readCiMirrorMigration());
   await pglite.exec(readCommitsMigration());
+  await pglite.exec(readTopicSpeechMigration());
   const db = new Kysely<Database>({
     dialect: new PGliteDialect({ pglite, onCreateConnection: assumeJournalRole }),
   });
@@ -492,5 +496,81 @@ describe('R-665 строка «Все проекты» берётся из issue
     await sql`UPDATE projects SET repository_id = '1408508912' WHERE id = ${fixture.alphaId}::uuid`.execute(fixture.db);
     const chatId = await chatIdOf(fixture.db);
     await expect(chatIdsOfRepository(fixture.db, '1408508912')).resolves.toEqual([chatId]);
+  });
+});
+
+describe('R-1260 R-1263 карточка в час рассылки', () => {
+  const opened: Fixture[] = [];
+
+  afterEach(async () => {
+    await Promise.all(opened.splice(0).map((item) => item.close()));
+  });
+
+  function editorOf(edits: number[], discards: number[]) {
+    return {
+      async edit(_message: unknown, messageId: number) {
+        edits.push(messageId);
+        return { messageId, replaced: false };
+      },
+      async replace(_message: unknown, messageId: number) {
+        return { messageId, replaced: true };
+      },
+      async discard(_telegramChatId: string, messageId: number) {
+        discards.push(messageId);
+      },
+    };
+  }
+
+  it('тихий топик переводит ту же карточку, переписка ставит её снова последней', async () => {
+    const atHour = new Date('2026-10-19T17:00:00.000Z');
+    const quiet = await seed(true);
+    opened.push(quiet);
+    await placeSchedule(quiet.db, '+420', '00:00', reportsTopicId);
+    const quietChat = await chatIdOf(quiet.db);
+    await publishReportPosted(createEventJournal(quiet.db, silentLogger), {
+      chatId: quietChat,
+      topicId: reportsTopicId,
+      reportDate: '2026-10-19',
+      messageId: 77,
+      occurredAt: new Date('2026-10-18T17:00:00.000Z'),
+    });
+    const edits: number[] = [];
+    const discards: number[] = [];
+    const sent: number[] = [];
+    await deliverDueReports(quiet.db, silentLogger, atHour, renderReportDocuments, async () => {
+      sent.push(1);
+      return 501;
+    }, undefined, editorOf(edits, discards));
+    expect(sent).toEqual([]);
+    expect(discards).toEqual([]);
+    expect(edits).toEqual([77]);
+    expect((await findLivingReport(quiet.db, quietChat, '2026-10-20'))?.messageId).toBe(77);
+
+    const loud = await seed(true);
+    opened.push(loud);
+    await placeSchedule(loud.db, '+420', '00:00', reportsTopicId);
+    const loudChat = await chatIdOf(loud.db);
+    await publishReportPosted(createEventJournal(loud.db, silentLogger), {
+      chatId: loudChat,
+      topicId: reportsTopicId,
+      reportDate: '2026-10-19',
+      messageId: 77,
+      occurredAt: new Date('2026-10-18T17:00:00.000Z'),
+    });
+    await sql`
+      INSERT INTO topic_speech (telegram_chat_id, topic_id, spoken_at)
+      VALUES (${telegramChatId}::bigint, ${reportsTopicId}, ${'2026-10-19T10:00:00.000Z'}::timestamptz)
+    `.execute(loud.db);
+    const againEdits: number[] = [];
+    const againDiscards: number[] = [];
+    const againSent: number[] = [];
+    await deliverDueReports(loud.db, silentLogger, atHour, renderReportDocuments, async () => {
+      againSent.push(1);
+      return 88;
+    }, undefined, editorOf(againEdits, againDiscards));
+    expect(againEdits).toEqual([]);
+    expect(againDiscards).toEqual([77]);
+    expect(againSent).toEqual([1]);
+    expect((await findLivingReport(loud.db, loudChat, '2026-10-20'))?.messageId).toBe(88);
   });
 });

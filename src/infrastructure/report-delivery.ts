@@ -34,6 +34,7 @@ import {
   publishReportPosted,
   reportFrameFits,
   reportPictureHeld,
+  teamCardCarry,
 } from '../domain/projects/living-report.ts';
 import { LEAD_ROLE, MEMBER_ROLE } from '../domain/projects/member.ts';
 import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } from '../domain/progress/backlog-share.ts';
@@ -65,7 +66,8 @@ import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { observeReportDeliveryFailure } from './stability.ts';
-import { reportWindows, teamReportWindows } from './zoned-day.ts';
+import { heardSinceCanvasDay } from './topic-speech.ts';
+import { previousLocalDate, reportWindows, teamReportWindows } from './zoned-day.ts';
 
 interface ProjectRow {
   id: string;
@@ -1096,6 +1098,26 @@ function payloadRecord(value: unknown): Record<string, unknown> | null {
   return payload as Record<string, unknown>;
 }
 
+/** Последняя карточка чата, любого окна. Нет записи — переносить нечего. */
+async function findLatestTeamCard(
+  db: Kysely<Database>,
+  chatId: string,
+): Promise<{ messageId: number; reportDate: string } | null> {
+  const result = await sql<{ payload: unknown }>`
+    SELECT payload FROM events
+    WHERE event_type IN (${EVENT_TYPES.REPORT_POSTED}, ${EVENT_TYPES.REPORT_EDITED})
+      AND payload->>'chat_id' = ${chatId}
+    ORDER BY created_at DESC
+    LIMIT 1
+  `.execute(db);
+  const payload = payloadRecord(result.rows[0]?.payload);
+  const messageId = payload?.message_id;
+  const reportDate = payload?.report_date;
+  if (typeof messageId !== 'number' || !Number.isInteger(messageId) || messageId < 1) return null;
+  if (typeof reportDate !== 'string' || reportDate.trim().length === 0) return null;
+  return { messageId, reportDate: reportDate.trim() };
+}
+
 /** Последний номер живой карточки этого окна. Нет записи — карточка не правится. */
 export async function findLivingReport(db: Kysely<Database>, chatId: string, reportDate: string): Promise<LivingReport | null> {
   const result = await sql<{ payload: unknown }>`
@@ -1391,6 +1413,19 @@ export async function deliverDueReports(
       );
       if (decision === null) continue;
       const living = await findLivingReport(db, decision.chatId, decision.date);
+      const earlier = living === null ? await findLatestTeamCard(db, decision.chatId) : null;
+      const earlierOther = earlier !== null && earlier.reportDate !== decision.date ? earlier : null;
+      const heard =
+        earlierOther === null
+          ? false
+          : await heardSinceCanvasDay(
+              db,
+              decision.telegramChatId,
+              decision.topicId,
+              previousLocalDate(decision.date, slot.timezone),
+              slot.timezone,
+            );
+      const carry = teamCardCarry(earlierOther !== null, heard);
       const documents = await documentsOf(
         db,
         [
@@ -1424,11 +1459,18 @@ export async function deliverDueReports(
       sent.add(decision.idempotencyKey);
       try {
         const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+        const message = messageOf(
+          decision.telegramChatId,
+          decision.topicId,
+          render(documents),
+          delivery,
+          liveMark(decision.chatId, decision.date, delivery),
+        );
         if (living !== null && editor !== undefined && delivery !== undefined && delivery.pictures.length > 0) {
           const sentId = await scheduledEventId(db, decision.idempotencyKey);
           await placeLivingEdit(db, logger, now, {
             living,
-            message: messageOf(decision.telegramChatId, decision.topicId, render(documents), delivery),
+            message,
             chatId: decision.chatId,
             reportDate: decision.date,
             cause: sentId ?? decision.idempotencyKey,
@@ -1439,16 +1481,32 @@ export async function deliverDueReports(
           });
           continue;
         }
-        const message = messageOf(
-          decision.telegramChatId,
-          decision.topicId,
-          render(documents),
-          delivery,
-          liveMark(decision.chatId, decision.date, delivery),
-        );
+        if (carry === 'roll' && earlierOther !== null && editor !== undefined) {
+          const outcome = await editor.edit(message, earlierOther.messageId);
+          const frames = delivery?.pictures.length ?? 0;
+          await rememberPosted(db, logger, now, {
+            chatId: decision.chatId,
+            reportDate: decision.date,
+            topicId: decision.topicId,
+            messageId: outcome.messageId,
+            frames,
+            stamp: frames > 0 && delivery !== undefined ? pictureStamp(delivery.pictures) : `text:${decision.date}`,
+          });
+          continue;
+        }
+        if (carry === 'repost' && earlierOther !== null && editor !== undefined) {
+          await editor.discard(decision.telegramChatId, earlierOther.messageId);
+        }
         const messageId = await send(message);
-        if (message.live !== undefined && typeof messageId === 'number') {
-          const kept = await rememberPosted(db, logger, now, { ...message.live, topicId: decision.topicId, messageId });
+        if (typeof messageId === 'number') {
+          const kept = await rememberPosted(db, logger, now, {
+            chatId: message.live?.chatId ?? decision.chatId,
+            reportDate: message.live?.reportDate ?? decision.date,
+            topicId: decision.topicId,
+            messageId,
+            frames: message.live?.frames ?? 0,
+            stamp: message.live?.stamp ?? `text:${decision.date}`,
+          });
           if (!kept) await editor?.discard(message.telegramChatId, messageId);
         }
       } catch (error) {

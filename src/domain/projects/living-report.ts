@@ -61,6 +61,16 @@ export function livingReportOpen(cardDate: string, windowDate: string): boolean 
   return card.length > 0 && card === window;
 }
 
+/**
+ * Первая карточка ставится сообщением.
+ * Тихий топик то же сообщение переводит на новые сутки.
+ * Переписка с прошлой полуночи снимает его и ставит снова последним.
+ */
+export function teamCardCarry(hasEarlierCard: boolean, heardSincePreviousMidnight: boolean): 'post' | 'roll' | 'repost' {
+  if (!hasEarlierCard) return 'post';
+  return heardSincePreviousMidnight ? 'repost' : 'roll';
+}
+
 /** Личный отчёт — новый текст. Командный без номера — первое сообщение. С номером — правка. */
 export function decideLivingMove(audience: 'dm' | 'team', hasLivingMessage: boolean): 'text' | 'post' | 'edit' {
   if (audience === 'dm') return 'text';
