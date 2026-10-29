@@ -54,10 +54,10 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   }
   flushReasons();
   flush();
-  if (message.ownerTable !== undefined && message.ownerTable.length > 0) blocks.push(tasksRichTable(message.ownerTable, false));
-  if (message.projectsTable !== undefined && message.projectsTable.length > 0) blocks.push(tasksRichTable(message.projectsTable));
-  if (message.attentionTable !== undefined && message.attentionTable.length > 0) blocks.push(tasksRichTable(message.attentionTable));
-  if (message.tasksTable !== undefined && message.tasksTable.length > 0) blocks.push(tasksRichTable(message.tasksTable));
+  if (message.ownerTable !== undefined && message.ownerTable.length > 0) blocks.push(...tableBlocks(message.ownerTable, false));
+  if (message.projectsTable !== undefined && message.projectsTable.length > 0) blocks.push(...tableBlocks(message.projectsTable));
+  if (message.attentionTable !== undefined && message.attentionTable.length > 0) blocks.push(...tableBlocks(message.attentionTable));
+  if (message.tasksTable !== undefined && message.tasksTable.length > 0) blocks.push(...tableBlocks(message.tasksTable));
   if (message.table !== undefined && message.table.length > 0) {
     if (blocks.length > 0) blocks.push({ type: 'divider' });
     blocks.push(richTable(message.table));
@@ -78,6 +78,30 @@ export interface CanvasPhotoIds {
 /** Табло по `file_id`, без новой загрузки. */
 function canvasWithFileIds(message: CanvasRichMessage, photos: CanvasPhotoIds): { blocks: unknown[] } {
   return canvasWithPhotoMedia(message, photos.board);
+}
+
+const PROJECT_HEADING_SIZE = 6;
+
+/** Имя проекта — заголовок перед строкой. Остальные строки остаются одной таблицей. */
+function tableBlocks(rows: readonly (readonly CanvasTasksCell[])[], bordered = true): unknown[] {
+  if (!rows.some((row) => row.some((cell) => cell.projectHeading !== undefined))) return [tasksRichTable(rows, bordered)];
+  const blocks: unknown[] = [];
+  let batch: CanvasTasksCell[][] = [];
+  const flush = (): void => {
+    if (batch.length === 0) return;
+    blocks.push(tasksRichTable(batch, bordered));
+    batch = [];
+  };
+  for (const row of rows) {
+    const heading = row.find((cell) => cell.projectHeading !== undefined)?.projectHeading;
+    if (heading !== undefined) {
+      flush();
+      blocks.push({ type: 'heading', size: PROJECT_HEADING_SIZE, text: heading });
+    }
+    batch.push([...row]);
+  }
+  flush();
+  return blocks;
 }
 
 function tasksRichTable(rows: readonly (readonly CanvasTasksCell[])[], bordered = true): unknown {

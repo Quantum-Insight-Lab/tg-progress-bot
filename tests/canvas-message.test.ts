@@ -271,7 +271,9 @@ function paragraph(text: string): CanvasParagraph {
 function visibleLine(text: CanvasRichText): string {
   if (typeof text === 'string') return text;
   if (Array.isArray(text)) return text.map(visibleLine).join('');
-  if (text.type === 'bold') return text.text;
+  if (text.type === 'bold' || text.type === 'italic') return text.text;
+  if (text.type === 'marked') return typeof text.text === 'string' ? text.text : text.text.text;
+  if (text.type !== 'button') return '';
   return text.button.text;
 }
 

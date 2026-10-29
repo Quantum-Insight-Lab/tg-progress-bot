@@ -57,6 +57,8 @@ export interface TasksTableCell {
   align: 'left' | 'center' | 'right';
   header: boolean;
   colspan?: number;
+  /** Имя проекта выносится заголовком перед строкой. */
+  projectHeading?: string;
 }
 
 export type TopicCanvasRow =
@@ -128,15 +130,9 @@ function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][
   const body = projects.map((project) => {
     const caption = projectCaption(project);
     const name = project.projectName.trim();
-    const pieces: CanvasPiece[] =
-      caption === null
-        ? [{ kind: 'bold', text: name }]
-        : [
-            { kind: 'bold', text: name },
-            { kind: 'text', text: `\n${caption}` },
-          ];
+    const pieces: CanvasPiece[] = caption === null ? [] : [{ kind: 'italic', text: caption }];
     return [
-      tableCell(pieces, 'left', false, span(0)),
+      tableCell(pieces, 'left', false, span(0), name),
       tableCell(percentPieces(project), 'right', false, span(1)),
       tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(2)),
       tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(3)),
@@ -152,14 +148,26 @@ function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][
 function ownerTable(owner: string, tempo: number): TasksTableCell[][] {
   return [
     [
-      tableCell([{ kind: 'bold', text: owner.trim() }], 'left'),
-      tableCell([{ kind: 'text', text: topicTempoLine(tempo) }], 'right'),
+      tableCell([{ kind: 'marked', text: owner.trim(), bold: true }], 'left'),
+      tableCell([{ kind: 'marked', text: topicTempoLine(tempo) }], 'right'),
     ],
   ];
 }
 
-function tableCell(pieces: readonly CanvasPiece[], align: 'left' | 'center' | 'right', header = false, colspan?: number): TasksTableCell {
-  return { pieces, align, header, ...(colspan === undefined ? {} : { colspan }) };
+function tableCell(
+  pieces: readonly CanvasPiece[],
+  align: 'left' | 'center' | 'right',
+  header = false,
+  colspan?: number,
+  projectHeading?: string,
+): TasksTableCell {
+  return {
+    pieces,
+    align,
+    header,
+    ...(colspan === undefined ? {} : { colspan }),
+    ...(projectHeading === undefined ? {} : { projectHeading }),
+  };
 }
 
 const ATTENTION_DOT_SPAN = 1;
@@ -178,28 +186,32 @@ function attentionCaption(taskTitle: string, projectName: string): string {
 /** Плашки шапки одной таблицей. Пустой список — таблицы нет. */
 function attentionTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
   const body: TasksTableCell[][] = [];
-  const push = (dot: string, primary: string, secondary: string): void => {
+  const push = (dot: string, text: CanvasPiece[], secondary: string): void => {
     body.push([
       tableCell([{ kind: 'text', text: dot }], 'center', false, ATTENTION_DOT_SPAN),
-      tableCell([{ kind: 'text', text: `${quoted(primary)}\n${secondary}` }], 'left', false, ATTENTION_TEXT_SPAN),
+      tableCell([...text, { kind: 'text', text: `\n${secondary}` }], 'left', false, ATTENTION_TEXT_SPAN),
     ]);
   };
   for (const project of projects) {
     for (const line of project.reasons) {
       const text = line.reason.trim();
       if (text.length === 0) continue;
-      push(ATTENTION_DOT_BAD, text, attentionCaption(line.taskTitle, project.projectName));
+      push(
+        ATTENTION_DOT_BAD,
+        [{ kind: 'italic', text: quoted(text) }],
+        attentionCaption(line.taskTitle, project.projectName),
+      );
     }
   }
   for (const project of projects) {
     if (project.github === null) continue;
     for (const pullRequest of project.stalledPullRequests) {
-      push(ATTENTION_DOT_BAD, blockerPullRequestText(pullRequest), project.projectName.trim());
+      push(ATTENTION_DOT_BAD, [{ kind: 'text', text: quoted(blockerPullRequestText(pullRequest)) }], project.projectName.trim());
     }
   }
   for (const project of projects) {
     if (!topicDivergenceShown(project)) continue;
-    push(ATTENTION_DOT_WARN, DIVERGENCE_LINE, project.projectName.trim());
+    push(ATTENTION_DOT_WARN, [{ kind: 'text', text: quoted(DIVERGENCE_LINE) }], project.projectName.trim());
   }
   if (body.length === 0) return null;
   return [
@@ -223,7 +235,7 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
     const emoji = projectEmoji(project);
     body.push([
       tableCell(emoji.length === 0 ? [] : [{ kind: 'text', text: emoji }], 'center'),
-      tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left'),
+      tableCell([], 'left', false, undefined, project.projectName.trim()),
       tableCell([], 'center'),
     ]);
     for (const task of project.tasks) {
