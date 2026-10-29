@@ -1,5 +1,4 @@
 import { sql, type Kysely } from 'kysely';
-import { PRIVATE_CHAT } from '../domain/projects/create-project.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
@@ -12,9 +11,8 @@ import { createEventJournal } from './event-journal.ts';
 
 export interface RebuildCommand {
   telegramUserId: string;
-  chat: string;
-  projectName: string;
-  memberName: string;
+  telegramChatId: string;
+  topicId: number | null;
   idempotencyKey: string;
   send(home: CanvasHome): Promise<CanvasSendResult>;
   edit(home: CanvasHome, messageId: number): Promise<CanvasEditResult>;
@@ -28,47 +26,52 @@ export async function rebuildTodayCanvas(db: Kysely<Database>, logger: Logger, c
   `.execute(db);
   const user = actor.rows[0];
   if (user === undefined) throw new DomainError(DOMAIN_ERROR.REBUILD_ROOT, 'пересобирает корень');
-  const projects = await sql<{ id: string; timezone: string }>`
-    SELECT id::text AS id, timezone FROM projects WHERE btrim(name) = ${input.projectName.trim()}
+  if (!user.is_root) throw new DomainError(DOMAIN_ERROR.REBUILD_ROOT, 'пересобирает корень');
+  const topicId = input.topicId;
+  if (topicId === null || !Number.isInteger(topicId) || topicId <= 0) {
+    throw new DomainError(DOMAIN_ERROR.REBUILD_CHAT, 'пересборка в топике исполнителя');
+  }
+  const members = await sql<{ user_id: string; project_id: string; timezone: string; reports_topic_id: string | null }>`
+    SELECT project_members.user_id::text AS user_id,
+           project_members.project_id::text AS project_id,
+           projects.timezone,
+           chats.reports_topic_id::text AS reports_topic_id
+    FROM project_members
+    JOIN projects ON projects.id = project_members.project_id
+    JOIN chats ON chats.id = projects.chat_id
+    WHERE project_members.topic_id = ${topicId}
+      AND chats.telegram_chat_id = ${input.telegramChatId}::bigint
+    ORDER BY projects.name
+    LIMIT 1
   `.execute(db);
-  if (projects.rows.length === 0) throw new DomainError(DOMAIN_ERROR.REBUILD_PROJECT, 'проект не найден');
-  if (projects.rows.length > 1) throw new DomainError(DOMAIN_ERROR.REBUILD_AMBIGUOUS, 'имя проекта не одно');
-  const project = projects.rows[0];
-  if (project === undefined) throw new DomainError(DOMAIN_ERROR.REBUILD_PROJECT, 'проект не найден');
-  const members = await sql<{ id: string }>`
-    SELECT u.id::text AS id
-    FROM project_members AS pm
-    JOIN users AS u ON u.id = pm.user_id
-    WHERE pm.project_id = ${project.id}::uuid AND btrim(u.name) = ${input.memberName.trim()}
-  `.execute(db);
-  if (members.rows.length === 0) throw new DomainError(DOMAIN_ERROR.REBUILD_MEMBER, 'участник не найден');
-  if (members.rows.length > 1) throw new DomainError(DOMAIN_ERROR.REBUILD_AMBIGUOUS, 'имя участника не одно');
   const member = members.rows[0];
-  if (member === undefined) throw new DomainError(DOMAIN_ERROR.REBUILD_MEMBER, 'участник не найден');
-  const today = projectCalendarDate(now, project.timezone);
+  if (member === undefined || member.reports_topic_id === String(topicId)) {
+    throw new DomainError(DOMAIN_ERROR.REBUILD_CHAT, 'пересборка в топике исполнителя');
+  }
+  const today = projectCalendarDate(now, member.timezone);
   const canvases = await sql<{ id: string; canvas_date: string }>`
     SELECT id::text AS id, canvas_date::text AS canvas_date
     FROM canvases
-    WHERE project_id = ${project.id}::uuid
-      AND assignee_id = ${member.id}::uuid
+    WHERE topic_id = ${topicId}
+      AND assignee_id = ${member.user_id}::uuid
       AND canvas_date = ${today}::date
   `.execute(db);
   const canvas = canvases.rows[0];
   if (canvas === undefined) throw new DomainError(DOMAIN_ERROR.REBUILD_ABSENT, 'сегодняшнего канваса нет');
   const causationId = await recordRebuildRequest(createEventJournal(db, logger), clock, {
     canvasId: canvas.id,
-    projectId: project.id,
-    assigneeId: member.id,
+    projectId: member.project_id,
+    assigneeId: member.user_id,
     canvasDate: today,
     requestedBy: user.id,
     idempotencyKey: input.idempotencyKey,
-    isRoot: user.is_root,
-    privateChat: input.chat === PRIVATE_CHAT,
+    isRoot: true,
+    executorTopic: true,
     today,
   });
   await showCanvas(db, logger, {
-    projectId: project.id,
-    assigneeId: member.id,
+    projectId: member.project_id,
+    assigneeId: member.user_id,
     destination: CANVAS_DESTINATION_TOPIC,
     now,
     causationId,
