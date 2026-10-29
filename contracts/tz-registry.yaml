@@ -1572,3 +1572,5 @@ atoms:
   R-1268: { kind: view, scope: R-001 }
   # §5 /rebuild в топике исполнителя
   R-1269: { kind: act, scope: R-001 }
+  # §5 цифры процента — стикеры набора
+  R-1270: { kind: view, scope: R-001 }

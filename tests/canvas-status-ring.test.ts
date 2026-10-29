@@ -4,6 +4,10 @@ import {
   CANVAS_ACTION_RETURN,
   CANVAS_CI_FAILURE,
   CANVAS_CI_SUCCESS,
+  CANVAS_DIGIT_EIGHT,
+  CANVAS_DIGIT_ONE,
+  CANVAS_DIGIT_SIX,
+  CANVAS_DIGIT_ZERO,
   CANVAS_MARK_BLOCKED,
   CANVAS_MARK_FIFTH_DAY,
   CANVAS_MARK_FOURTH_DAY,
@@ -120,5 +124,18 @@ describe('отметки канваса кольцами', () => {
     expect(raw).toContain('Нет данных');
     expect(raw).not.toContain(CANVAS_MARK_BLOCKED);
     expect(raw).not.toContain(CANVAS_MARK_REVIEW);
+  });
+
+  it('R-1270 цифры процента — стикеры набора, несколько цифр подряд', () => {
+    const rich = { blocks: [{ type: 'table', cells: [[{ text: '6️⃣8️⃣' }, { text: '1️⃣🔟🔟' }, { text: 'темп 21' }]] }] };
+    const lifted = statusRingBlocks(rich);
+    const raw = JSON.stringify(lifted);
+    expect(raw).toContain(JSON.stringify(emoji(CANVAS_DIGIT_SIX, '6️⃣')));
+    expect(raw).toContain(JSON.stringify(emoji(CANVAS_DIGIT_EIGHT, '8️⃣')));
+    expect(raw).toContain(JSON.stringify(emoji(CANVAS_DIGIT_ONE, '1️⃣')));
+    expect(raw).toContain(JSON.stringify(emoji(CANVAS_DIGIT_ZERO, '🔟')));
+    expect(raw).toContain('темп 21');
+    expect(raw).not.toContain('"text":"6️⃣8️⃣"');
+    expect(raw).not.toContain('"text":"1️⃣🔟🔟"');
   });
 });
