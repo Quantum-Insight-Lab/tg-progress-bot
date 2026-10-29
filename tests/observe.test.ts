@@ -58,17 +58,17 @@ describe('наблюдаемость', () => {
     expect(noDataShareWarrantsAlert(2, 1)).toBe(true);
   });
 
-  it('INV-23 пересборка — сегодняшний канвас, INV-16 только корень в личке', () => {
-    expect(() => acceptRebuild({ isRoot: false, privateChat: true, canvasDate: '2026-09-29', today: '2026-09-29' })).toThrow(
+  it('INV-23 пересборка — сегодняшний канвас, INV-16 только корень в топике исполнителя', () => {
+    expect(() => acceptRebuild({ isRoot: false, executorTopic: true, canvasDate: '2026-09-29', today: '2026-09-29' })).toThrow(
       expect.objectContaining({ code: DOMAIN_ERROR.REBUILD_ROOT }),
     );
-    expect(() => acceptRebuild({ isRoot: true, privateChat: false, canvasDate: '2026-09-29', today: '2026-09-29' })).toThrow(
+    expect(() => acceptRebuild({ isRoot: true, executorTopic: false, canvasDate: '2026-09-29', today: '2026-09-29' })).toThrow(
       expect.objectContaining({ code: DOMAIN_ERROR.REBUILD_CHAT }),
     );
-    expect(() => acceptRebuild({ isRoot: true, privateChat: true, canvasDate: '2026-09-28', today: '2026-09-29' })).toThrow(
+    expect(() => acceptRebuild({ isRoot: true, executorTopic: true, canvasDate: '2026-09-28', today: '2026-09-29' })).toThrow(
       expect.objectContaining({ code: DOMAIN_ERROR.REBUILD_DATE }),
     );
-    expect(() => acceptRebuild({ isRoot: true, privateChat: true, canvasDate: '2026-09-29', today: '2026-09-29' })).not.toThrow();
+    expect(() => acceptRebuild({ isRoot: true, executorTopic: true, canvasDate: '2026-09-29', today: '2026-09-29' })).not.toThrow();
   });
 
   it('INV-22 отказ Bot API различается обновлением и слотом с датой', () => {

@@ -148,7 +148,7 @@ const CASES: Record<GuardedHandler, HandlerCase> = {
   'task-cancel': { update: (id, from) => callback(id, from, 'topic', 'task:cancel:1'), refusal: DOMAIN_ERROR.TASK_CANCEL_ACTOR },
   'blocker-answer': { update: (id, from) => callback(id, from, 'topic', 'task:noblock:1'), refusal: DOMAIN_ERROR.BLOCKER_ACTOR },
   report: { update: (id, from) => command(id, from, 'private', '/report'), refusal: DOMAIN_ERROR.REPORT_ACCESS },
-  rebuild: { update: (id, from) => command(id, from, 'private', '/rebuild Альфа | Борис'), refusal: DOMAIN_ERROR.REBUILD_ROOT },
+  rebuild: { update: (id, from) => command(id, from, 'private', '/rebuild'), refusal: DOMAIN_ERROR.REBUILD_ROOT },
 };
 
 /** Порт, каждый метод которого отказывает кодом домена. */
@@ -354,7 +354,7 @@ describe('B-17 обновление: поля строки и текст люд�
     const plain = await handle(message(lastUpdateId, MEMBER, 'private', 'Секрет: просто текст'));
     expect(only(plain, 'telegram.outcome')).toMatchObject({ level: 'info', handler: null, outcome: 'unhandled', code: null, apiOk: 0 });
     lastUpdateId += 1;
-    const quiet = await handle(command(lastUpdateId, MEMBER, 'private', '/rebuild'));
+    const quiet = await handle(command(lastUpdateId, MEMBER, 'private', '/rebuild лишнее'));
     expect(only(quiet, 'telegram.outcome')).toMatchObject({ level: 'info', handler: 'rebuild', outcome: 'silent', code: null });
   });
 

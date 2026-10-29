@@ -3,12 +3,12 @@ import type { Clock } from '../shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 
 /**
- * Пересборка — только корень и только сегодняшний канвас в личке.
+ * Пересборка — только корень и только сегодняшний канвас в топике исполнителя.
  * Прошлый день команда не трогает (INV-24).
  */
-export function acceptRebuild(input: { isRoot: boolean; privateChat: boolean; canvasDate: string; today: string }): void {
-  if (!input.privateChat) throw new DomainError(DOMAIN_ERROR.REBUILD_CHAT, 'пересборка в личке');
+export function acceptRebuild(input: { isRoot: boolean; executorTopic: boolean; canvasDate: string; today: string }): void {
   if (!input.isRoot) throw new DomainError(DOMAIN_ERROR.REBUILD_ROOT, 'пересобирает корень');
+  if (!input.executorTopic) throw new DomainError(DOMAIN_ERROR.REBUILD_CHAT, 'пересборка в топике исполнителя');
   if (input.canvasDate !== input.today) throw new DomainError(DOMAIN_ERROR.REBUILD_DATE, 'только сегодняшний канвас');
 }
 
@@ -20,7 +20,7 @@ export interface RebuildRequest {
   requestedBy: string;
   idempotencyKey: string;
   isRoot: boolean;
-  privateChat: boolean;
+  executorTopic: boolean;
   today: string;
 }
 
@@ -28,7 +28,7 @@ export interface RebuildRequest {
 export async function recordRebuildRequest(journal: EventJournal, clock: Clock, input: RebuildRequest): Promise<string> {
   acceptRebuild({
     isRoot: input.isRoot,
-    privateChat: input.privateChat,
+    executorTopic: input.executorTopic,
     canvasDate: input.canvasDate,
     today: input.today,
   });

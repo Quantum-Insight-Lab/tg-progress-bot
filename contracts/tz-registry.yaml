@@ -1570,3 +1570,5 @@ atoms:
   R-1267: { kind: view, scope: R-001 }
   # §5 слово PROGRESS в канвасе не печатается
   R-1268: { kind: view, scope: R-001 }
+  # §5 /rebuild в топике исполнителя
+  R-1269: { kind: act, scope: R-001 }
