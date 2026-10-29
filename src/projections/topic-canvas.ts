@@ -49,7 +49,10 @@ const PERCENT_DIGIT = ['🔟', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️
 
 const HEADER_DASH = '—';
 
-const PROJECTS_COLUMN_SPAN = [8, 5, 2, 3] as const;
+const PROJECTS_COLUMN_SPAN = [8, 4, 2, 2, 3] as const;
+
+const CI_SUCCESS_MARK = '🟩';
+const CI_FAILURE_MARK = '🟥';
 
 export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table' | 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table';
 
@@ -113,11 +116,14 @@ function percentCell(project: TopicProjectView): string {
   if (!shareReady(project) || project.share === null) return GITHUB_LINE_NO_DATA;
   const percent = percentOf(project.share);
   if (percent === null) return GITHUB_LINE_NO_DATA;
-  const marks = percentGlyphs(percent);
-  const red = project.github.ci === 'failure' || project.defaultBranchCiRed;
-  if (red) return `${marks} CI`;
-  if (project.github.ci !== 'success') return `${marks} ${GITHUB_LINE_NO_DATA}`;
-  return marks;
+  return percentGlyphs(percent);
+}
+
+function ciCell(project: TopicProjectView): string {
+  if (project.github === null) return HEADER_DASH;
+  if (project.github.ci === 'failure' || project.defaultBranchCiRed) return CI_FAILURE_MARK;
+  if (project.github.ci === 'success') return CI_SUCCESS_MARK;
+  return GITHUB_LINE_NO_DATA;
 }
 
 function countCell(project: TopicProjectView, value: number): string {
@@ -128,7 +134,7 @@ function countCell(project: TopicProjectView, value: number): string {
 function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
   if (projects.length === 0) return null;
   const span = (column: number): number => PROJECTS_COLUMN_SPAN[column] ?? 1;
-  const head = (text: string, align: 'left' | 'right', column: number): TasksTableCell =>
+  const head = (text: string, align: 'left' | 'center' | 'right', column: number): TasksTableCell =>
     tableCell([{ kind: 'text', text }], align, true, span(column));
   const body = projects.map((project) => {
     const caption = projectCaption(project);
@@ -143,11 +149,15 @@ function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][
     return [
       tableCell(pieces, 'left', false, span(0)),
       tableCell([{ kind: 'text', text: percentCell(project) }], 'right', false, span(1)),
-      tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(2)),
-      tableCell([{ kind: 'text', text: countCell(project, project.github?.commitsOnDay ?? 0) }], 'right', false, span(3)),
+      tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(2)),
+      tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(3)),
+      tableCell([{ kind: 'text', text: countCell(project, project.github?.commitsOnDay ?? 0) }], 'right', false, span(4)),
     ];
   });
-  return [[head('Проекты', 'left', 0), head('%', 'right', 1), head('PR', 'right', 2), head('Комм.', 'right', 3)], ...body];
+  return [
+    [head('Проекты', 'left', 0), head('%', 'right', 1), head('', 'center', 2), head('PR', 'right', 3), head('Комм.', 'right', 4)],
+    ...body,
+  ];
 }
 
 function ownerTable(owner: string, tempo: number): TasksTableCell[][] {
