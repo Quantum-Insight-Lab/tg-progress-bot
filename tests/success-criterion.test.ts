@@ -18,7 +18,7 @@ import {
 } from '../src/domain/tasks/status.ts';
 import { defineTask } from '../src/domain/tasks/task.ts';
 import type { CanvasRichText } from '../src/projections/canvas-message.ts';
-import { topicCanvasRows, topicShareBar } from '../src/projections/topic-canvas.ts';
+import { topicCanvasRows } from '../src/projections/topic-canvas.ts';
 import type { TaskFirstLine } from '../src/projections/tasks-block.ts';
 import { createTelegramBot } from '../src/telegram/bot.ts';
 import { sendCanvasMessage } from '../src/telegram/canvas-message.ts';
@@ -90,9 +90,6 @@ const standing = tasksStandingInBlock(
 
 const share = backlogShare(shareIssues);
 const person = { name: 'Андрей', place: personBacklogPlace('andrey', REPOSITORY_ID, personIssues) };
-const projectBar =
-  share.ratio === null ? topicShareBar(null, null) : topicShareBar(Math.round(share.ratio * 100), share.remaining);
-
 function visible(text: unknown): string {
   if (typeof text === 'string') return text;
   if (Array.isArray(text)) return text.map(visible).join('');
@@ -184,8 +181,11 @@ describe('M-1 M-2 критерий успеха', () => {
     const lines = await topicLines();
     expect(calls.map((call) => call.method)).toEqual(['sendRichMessage']);
     expect(fieldsOf(calls[0]?.payload).message_thread_id).toBe(TOPIC_ID);
-    expect(lines[0]).toBe('Андрей · темп 0');
-    expect(lines.join('\n')).toContain(projectBar);
+    expect(lines[0]).toBe('PROGRESS');
+    expect(lines.join('\n')).toContain('Андрей');
+    expect(lines.join('\n')).toContain('темп 0');
+    expect(lines.join('\n')).toContain('4️⃣2️⃣');
+    expect(lines.join('\n')).toContain('осталось 18');
     expect(lines.join('\n')).not.toContain('по issues');
     expect(lines.join('\n')).not.toContain('Сделано');
     expect(lines.join('\n')).toContain(TODAY_TITLE);
@@ -198,7 +198,7 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-952 одно сообщение топика отвечает на пять вопросов сразу', async () => {
     const lines = await topicLines();
     const text = lines.join('\n');
-    const shareAt = text.indexOf(projectBar);
+    const shareAt = text.indexOf('4️⃣2️⃣');
     const tasksAt = text.indexOf(TODAY_TITLE);
     const blockersAt = text.indexOf(`«${BLOCKER_REASON}»`);
     expect(shareAt).toBeGreaterThan(0);
@@ -216,15 +216,15 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(total).toBe(SHARE_TOTAL);
     const lines = await topicLines();
     expect(share.ratio).toBe(13 / SHARE_TOTAL);
-    expect(lines.join('\n')).toContain(projectBar);
+    expect(lines.join('\n')).toContain('4️⃣2️⃣');
+    expect(lines.join('\n')).toContain(`осталось ${String(share.remaining)}`);
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(total)}`);
   });
 
   it('R-954 сколько issues осталось', async () => {
     const lines = await topicLines();
     expect(share.remaining).toBe(18);
-    expect(lines.join('\n')).toContain(projectBar);
-    expect(projectBar).toContain(String(share.remaining));
+    expect(lines.join('\n')).toContain(`осталось ${String(share.remaining)}`);
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(SHARE_TOTAL)}`);
     expect(lines.join('\n')).not.toContain(`из ${String(SHARE_TOTAL + 1)}`);
   });
@@ -236,7 +236,8 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(person.place.now).toEqual([3]);
     expect(person.place.next).toEqual([6]);
     const lines = await topicLines();
-    expect(lines.join('\n')).toContain(`${PROJECT} ${projectBar}`);
+    expect(lines.join('\n')).toContain(PROJECT);
+    expect(lines.join('\n')).toContain('4️⃣2️⃣');
     expect(lines.join('\n')).not.toContain('по issues');
   });
 

@@ -66,7 +66,7 @@ export type CanvasBlock = CanvasParagraphBlock | CanvasExpandableBlock;
 
 export interface CanvasTasksCell {
   text: CanvasRichText;
-  align: 'left' | 'center';
+  align: 'left' | 'center' | 'right';
   header: boolean;
   colspan?: number;
 }
@@ -77,6 +77,8 @@ export interface CanvasRichMessage {
   table?: readonly (readonly string[])[];
   tasksTable?: readonly (readonly CanvasTasksCell[])[];
   attentionTable?: readonly (readonly CanvasTasksCell[])[];
+  ownerTable?: readonly (readonly CanvasTasksCell[])[];
+  projectsTable?: readonly (readonly CanvasTasksCell[])[];
 }
 
 /** Галочка `- [ ]` в rich message — рисунок: у неё нет `callback_data`. */

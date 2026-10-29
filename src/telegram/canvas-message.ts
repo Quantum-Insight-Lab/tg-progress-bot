@@ -54,6 +54,8 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   }
   flushReasons();
   flush();
+  if (message.ownerTable !== undefined && message.ownerTable.length > 0) blocks.push(tasksRichTable(message.ownerTable, false));
+  if (message.projectsTable !== undefined && message.projectsTable.length > 0) blocks.push(tasksRichTable(message.projectsTable));
   if (message.attentionTable !== undefined && message.attentionTable.length > 0) blocks.push(tasksRichTable(message.attentionTable));
   if (message.tasksTable !== undefined && message.tasksTable.length > 0) blocks.push(tasksRichTable(message.tasksTable));
   if (message.table !== undefined && message.table.length > 0) {
@@ -78,10 +80,10 @@ function canvasWithFileIds(message: CanvasRichMessage, photos: CanvasPhotoIds): 
   return canvasWithPhotoMedia(message, photos.board);
 }
 
-function tasksRichTable(rows: readonly (readonly CanvasTasksCell[])[]): unknown {
+function tasksRichTable(rows: readonly (readonly CanvasTasksCell[])[], bordered = true): unknown {
   return {
     type: 'table',
-    is_bordered: true,
+    is_bordered: bordered,
     is_compact: true,
     cells: rows.map((row) =>
       row.map((cell) => ({

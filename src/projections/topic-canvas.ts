@@ -1,7 +1,7 @@
 import { NO_DATA_SHARE, shareBar } from './backlog-line.ts';
 import { blockerPullRequestText } from './blockers-block.ts';
 import { DIVERGENCE_LINE } from './divergence-line.ts';
-import { GITHUB_LINE_DISCONNECTED, GITHUB_LINE_NO_DATA, type GithubLineView } from './github-line.ts';
+import { GITHUB_LINE_NO_DATA, type GithubLineView } from './github-line.ts';
 import { planParagraphPieces } from './plan-block.ts';
 import { TASKS_BLOCK_HEADING, taskMarkPiece, taskSidePiece, type TaskFirstLine } from './tasks-block.ts';
 import type { CanvasParagraph, CanvasPiece } from './canvas-message.ts';
@@ -43,20 +43,27 @@ export interface AttentionReason {
   taskTitle: string;
 }
 
-export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table' | 'tasks-table' | 'attention-table';
+export const CANVAS_HEADER_WORD = 'PROGRESS';
+
+const PERCENT_DIGIT = ['🔟', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣'] as const;
+
+const HEADER_DASH = '—';
+
+const PROJECTS_COLUMN_SPAN = [8, 5, 2, 3] as const;
+
+export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table' | 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table';
 
 export interface TasksTableCell {
   pieces: readonly CanvasPiece[];
-  align: 'left' | 'center';
+  align: 'left' | 'center' | 'right';
   header: boolean;
   colspan?: number;
 }
 
 export type TopicCanvasRow =
-  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table' | 'tasks-table' | 'attention-table'> }
+  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table' | 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table'> }
   | { kind: 'github-table'; cells: readonly (readonly string[])[] }
-  | { kind: 'tasks-table'; rows: readonly (readonly TasksTableCell[])[] }
-  | { kind: 'attention-table'; rows: readonly (readonly TasksTableCell[])[] };
+  | { kind: 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table'; rows: readonly (readonly TasksTableCell[])[] };
 
 const PERCENT_SCALE = 100;
 
@@ -84,34 +91,75 @@ export function topicShareBar(percent: number | null, remaining: number | null):
   return `${String(percent)}% ${cells.slice(0, emptyAt)}${String(remaining)}${cells.slice(emptyAt + String(remaining).length)}`;
 }
 
-function boardLine(project: TopicProjectView): string {
-  const name = project.projectName.trim();
-  if (project.share === null || project.share.ratio === null) return `${name} ${topicShareBar(null, null)}`;
-  return `${name} ${topicShareBar(percentOf(project.share), project.share.remaining)}`;
+function percentGlyphs(percent: number): string {
+  return String(percent)
+    .split('')
+    .map((digit) => PERCENT_DIGIT[Number(digit)] ?? '')
+    .join('');
 }
 
-const GITHUB_TABLE_HEADERS = ['GitHub', '', 'PR', 'Commits'] as const;
-
-const CI_SUCCESS_MARK = '🟩';
-const CI_FAILURE_MARK = '🟥';
-
-function ciGlyph(ci: GithubLineView['ci']): string {
-  if (ci === 'success') return CI_SUCCESS_MARK;
-  if (ci === 'failure') return CI_FAILURE_MARK;
-  return GITHUB_LINE_NO_DATA;
+function shareReady(project: TopicProjectView): boolean {
+  return project.share !== null && project.share.ratio !== null;
 }
 
-function githubTableCells(projects: readonly TopicProjectView[]): readonly (readonly string[])[] {
-  const body = projects.flatMap((project) => {
-    const line = project.github;
-    if (line === null) return [];
-    return [[line.name.trim(), ciGlyph(line.ci), String(line.openPullRequests), String(line.commitsOnDay)]];
+function projectCaption(project: TopicProjectView): string | null {
+  if (project.github === null) return 'без репо';
+  if (!shareReady(project) || project.share === null) return null;
+  return `осталось ${String(project.share.remaining)}`;
+}
+
+function percentCell(project: TopicProjectView): string {
+  if (project.github === null) return HEADER_DASH;
+  if (!shareReady(project) || project.share === null) return GITHUB_LINE_NO_DATA;
+  const percent = percentOf(project.share);
+  if (percent === null) return GITHUB_LINE_NO_DATA;
+  const marks = percentGlyphs(percent);
+  const red = project.github.ci === 'failure' || project.defaultBranchCiRed;
+  if (red) return `${marks} CI`;
+  if (project.github.ci !== 'success') return `${marks} ${GITHUB_LINE_NO_DATA}`;
+  return marks;
+}
+
+function countCell(project: TopicProjectView, value: number): string {
+  if (project.github === null) return HEADER_DASH;
+  return String(value);
+}
+
+function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
+  if (projects.length === 0) return null;
+  const span = (column: number): number => PROJECTS_COLUMN_SPAN[column] ?? 1;
+  const head = (text: string, align: 'left' | 'right', column: number): TasksTableCell =>
+    tableCell([{ kind: 'text', text }], align, true, span(column));
+  const body = projects.map((project) => {
+    const caption = projectCaption(project);
+    const name = project.projectName.trim();
+    const pieces: CanvasPiece[] =
+      caption === null
+        ? [{ kind: 'bold', text: name }]
+        : [
+            { kind: 'bold', text: name },
+            { kind: 'text', text: `\n${caption}` },
+          ];
+    return [
+      tableCell(pieces, 'left', false, span(0)),
+      tableCell([{ kind: 'text', text: percentCell(project) }], 'right', false, span(1)),
+      tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(2)),
+      tableCell([{ kind: 'text', text: countCell(project, project.github?.commitsOnDay ?? 0) }], 'right', false, span(3)),
+    ];
   });
-  if (body.length === 0) return [];
-  return [GITHUB_TABLE_HEADERS, ...body];
+  return [[head('Проекты', 'left', 0), head('%', 'right', 1), head('PR', 'right', 2), head('Комм.', 'right', 3)], ...body];
 }
 
-function tableCell(pieces: readonly CanvasPiece[], align: 'left' | 'center', header = false, colspan?: number): TasksTableCell {
+function ownerTable(owner: string, tempo: number): TasksTableCell[][] {
+  return [
+    [
+      tableCell([{ kind: 'bold', text: owner.trim() }], 'left'),
+      tableCell([{ kind: 'text', text: topicTempoLine(tempo) }], 'right'),
+    ],
+  ];
+}
+
+function tableCell(pieces: readonly CanvasPiece[], align: 'left' | 'center' | 'right', header = false, colspan?: number): TasksTableCell {
   return { pieces, align, header, ...(colspan === undefined ? {} : { colspan }) };
 }
 
@@ -207,30 +255,22 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
 }
 
 /**
- * Канвас топика: табло, таблица «Внимание», таблица задач, таблица GitHub.
- * Плашки не рисуются на картинке шапки. Картинка заменяет текстовое табло.
+ * Канвас топика: шапка таблицей, «Внимание», задачи.
+ * Картинки шапки нет. Нижней таблицы GitHub нет.
  * Подписи «осталось N из M» нет. Milestone в таблице нет.
  */
-export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, pictures: boolean, owner: string): TopicCanvasRow[] {
+export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, _pictures: boolean, owner: string): TopicCanvasRow[] {
   const rows: TopicCanvasRow[] = [];
-  if (!pictures) {
-    rows.push({
-      paragraph: { pieces: [{ kind: 'bold', text: `${owner.trim()} · ${topicTempoLine(tempo)}` }] },
-      kind: 'board',
-    });
-    for (const project of projects) {
-      rows.push({ paragraph: { pieces: [{ kind: 'text', text: boardLine(project) }] }, kind: 'board' });
-    }
-  }
+  rows.push({
+    paragraph: { pieces: [{ kind: 'bold', text: CANVAS_HEADER_WORD }] },
+    kind: 'board',
+  });
+  rows.push({ kind: 'owner-table', rows: ownerTable(owner, tempo) });
+  const header = projectsTable(projects);
+  if (header !== null) rows.push({ kind: 'projects-table', rows: header });
   const attention = attentionTable(projects);
   if (attention !== null) rows.push({ kind: 'attention-table', rows: attention });
   const taskRows = tasksTable(projects);
   if (taskRows !== null) rows.push({ kind: 'tasks-table', rows: taskRows });
-  const cells = githubTableCells(projects);
-  if (cells.length === 0) {
-    rows.push({ paragraph: { pieces: [{ kind: 'text', text: GITHUB_LINE_DISCONNECTED }] }, kind: 'github' });
-  } else {
-    rows.push({ kind: 'github-table', cells });
-  }
   return rows;
 }

@@ -180,6 +180,6 @@ describe('строки канваса не ждут картинку', () => {
     if (winner.kind === 'stuck') pictures.release();
     expect(winner).toEqual({ kind: 'http', status: 200 });
     expect(methods).toContain('editMessageText');
-    expect(pictures.started).toBe(true);
+    expect(pictures.started).toBe(false);
   });
 });
