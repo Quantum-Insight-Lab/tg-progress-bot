@@ -181,7 +181,8 @@ describe('M-1 M-2 критерий успеха', () => {
     const lines = await topicLines();
     expect(calls.map((call) => call.method)).toEqual(['sendRichMessage']);
     expect(fieldsOf(calls[0]?.payload).message_thread_id).toBe(TOPIC_ID);
-    expect(lines[0]).toBe('PROGRESS');
+    expect(lines.join('\n')).not.toContain('PROGRESS');
+    expect(lines[0]).toContain('Андрей');
     expect(lines.join('\n')).toContain('Андрей');
     expect(lines.join('\n')).toContain('темп 0');
     expect(lines.join('\n')).toContain('4️⃣2️⃣');

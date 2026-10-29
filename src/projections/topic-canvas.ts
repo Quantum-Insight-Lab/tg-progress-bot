@@ -43,8 +43,6 @@ export interface AttentionReason {
   taskTitle: string;
 }
 
-export const CANVAS_HEADER_WORD = 'PROGRESS';
-
 const PERCENT_DIGIT = ['🔟', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣'] as const;
 
 const HEADER_DASH = '—';
@@ -270,12 +268,7 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
  * Подписи «осталось N из M» нет. Milestone в таблице нет.
  */
 export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, _pictures: boolean, owner: string): TopicCanvasRow[] {
-  const rows: TopicCanvasRow[] = [];
-  rows.push({
-    paragraph: { pieces: [{ kind: 'bold', text: CANVAS_HEADER_WORD }] },
-    kind: 'board',
-  });
-  rows.push({ kind: 'owner-table', rows: ownerTable(owner, tempo) });
+  const rows: TopicCanvasRow[] = [{ kind: 'owner-table', rows: ownerTable(owner, tempo) }];
   const header = projectsTable(projects);
   if (header !== null) rows.push({ kind: 'projects-table', rows: header });
   const attention = attentionTable(projects);

@@ -114,8 +114,8 @@ describe('канвас топика', () => {
   it('R-1103 R-1104 R-1105 R-1107 R-1110 R-1111 R-1112 R-1115 строка человека, срезы и динамика не печатаются', () => {
     const rows = topicCanvasRows(projects, 0, false, 'Максим');
     const text = textOf(rows);
-    expect(text.startsWith('PROGRESS')).toBe(true);
-    expect(text).toContain(`Максим ${topicTempoLine(0)}`);
+    expect(text.startsWith(`Максим ${topicTempoLine(0)}`)).toBe(true);
+    expect(text).not.toContain('PROGRESS');
     expect(text).not.toMatch(/\d+ ПРОЕКТ/);
     expect(text).not.toContain('ПРОЕКТ:');
     expect(text).not.toContain('2026-');
@@ -312,7 +312,7 @@ describe('канвас топика', () => {
 
   it('R-1103 R-1104 R-1105 пустой топик не печатает строку человека, срезы и динамику', () => {
     const text = textOf(topicCanvasRows([], 0, false, 'Максим'));
-    expect(text).toContain('PROGRESS');
+    expect(text).not.toContain('PROGRESS');
     expect(text).toContain(`Максим ${topicTempoLine(0)}`);
     expect(text).not.toContain('репозиторий не подключён');
     expect(text).not.toContain('по issues');
@@ -371,8 +371,8 @@ describe('канвас топика', () => {
     expect(pictured).not.toContain('Quantum-Insight-Lab');
     const spoken = textOf(topicCanvasRows(projects, 0, false, 'Максим'));
     expect(spoken).not.toContain('GITHUB');
-    expect(spoken.indexOf('PR #138')).toBeGreaterThan(spoken.indexOf('PROGRESS'));
-    expect(spoken.indexOf('репозитории есть движение')).toBeGreaterThan(spoken.indexOf('PROGRESS'));
+    expect(spoken.indexOf('PR #138')).toBeGreaterThan(spoken.indexOf('Максим'));
+    expect(spoken.indexOf('репозитории есть движение')).toBeGreaterThan(spoken.indexOf('Максим'));
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: [reason('нет доступа', 'Собрать')] })], 3, 'Максим', null)).not.toContain('нет доступа');
     expect(boardHtml([project({ projectName: 'progress-bot', reasons: [reason('  ')] })], 3, 'Максим', null)).not.toContain('class="plaque"');
     expect(headerPictureDue(false, plain, plain)).toBe(false);
@@ -552,7 +552,8 @@ describe('канвас топика', () => {
     const alone = prepareTopicCanvas(topicCanvasRows([], 0, false, 'Максим'));
     if (alone.status !== 'ready') throw new Error('пустой канвас');
     const plain = canvasDeliveryBlocks(alone.message).blocks;
-    expect(JSON.stringify(plain)).toContain('PROGRESS');
+    expect(JSON.stringify(plain)).toContain('Максим');
+    expect(JSON.stringify(plain)).not.toContain('PROGRESS');
     expect(JSON.stringify(plain)).not.toContain('репозиторий не подключён');
   });
 
