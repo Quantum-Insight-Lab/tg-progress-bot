@@ -3,6 +3,16 @@ import {
   CANVAS_ACTION_RETURN,
   CANVAS_CI_FAILURE,
   CANVAS_CI_SUCCESS,
+  CANVAS_DIGIT_EIGHT,
+  CANVAS_DIGIT_FIVE,
+  CANVAS_DIGIT_FOUR,
+  CANVAS_DIGIT_NINE,
+  CANVAS_DIGIT_ONE,
+  CANVAS_DIGIT_SEVEN,
+  CANVAS_DIGIT_SIX,
+  CANVAS_DIGIT_THREE,
+  CANVAS_DIGIT_TWO,
+  CANVAS_DIGIT_ZERO,
   CANVAS_MARK_BLOCKED,
   CANVAS_MARK_FIFTH_DAY,
   CANVAS_MARK_FOURTH_DAY,
@@ -38,6 +48,22 @@ const CI_ID: Record<string, string> = {
   '🟥': CANVAS_CI_FAILURE,
 };
 
+const DIGIT_ID: Record<string, string> = {
+  '🔟': CANVAS_DIGIT_ZERO,
+  '1️⃣': CANVAS_DIGIT_ONE,
+  '2️⃣': CANVAS_DIGIT_TWO,
+  '3️⃣': CANVAS_DIGIT_THREE,
+  '4️⃣': CANVAS_DIGIT_FOUR,
+  '5️⃣': CANVAS_DIGIT_FIVE,
+  '6️⃣': CANVAS_DIGIT_SIX,
+  '7️⃣': CANVAS_DIGIT_SEVEN,
+  '8️⃣': CANVAS_DIGIT_EIGHT,
+  '9️⃣': CANVAS_DIGIT_NINE,
+};
+
+const DIGIT_RUN = /^(?:🔟|1️⃣|2️⃣|3️⃣|4️⃣|5️⃣|6️⃣|7️⃣|8️⃣|9️⃣)+$/u;
+const DIGIT_MARK = /🔟|1️⃣|2️⃣|3️⃣|4️⃣|5️⃣|6️⃣|7️⃣|8️⃣|9️⃣/gu;
+
 const PLAN_PREFIX = `${TASK_PLAN_MARK} `;
 const REVIEW_PREFIX = `${TASK_REVIEW_MARK} `;
 
@@ -64,7 +90,7 @@ interface CustomEmoji {
 function emoji(fallback: string): CustomEmoji {
   return {
     type: 'custom_emoji',
-    custom_emoji_id: MARK_ID[fallback] ?? ACTION_ID[fallback] ?? CI_ID[fallback] ?? '',
+    custom_emoji_id: MARK_ID[fallback] ?? ACTION_ID[fallback] ?? CI_ID[fallback] ?? DIGIT_ID[fallback] ?? '',
     alternative_text: fallback,
   };
 }
@@ -73,6 +99,11 @@ function liftString(value: string): unknown {
   if (MARK_ID[value] !== undefined || ACTION_ID[value] !== undefined || CI_ID[value] !== undefined) return emoji(value);
   if (value.startsWith(PLAN_PREFIX)) return [emoji(TASK_PLAN_MARK), value.slice(TASK_PLAN_MARK.length)];
   if (value.startsWith(REVIEW_PREFIX)) return [emoji(TASK_REVIEW_MARK), value.slice(TASK_REVIEW_MARK.length)];
+  if (DIGIT_RUN.test(value)) {
+    const marks = value.match(DIGIT_MARK) ?? [];
+    const lifted = marks.map((mark) => emoji(mark));
+    return lifted.length === 1 ? lifted[0] : lifted;
+  }
   return value;
 }
 
