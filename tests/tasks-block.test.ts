@@ -63,10 +63,14 @@ function visible(text: CanvasRichText): string {
   return text.button.text;
 }
 
+function isLinkButton(text: CanvasRichText): text is CanvasTextButton {
+  return typeof text !== 'string' && !Array.isArray(text) && text.type === 'button' && text.button.style === CANVAS_LINK_STYLE;
+}
+
 function buttonsOf(text: CanvasRichText): CanvasTextButton[] {
   if (typeof text === 'string') return [];
   if (Array.isArray(text)) return text.flatMap(buttonsOf);
-  if (text.type === 'bold') return [];
+  if (!isLinkButton(text)) return [];
   return [text];
 }
 

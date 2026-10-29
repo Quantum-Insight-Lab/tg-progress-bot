@@ -8,10 +8,14 @@
 /** Стиль кнопки действия. В Bot API `link` разрешён только callback-кнопке. */
 export const CANVAS_LINK_STYLE = 'link' as const;
 
+/** Зелёная плашка процента. Нажатия нет. */
+export const CANVAS_SUCCESS_STYLE = 'success' as const;
+
 export type CanvasPiece =
   | { kind: 'text'; text: string }
   | { kind: 'bold'; text: string }
-  | { kind: 'action'; label: string; callbackData: string; markDay?: number };
+  | { kind: 'action'; label: string; callbackData: string; markDay?: number }
+  | { kind: 'percent'; label: string };
 
 export interface CanvasParagraph {
   pieces: readonly CanvasPiece[];
@@ -41,12 +45,22 @@ export interface CanvasTextButton {
   button: CanvasLinkButton;
 }
 
+/** Процент в клетке «%»: зелёная плашка, боту нажатие не приходит. */
+export interface CanvasPercentChip {
+  type: 'button';
+  button: {
+    text: string;
+    style: typeof CANVAS_SUCCESS_STYLE;
+    disabled: Record<string, never>;
+  };
+}
+
 export interface CanvasBoldText {
   type: 'bold';
   text: string;
 }
 
-export type CanvasRichText = string | CanvasTextButton | CanvasBoldText | CanvasRichText[];
+export type CanvasRichText = string | CanvasTextButton | CanvasPercentChip | CanvasBoldText | CanvasRichText[];
 
 export interface CanvasParagraphBlock {
   type: 'paragraph';
@@ -91,7 +105,7 @@ export const CANVAS_CHECKBOX_DONE = '- [x]';
 export function canvasParagraphChars(paragraph: CanvasParagraph): number {
   let chars = 0;
   for (const piece of paragraph.pieces) {
-    if (piece.kind === 'action') chars += piece.label.length;
+    if (piece.kind === 'action' || piece.kind === 'percent') chars += piece.label.length;
     else chars += piece.text.length;
   }
   return chars;
@@ -104,6 +118,13 @@ function assertCheckboxDrawing(paragraph: CanvasParagraph): void {
       throw new Error('галочка - [ ] в rich message — рисунок без callback_data');
     }
   }
+}
+
+function percentChip(label: string): CanvasPercentChip {
+  return {
+    type: 'button',
+    button: { text: label, style: CANVAS_SUCCESS_STYLE, disabled: {} },
+  };
 }
 
 function linkButton(label: string, callbackData: string, markDay?: number): CanvasTextButton {
@@ -124,7 +145,7 @@ export function canvasPiecesText(pieces: readonly CanvasPiece[]): CanvasRichText
 }
 
 function paragraphText(pieces: readonly CanvasPiece[]): CanvasRichText {
-  const nodes: Array<string | CanvasTextButton | CanvasBoldText> = [];
+  const nodes: Array<string | CanvasTextButton | CanvasPercentChip | CanvasBoldText> = [];
   let plain = '';
   let hasAction = false;
   const flush = (): void => {
@@ -141,6 +162,12 @@ function paragraphText(pieces: readonly CanvasPiece[]): CanvasRichText {
       hasAction = true;
       flush();
       nodes.push({ type: 'bold', text: piece.text });
+      continue;
+    }
+    if (piece.kind === 'percent') {
+      hasAction = true;
+      flush();
+      nodes.push(percentChip(piece.label));
       continue;
     }
     hasAction = true;
@@ -221,7 +248,7 @@ function placeSection(id: CanvasBodySection, block: readonly CanvasParagraph[]):
 }
 
 function joinFold(paragraphs: readonly CanvasParagraph[]): CanvasRichText {
-  const nodes: Array<string | CanvasTextButton | CanvasBoldText> = [];
+  const nodes: Array<string | CanvasTextButton | CanvasPercentChip | CanvasBoldText> = [];
   paragraphs.forEach((paragraph, index) => {
     if (index > 0) nodes.push('\n');
     const text = paragraphText(paragraph.pieces);
