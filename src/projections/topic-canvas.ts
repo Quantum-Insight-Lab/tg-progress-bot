@@ -21,46 +21,42 @@ export interface TopicProjectView {
   share: TopicShareView | null;
   tasks: readonly TaskFirstLine[];
   plan: readonly TaskFirstLine[];
-  reasons: readonly string[];
+  reasons: readonly AttentionReason[];
   github: GithubLineView | null;
   divergence: boolean;
   defaultBranchCiRed: boolean;
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
 }
 
-/** Заголовок красной плашки причин. Плашки PR и жёлтой строки нет. */
-export const BLOCKER_PLAQUE_HEADING = 'Блокеры:';
+/** Шапка таблицы плашек. Двоеточия нет. */
+export const ATTENTION_HEADING = 'Внимание';
 
-/** Строка плашки: имя проекта, двоеточие и причина. */
-export function blockerReasonLine(projectName: string, reason: string): string {
-  return `${projectName.trim()}: ${reason.trim()}`;
+/** Точка причины и «PR без движения». Не кольцо статуса и не кнопка. */
+export const ATTENTION_DOT_BAD = '🔴';
+
+/** Точка жёлтой строки расхождения. */
+export const ATTENTION_DOT_WARN = '🟡';
+
+/** Причина блокера на канвасе: текст ответа и название задачи. */
+export interface AttentionReason {
+  reason: string;
+  taskTitle: string;
 }
 
-/** Строки причин в порядке проектов. Пустая причина в плашку не входит. */
-export function blockerPlaqueLines(projects: readonly { projectName: string; reasons: readonly string[] }[]): string[] {
-  const lines: string[] = [];
-  for (const project of projects) {
-    for (const reason of project.reasons) {
-      const text = reason.trim();
-      if (text.length === 0) continue;
-      lines.push(blockerReasonLine(project.projectName, text));
-    }
-  }
-  return lines;
-}
-
-export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table' | 'tasks-table';
+export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table' | 'tasks-table' | 'attention-table';
 
 export interface TasksTableCell {
   pieces: readonly CanvasPiece[];
   align: 'left' | 'center';
   header: boolean;
+  colspan?: number;
 }
 
 export type TopicCanvasRow =
-  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table' | 'tasks-table'> }
+  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table' | 'tasks-table' | 'attention-table'> }
   | { kind: 'github-table'; cells: readonly (readonly string[])[] }
-  | { kind: 'tasks-table'; rows: readonly (readonly TasksTableCell[])[] };
+  | { kind: 'tasks-table'; rows: readonly (readonly TasksTableCell[])[] }
+  | { kind: 'attention-table'; rows: readonly (readonly TasksTableCell[])[] };
 
 const PERCENT_SCALE = 100;
 
@@ -115,12 +111,57 @@ function githubTableCells(projects: readonly TopicProjectView[]): readonly (read
   return [GITHUB_TABLE_HEADERS, ...body];
 }
 
-function plaqueLines(project: TopicProjectView): string[] {
-  return project.stalledPullRequests.map((pullRequest) => blockerPullRequestText(pullRequest));
+function tableCell(pieces: readonly CanvasPiece[], align: 'left' | 'center', header = false, colspan?: number): TasksTableCell {
+  return { pieces, align, header, ...(colspan === undefined ? {} : { colspan }) };
 }
 
-function tableCell(pieces: readonly CanvasPiece[], align: 'left' | 'center', header = false): TasksTableCell {
-  return { pieces, align, header };
+const ATTENTION_DOT_SPAN = 1;
+const ATTENTION_TEXT_SPAN = 8;
+
+function quoted(text: string): string {
+  return `«${text.trim()}»`;
+}
+
+function attentionCaption(taskTitle: string, projectName: string): string {
+  const title = taskTitle.trim();
+  const name = projectName.trim();
+  return title.length === 0 ? name : `${title} · ${name}`;
+}
+
+/** Плашки шапки одной таблицей. Пустой список — таблицы нет. */
+function attentionTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
+  const body: TasksTableCell[][] = [];
+  const push = (dot: string, primary: string, secondary: string): void => {
+    body.push([
+      tableCell([{ kind: 'text', text: dot }], 'center', false, ATTENTION_DOT_SPAN),
+      tableCell([{ kind: 'text', text: `${quoted(primary)}\n${secondary}` }], 'left', false, ATTENTION_TEXT_SPAN),
+    ]);
+  };
+  for (const project of projects) {
+    for (const line of project.reasons) {
+      const text = line.reason.trim();
+      if (text.length === 0) continue;
+      push(ATTENTION_DOT_BAD, text, attentionCaption(line.taskTitle, project.projectName));
+    }
+  }
+  for (const project of projects) {
+    if (project.github === null) continue;
+    for (const pullRequest of project.stalledPullRequests) {
+      push(ATTENTION_DOT_BAD, blockerPullRequestText(pullRequest), project.projectName.trim());
+    }
+  }
+  for (const project of projects) {
+    if (!topicDivergenceShown(project)) continue;
+    push(ATTENTION_DOT_WARN, DIVERGENCE_LINE, project.projectName.trim());
+  }
+  if (body.length === 0) return null;
+  return [
+    [
+      tableCell([], 'center', true, ATTENTION_DOT_SPAN),
+      tableCell([{ kind: 'bold', text: ATTENTION_HEADING }], 'left', true, ATTENTION_TEXT_SPAN),
+    ],
+    ...body,
+  ];
 }
 
 function projectEmoji(project: TopicProjectView): string {
@@ -166,8 +207,8 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
 }
 
 /**
- * Канвас топика: табло, таблица задач, таблица GitHub.
- * Причины, плашки PR и жёлтая строка — на шапке. Картинка заменяет текстовое табло.
+ * Канвас топика: табло, таблица «Внимание», таблица задач, таблица GitHub.
+ * Плашки не рисуются на картинке шапки. Картинка заменяет текстовое табло.
  * Подписи «осталось N из M» нет. Milestone в таблице нет.
  */
 export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, pictures: boolean, owner: string): TopicCanvasRow[] {
@@ -181,31 +222,8 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
       rows.push({ paragraph: { pieces: [{ kind: 'text', text: boardLine(project) }] }, kind: 'board' });
     }
   }
-  if (!pictures) {
-    const reasonLines = blockerPlaqueLines(projects);
-    if (reasonLines.length > 0) {
-      rows.push({
-        paragraph: { pieces: [{ kind: 'bold', text: BLOCKER_PLAQUE_HEADING }] },
-        kind: 'blockers',
-      });
-      for (const line of reasonLines) {
-        rows.push({ paragraph: { pieces: [{ kind: 'text', text: line }], blockers: true }, kind: 'blockers' });
-      }
-    }
-    for (const project of projects) {
-      if (project.github !== null) {
-        for (const plaque of plaqueLines(project)) {
-          rows.push({ paragraph: { pieces: [{ kind: 'text', text: plaque }] }, kind: 'board' });
-        }
-      }
-      if (topicDivergenceShown(project)) {
-        rows.push({
-          paragraph: { pieces: [{ kind: 'text', text: `${project.projectName.trim()}: ${DIVERGENCE_LINE}` }] },
-          kind: 'board',
-        });
-      }
-    }
-  }
+  const attention = attentionTable(projects);
+  if (attention !== null) rows.push({ kind: 'attention-table', rows: attention });
   const taskRows = tasksTable(projects);
   if (taskRows !== null) rows.push({ kind: 'tasks-table', rows: taskRows });
   const cells = githubTableCells(projects);

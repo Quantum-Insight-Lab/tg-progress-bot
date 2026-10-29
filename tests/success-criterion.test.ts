@@ -152,7 +152,7 @@ async function topicLines(): Promise<string[]> {
           share: share.ratio === null ? null : { completed: share.completed, remaining: share.remaining, ratio: share.ratio },
           tasks: standing,
           plan: [],
-          reasons: [BLOCKER_REASON],
+          reasons: [{ reason: BLOCKER_REASON, taskTitle: TODAY_TITLE }],
           github: { owner: 'org', name: 'sensor', ci: 'success', openPullRequests: 0, commitsOnDay: 0, milestone: null },
           divergence: false,
           defaultBranchCiRed: false,
@@ -189,7 +189,8 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(lines.join('\n')).not.toContain('по issues');
     expect(lines.join('\n')).not.toContain('Сделано');
     expect(lines.join('\n')).toContain(TODAY_TITLE);
-    expect(lines.join('\n')).toContain(`• ${BLOCKER_REASON}`);
+    expect(lines.join('\n')).toContain(`«${BLOCKER_REASON}»`);
+    expect(lines.join('\n')).toContain(`${TODAY_TITLE} · ${PROJECT}`);
     expect(lines.join('\n')).not.toContain('Блокеры');
     expect(JSON.stringify(calls[0]?.payload)).not.toContain('github.com');
   });
@@ -199,7 +200,7 @@ describe('M-1 M-2 критерий успеха', () => {
     const text = lines.join('\n');
     const shareAt = text.indexOf(projectBar);
     const tasksAt = text.indexOf(TODAY_TITLE);
-    const blockersAt = text.indexOf(`• ${BLOCKER_REASON}`);
+    const blockersAt = text.indexOf(`«${BLOCKER_REASON}»`);
     expect(shareAt).toBeGreaterThan(0);
     expect(blockersAt).toBeGreaterThan(shareAt);
     expect(tasksAt).toBeGreaterThan(blockersAt);
@@ -251,7 +252,8 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-957 что блокирует работу', async () => {
     const lines = await topicLines();
     const text = lines.join('\n');
-    expect(text).toContain(`• ${BLOCKER_REASON}`);
+    expect(text).toContain(`«${BLOCKER_REASON}»`);
+    expect(text).toContain('Внимание');
     expect(text).not.toContain('Блокеры');
     expect(text).toContain('PR #12 без движения');
   });

@@ -236,8 +236,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           github === null
             ? 'off'
             : `${github.owner}/${github.name}:${github.ci ?? 'unknown'}:${String(github.openPullRequests)}:${String(github.commitsOnDay)}`;
-        const pulls = project.stalledPullRequests.map((pull) => `${String(pull.pullRequestNumber)}:${pull.ciRed ? '1' : '0'}`).join(',');
-        return `${project.projectId}:${project.divergence ? '1' : '0'}:${project.defaultBranchCiRed ? '1' : '0'}:${githubMark}:${pulls}:${String(project.tasks.length)}:${String(project.plan.length)}`;
+        return `${project.projectId}:${githubMark}:${String(project.tasks.length)}:${String(project.plan.length)}`;
       })
       .join('|');
     return `${home.telegramChatId}:${String(home.topicId)}:${home.canvasDate}:${headerOf(home)}:${stamp}`;

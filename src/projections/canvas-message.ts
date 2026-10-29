@@ -68,6 +68,7 @@ export interface CanvasTasksCell {
   text: CanvasRichText;
   align: 'left' | 'center';
   header: boolean;
+  colspan?: number;
 }
 
 /** Таблица GitHub внизу канваса. Первая строка — шапка колонок. Таблица задач — отдельно, выше неё. */
@@ -75,6 +76,7 @@ export interface CanvasRichMessage {
   blocks: CanvasBlock[];
   table?: readonly (readonly string[])[];
   tasksTable?: readonly (readonly CanvasTasksCell[])[];
+  attentionTable?: readonly (readonly CanvasTasksCell[])[];
 }
 
 /** Галочка `- [ ]` в rich message — рисунок: у неё нет `callback_data`. */

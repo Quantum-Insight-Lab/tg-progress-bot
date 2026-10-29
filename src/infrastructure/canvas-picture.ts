@@ -7,45 +7,26 @@ import {
   CANVAS_PICTURE_MAX_HEIGHT,
   CANVAS_PICTURE_WIDTH,
 } from '../config/constants.ts';
-import { BLOCKER_PLAQUE_HEADING, blockerPlaqueLines, topicDivergenceShown, type TopicProjectView } from '../projections/topic-canvas.ts';
-import { blockerPullRequestText } from '../projections/blockers-block.ts';
-import { DIVERGENCE_LINE } from '../projections/divergence-line.ts';
+import type { TopicProjectView } from '../projections/topic-canvas.ts';
 import { GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
 
 export interface CanvasPicture {
   board: Buffer;
 }
 
-/** Поля шапки, от которых зависит её рисунок. Красный CI основной ветки сюда не входит. */
+/** Поля шапки, от которых зависит её рисунок. Плашки и красный CI основной ветки сюда не входят. */
 export interface HeaderDrawing {
   projectName: string;
   share: { completed: number; remaining: number; ratio: number | null } | null;
-  reasons: readonly string[];
-  github: { name: string } | null;
-  stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
-  divergence: boolean;
-  tasks: readonly unknown[];
-  plan: readonly unknown[];
 }
 
-function headerNotes(project: HeaderDrawing): string {
-  const pulls =
-    project.github === null ? '' : project.stalledPullRequests.map((pullRequest) => blockerPullRequestText(pullRequest)).join('\n');
-  const yellow = topicDivergenceShown(project) ? `${project.projectName.trim()}: ${DIVERGENCE_LINE}` : '';
-  return `${pulls}:${yellow}`;
-}
-
-/** Имя, темп, полоса, причины, плашки PR и жёлтая строка. Пустая причина рисунка не меняет. */
+/** Имя, темп и полоса. Плашки рисунок шапки не меняют. */
 export function headerDrawingKey(owner: string, tempo: number, projects: readonly HeaderDrawing[]): string {
   const rows = projects
     .map((project) => {
       const share = project.share;
       const shareMark = share === null || share.ratio === null ? 'none' : `${String(share.completed)}/${String(share.remaining)}`;
-      const reasons = project.reasons
-        .map((reason) => reason.trim())
-        .filter((reason) => reason.length > 0)
-        .join('\n');
-      return `${project.projectName.trim()}:${shareMark}:${reasons}:${headerNotes(project)}`;
+      return `${project.projectName.trim()}:${shareMark}`;
     })
     .join('|');
   return `${owner.trim()}:${String(tempo)}:${rows}`;
@@ -196,31 +177,8 @@ export function boardHtml(projects: readonly TopicProjectView[], tempo: number, 
       return `<div class="share" data-row><div class="pname">${escapeHtml(project.projectName.trim())}</div>${shareBar(value, remaining)}${mark}</div>`;
     })
     .join('');
-  const reasonLines = blockerPlaqueLines(projects);
-  const reasons =
-    reasonLines.length === 0
-      ? []
-      : [
-          `<div class="head" data-row>${escapeHtml(BLOCKER_PLAQUE_HEADING)}</div>`,
-          ...reasonLines.map((line) => `<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(line)}</div></div>`),
-        ];
-  const pulls = projects.flatMap((project) =>
-    project.github === null
-      ? []
-      : project.stalledPullRequests.map(
-          (pullRequest) =>
-            `<div class="line" data-row><span class="dot bad"></span><div>${escapeHtml(blockerPullRequestText(pullRequest))}</div></div>`,
-        ),
-  );
-  const yellows = projects.flatMap((project) =>
-    topicDivergenceShown(project)
-      ? [`<div class="yellow" data-row>${escapeHtml(`${project.projectName.trim()}: ${DIVERGENCE_LINE}`)}</div>`]
-      : [],
-  );
-  const reasonPlaque = reasons.length === 0 ? '' : `<div class="plaque">${reasons.join('')}</div>`;
-  const pullPlaque = pulls.length === 0 ? '' : `<div class="plaque">${pulls.join('')}</div>`;
   return page(
-    `<div class="top" data-row><div class="who">${avatarImg(avatar)}<div class="owner">${escapeHtml(owner.trim())}</div></div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}${reasonPlaque}${pullPlaque}${yellows.join('')}`,
+    `<div class="top" data-row><div class="who">${avatarImg(avatar)}<div class="owner">${escapeHtml(owner.trim())}</div></div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}`,
   );
 }
 
