@@ -199,7 +199,9 @@ describe('канвас топика', () => {
     expect(attention?.kind).toBe('attention-table');
     if (attention?.kind === 'attention-table') {
       expect(attention.rows[1]?.[0]?.pieces).toEqual([{ kind: 'text', text: '🔴' }]);
+      expect(attention.rows[1]?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'conveyor' });
       expect(attention.rows.at(-1)?.[0]?.pieces).toEqual([{ kind: 'text', text: '🟡' }]);
+      expect(attention.rows.at(-1)?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'conveyor' });
       expect(callbacks(rows).some((data) => data.startsWith('attention'))).toBe(false);
     }
     const prepared = prepareTopicCanvas(rows);

@@ -170,41 +170,41 @@ function quoted(text: string): string {
   return `«${text.trim()}»`;
 }
 
-function attentionCaption(taskTitle: string, projectName: string): string {
+function attentionProjectLine(taskTitle: string, projectName: string): CanvasPiece[] {
   const title = taskTitle.trim();
   const name = projectName.trim();
-  return title.length === 0 ? name : `${title} · ${name}`;
+  if (title.length === 0) return [{ kind: 'text', text: '\n' }, { kind: 'bold', text: name }];
+  return [
+    { kind: 'text', text: `\n${title} · ` },
+    { kind: 'bold', text: name },
+  ];
 }
 
 /** Плашки шапки одной таблицей. Пустой список — таблицы нет. */
 function attentionTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
   const body: TasksTableCell[][] = [];
-  const push = (dot: string, text: CanvasPiece[], secondary: string): void => {
+  const push = (dot: string, lead: CanvasPiece[], projectName: string, taskTitle = ''): void => {
     body.push([
       tableCell([{ kind: 'text', text: dot }], 'center', false, ATTENTION_DOT_SPAN),
-      tableCell([...text, { kind: 'text', text: `\n${secondary}` }], 'left', false, ATTENTION_TEXT_SPAN),
+      tableCell([...lead, ...attentionProjectLine(taskTitle, projectName)], 'left', false, ATTENTION_TEXT_SPAN),
     ]);
   };
   for (const project of projects) {
     for (const line of project.reasons) {
       const text = line.reason.trim();
       if (text.length === 0) continue;
-      push(
-        ATTENTION_DOT_BAD,
-        [{ kind: 'italic', text: quoted(text) }],
-        attentionCaption(line.taskTitle, project.projectName),
-      );
+      push(ATTENTION_DOT_BAD, [{ kind: 'italic', text: quoted(text) }], project.projectName, line.taskTitle);
     }
   }
   for (const project of projects) {
     if (project.github === null) continue;
     for (const pullRequest of project.stalledPullRequests) {
-      push(ATTENTION_DOT_BAD, [{ kind: 'text', text: quoted(blockerPullRequestText(pullRequest)) }], project.projectName.trim());
+      push(ATTENTION_DOT_BAD, [{ kind: 'text', text: quoted(blockerPullRequestText(pullRequest)) }], project.projectName);
     }
   }
   for (const project of projects) {
     if (!topicDivergenceShown(project)) continue;
-    push(ATTENTION_DOT_WARN, [{ kind: 'text', text: quoted(DIVERGENCE_LINE) }], project.projectName.trim());
+    push(ATTENTION_DOT_WARN, [{ kind: 'text', text: quoted(DIVERGENCE_LINE) }], project.projectName);
   }
   if (body.length === 0) return null;
   return [
