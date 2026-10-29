@@ -131,7 +131,9 @@ describe('канвас топика', () => {
     expect(text).toContain('нет доступа');
     expect(text).not.toContain('🔴 нет доступа');
     expect(text).toContain('Нет данных');
-    expect(text).toContain('8️⃣🔟 CI');
+    expect(text).toContain('8️⃣🔟');
+    expect(text).toContain('🟥');
+    expect(text).not.toContain('8️⃣🔟 CI');
     expect(text).not.toContain('8️⃣🔟%');
     expect(text).toContain('progress-bot');
     expect(text).toContain('🟡 Потом');
@@ -216,8 +218,9 @@ describe('канвас топика', () => {
     expect(html).toContain('Нет данных');
     expect(html).not.toContain('milestone');
     expect(html).not.toContain('GITHUB');
-    expect(html).not.toContain('🟥');
-    expect(html).toContain('8️⃣🔟 CI');
+    expect(html).toContain('🟥');
+    expect(html).toContain('8️⃣🔟');
+    expect(html).not.toContain('8️⃣🔟 CI');
     expect(html).not.toContain('CI основной ветки красный');
     expect(html).not.toContain('class="ci');
   });
@@ -359,10 +362,11 @@ describe('канвас топика', () => {
     const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(pictured).toContain('«PR #138 без движения, CI красный»');
     expect(pictured).toContain('«В репозитории есть движение, в задачах за сутки тишина»');
-    expect(pictured).toContain('8️⃣🔟 CI');
+    expect(pictured).toContain('8️⃣🔟');
+    expect(pictured).toContain('🟥');
+    expect(pictured).not.toContain('8️⃣🔟 CI');
     expect(pictured).toContain('Нет данных');
     expect(pictured).not.toContain('GitHub');
-    expect(pictured).not.toContain('🟥');
     expect(pictured).not.toContain('M8');
     expect(pictured).not.toContain('Quantum-Insight-Lab');
     const spoken = textOf(topicCanvasRows(projects, 0, false, 'Максим'));
@@ -535,7 +539,9 @@ describe('канвас топика', () => {
     expect(raw).toContain('%');
     expect(raw).toContain('PR');
     expect(raw).toContain('Комм.');
-    expect(raw).toContain('8️⃣🔟 CI');
+    expect(raw).toContain('8️⃣🔟');
+    expect(raw).toContain('🟥');
+    expect(raw).not.toContain('8️⃣🔟 CI');
     expect(raw).toContain('Нет данных');
     expect(raw).not.toContain('GitHub');
     expect(raw).not.toContain('PR #138');
