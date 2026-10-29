@@ -15,7 +15,9 @@ export type CanvasPiece =
   | { kind: 'text'; text: string }
   | { kind: 'bold'; text: string }
   | { kind: 'action'; label: string; callbackData: string; markDay?: number }
-  | { kind: 'percent'; label: string };
+  | { kind: 'percent'; label: string }
+  | { kind: 'italic'; text: string }
+  | { kind: 'marked'; text: string; bold?: true };
 
 export interface CanvasParagraph {
   pieces: readonly CanvasPiece[];
@@ -60,7 +62,17 @@ export interface CanvasBoldText {
   text: string;
 }
 
-export type CanvasRichText = string | CanvasTextButton | CanvasPercentChip | CanvasBoldText | CanvasRichText[];
+export interface CanvasItalicText {
+  type: 'italic';
+  text: string;
+}
+
+export interface CanvasMarkedText {
+  type: 'marked';
+  text: string | CanvasBoldText;
+}
+
+export type CanvasRichText = string | CanvasTextButton | CanvasPercentChip | CanvasBoldText | CanvasItalicText | CanvasMarkedText | CanvasRichText[];
 
 export interface CanvasParagraphBlock {
   type: 'paragraph';
@@ -83,6 +95,8 @@ export interface CanvasTasksCell {
   align: 'left' | 'center' | 'right';
   header: boolean;
   colspan?: number;
+  /** Имя проекта. Доставка ставит заголовок размера 6 перед строкой: клетка его не принимает. */
+  projectHeading?: string;
 }
 
 /** Таблица GitHub внизу канваса. Первая строка — шапка колонок. Таблица задач — отдельно, выше неё. */
@@ -145,7 +159,7 @@ export function canvasPiecesText(pieces: readonly CanvasPiece[]): CanvasRichText
 }
 
 function paragraphText(pieces: readonly CanvasPiece[]): CanvasRichText {
-  const nodes: Array<string | CanvasTextButton | CanvasPercentChip | CanvasBoldText> = [];
+  const nodes: Array<string | CanvasTextButton | CanvasPercentChip | CanvasBoldText | CanvasItalicText | CanvasMarkedText> = [];
   let plain = '';
   let hasAction = false;
   const flush = (): void => {
@@ -168,6 +182,18 @@ function paragraphText(pieces: readonly CanvasPiece[]): CanvasRichText {
       hasAction = true;
       flush();
       nodes.push(percentChip(piece.label));
+      continue;
+    }
+    if (piece.kind === 'italic') {
+      hasAction = true;
+      flush();
+      nodes.push({ type: 'italic', text: piece.text });
+      continue;
+    }
+    if (piece.kind === 'marked') {
+      hasAction = true;
+      flush();
+      nodes.push({ type: 'marked', text: piece.bold === true ? { type: 'bold', text: piece.text } : piece.text });
       continue;
     }
     hasAction = true;
@@ -248,7 +274,7 @@ function placeSection(id: CanvasBodySection, block: readonly CanvasParagraph[]):
 }
 
 function joinFold(paragraphs: readonly CanvasParagraph[]): CanvasRichText {
-  const nodes: Array<string | CanvasTextButton | CanvasPercentChip | CanvasBoldText> = [];
+  const nodes: Array<string | CanvasTextButton | CanvasPercentChip | CanvasBoldText | CanvasItalicText | CanvasMarkedText> = [];
   paragraphs.forEach((paragraph, index) => {
     if (index > 0) nodes.push('\n');
     const text = paragraphText(paragraph.pieces);

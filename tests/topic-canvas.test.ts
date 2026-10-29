@@ -61,7 +61,9 @@ function textOf(rows: ReturnType<typeof topicCanvasRows>): string {
     .map((row) => {
       if (row.kind === 'github-table') return row.cells.map((line) => line.join(' ')).join('\n');
       if ('rows' in row) {
-        return row.rows.map((line) => line.map((cell) => cell.pieces.map(pieceText).join('')).join(' ')).join('\n');
+        return row.rows
+          .map((line) => line.map((cell) => `${cell.projectHeading ?? ''}${cell.pieces.map(pieceText).join('')}`).join(' '))
+          .join('\n');
       }
       return row.paragraph.pieces.map(pieceText).join('');
     })
@@ -419,17 +421,20 @@ describe('канвас топика', () => {
     const tables = delivered.filter((block) => blockType(block) === 'table');
     expect(tables.length).toBeGreaterThanOrEqual(3);
     const tasks = tables.find((block) => JSON.stringify(block).includes('Задачи'));
-    expect(tasks).toMatchObject({
+    expect(tasks).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
+    expect(tasks).not.toHaveProperty('is_striped');
+    const deliveredRaw = JSON.stringify(delivered);
+    expect(deliveredRaw).toContain(JSON.stringify({ type: 'heading', size: 6, text: 'conveyor' }));
+    expect(deliveredRaw).toContain(JSON.stringify({ type: 'heading', size: 6, text: 'sensor' }));
+    expect(deliveredRaw).not.toContain(JSON.stringify({ type: 'bold', text: 'conveyor' }));
+    expect(deliveredRaw).not.toContain(JSON.stringify({ type: 'bold', text: 'sensor' }));
+    const taskRows = tables.find((block) => JSON.stringify(block).includes('Собрать'));
+    expect(taskRows).toMatchObject({
       type: 'table',
       cells: [
         [
-          { text: '', is_header: true, align: 'center', valign: 'middle' },
-          { text: 'Задачи', is_header: true, align: 'center', valign: 'middle' },
-          { text: '', is_header: true, align: 'center', valign: 'middle' },
-        ],
-        [
           { text: '⚙️', align: 'center', valign: 'middle' },
-          { text: { type: 'bold', text: 'conveyor' }, align: 'left', valign: 'middle' },
+          { text: '', align: 'left', valign: 'middle' },
           { text: '', align: 'center', valign: 'middle' },
         ],
         [
@@ -483,32 +488,10 @@ describe('канвас топика', () => {
           { text: 'Потом', align: 'left', valign: 'middle' },
           { text: '', align: 'center', valign: 'middle' },
         ],
-        [
-          { text: '', align: 'center', valign: 'middle' },
-          { text: { type: 'bold', text: 'sensor' }, align: 'left', valign: 'middle' },
-          { text: '', align: 'center', valign: 'middle' },
-        ],
-        [
-          {
-            text: {
-              type: 'button',
-              button: { text: '⚪️', style: 'link', callback_data: `task:mark:${gamma}:1`, mark_day: 1 },
-            },
-            align: 'center',
-            valign: 'middle',
-          },
-          { text: 'Держать', align: 'left', valign: 'middle' },
-          {
-            text: { type: 'button', button: { text: '⏬', style: 'link', callback_data: `task:plan:${gamma}:1` } },
-            align: 'center',
-            valign: 'middle',
-          },
-        ],
       ],
     });
-    expect(tasks).toMatchObject({ is_bordered: true, is_compact: true });
-    expect(tasks).not.toHaveProperty('is_striped');
-    const raw = JSON.stringify(tasks);
+    const tasksAt = delivered.indexOf(tasks as never);
+    const raw = JSON.stringify(delivered.slice(tasksAt));
     expect(raw).not.toContain('пусто');
     expect(raw).not.toContain('💊');
     expect(raw).not.toContain('План');
@@ -517,7 +500,6 @@ describe('канвас топика', () => {
     expect(raw).not.toContain('Настройки');
     expect(raw).not.toContain('4-й день');
     expect(raw).not.toContain('"text":" 4"');
-    const tasksAt = delivered.indexOf(tasks as never);
     expect(tasksAt).toBeGreaterThanOrEqual(0);
     expect(JSON.stringify(delivered)).not.toContain('"text":"GitHub"');
     const rings = JSON.stringify(statusRingBlocks(canvasDeliveryBlocks(prepared.message)));
@@ -533,22 +515,24 @@ describe('канвас топика', () => {
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
     const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Проекты'));
-    const raw = JSON.stringify(table);
+    const raw = JSON.stringify(delivered);
     expect(table).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
     expect(raw).toContain('Проекты');
     expect(raw).toContain('%');
     expect(raw).toContain('PR');
     expect(raw).toContain('Комм.');
+    expect(raw).toContain(JSON.stringify({ type: 'heading', size: 6, text: 'progress-bot' }));
+    expect(raw).toContain('"type":"italic"');
+    expect(raw).toContain('осталось 2');
+    expect(raw).toContain('"type":"marked"');
     expect(raw).toContain('"text":"80"');
     expect(raw).toContain('"style":"success"');
     expect(raw).toContain('"disabled":{}');
-    expect(raw).not.toContain('callback_data');
     expect(raw).toContain('🟥');
     expect(raw).not.toContain('80%');
     expect(raw).not.toContain('8️⃣');
     expect(raw).toContain('Нет данных');
     expect(raw).not.toContain('GitHub');
-    expect(raw).not.toContain('PR #138');
     expect(raw).not.toContain('% CI');
     expect(delivered.some((block) => blockType(block) === 'photo')).toBe(false);
     expect(JSON.stringify(delivered)).toContain('«PR #138 без движения, CI красный»');
