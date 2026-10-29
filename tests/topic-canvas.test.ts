@@ -53,7 +53,7 @@ function project(patch: Partial<TopicProjectView> & Pick<TopicProjectView, 'proj
 }
 
 function pieceText(piece: { kind: string; label?: string; text?: string }): string {
-  return piece.kind === 'action' || piece.kind === 'percent' ? (piece.label ?? '') : (piece.text ?? '');
+  return piece.kind === 'action' ? (piece.label ?? '') : (piece.text ?? '');
 }
 
 function textOf(rows: ReturnType<typeof topicCanvasRows>): string {
@@ -133,9 +133,8 @@ describe('канвас топика', () => {
     expect(text).toContain('нет доступа');
     expect(text).not.toContain('🔴 нет доступа');
     expect(text).toContain('Нет данных');
-    expect(text).toContain('80');
+    expect(text).toContain('80%');
     expect(text).toContain('🟥');
-    expect(text).not.toContain('80%');
     expect(text).not.toContain('8️⃣');
     expect(text).toContain('progress-bot');
     expect(text).toContain('🟡 Потом');
@@ -223,8 +222,7 @@ describe('канвас топика', () => {
     expect(html).not.toContain('milestone');
     expect(html).not.toContain('GITHUB');
     expect(html).toContain('🟥');
-    expect(html).toContain('80');
-    expect(html).not.toContain('80%');
+    expect(html).toContain('80%');
     expect(html).not.toContain('CI основной ветки красный');
     expect(html).not.toContain('class="ci');
   });
@@ -366,9 +364,8 @@ describe('канвас топика', () => {
     const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(pictured).toContain('«PR #138 без движения, CI красный»');
     expect(pictured).toContain('«В репозитории есть движение, в задачах за сутки тишина»');
-    expect(pictured).toContain('80');
+    expect(pictured).toContain('80%');
     expect(pictured).toContain('🟥');
-    expect(pictured).not.toContain('80%');
     expect(pictured).toContain('Нет данных');
     expect(pictured).not.toContain('GitHub');
     expect(pictured).not.toContain('M8');
@@ -553,11 +550,9 @@ describe('канвас топика', () => {
     expect(raw).toContain('"type":"italic"');
     expect(raw).toContain('осталось 2');
     expect(raw).toContain('"type":"marked"');
-    expect(raw).toContain('"text":"80"');
-    expect(raw).toContain('"style":"success"');
-    expect(raw).toContain('"disabled":{}');
+    expect(raw).toContain(JSON.stringify({ type: 'bold', text: '80%' }));
+    expect(raw).not.toContain('"style":"success"');
     expect(raw).toContain('🟥');
-    expect(raw).not.toContain('80%');
     expect(raw).not.toContain('8️⃣');
     expect(raw).toContain('Нет данных');
     expect(raw).not.toContain('GitHub');

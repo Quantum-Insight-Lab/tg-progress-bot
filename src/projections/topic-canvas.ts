@@ -105,7 +105,7 @@ function percentPieces(project: TopicProjectView): CanvasPiece[] {
   if (!shareReady(project) || project.share === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
   const percent = percentOf(project.share);
   if (percent === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
-  return [{ kind: 'percent', label: String(percent) }];
+  return [{ kind: 'bold', text: `${String(percent)}%` }];
 }
 
 function ciCell(project: TopicProjectView): string {
