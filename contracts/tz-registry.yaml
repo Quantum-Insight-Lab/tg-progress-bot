@@ -1568,3 +1568,5 @@ atoms:
   R-1266: { kind: view, scope: R-001 }
   # §5 CI шапки — отдельная колонка, как в таблице GitHub
   R-1267: { kind: view, scope: R-001 }
+  # §5 слово PROGRESS в канвасе не печатается
+  R-1268: { kind: view, scope: R-001 }
