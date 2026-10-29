@@ -54,6 +54,7 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   }
   flushReasons();
   flush();
+  if (message.attentionTable !== undefined && message.attentionTable.length > 0) blocks.push(tasksRichTable(message.attentionTable));
   if (message.tasksTable !== undefined && message.tasksTable.length > 0) blocks.push(tasksRichTable(message.tasksTable));
   if (message.table !== undefined && message.table.length > 0) {
     if (blocks.length > 0) blocks.push({ type: 'divider' });
@@ -86,6 +87,7 @@ function tasksRichTable(rows: readonly (readonly CanvasTasksCell[])[]): unknown 
       row.map((cell) => ({
         text: cell.text,
         ...(cell.header ? { is_header: true } : {}),
+        ...(cell.colspan === undefined ? {} : { colspan: cell.colspan }),
         align: cell.align,
         valign: 'middle',
       })),

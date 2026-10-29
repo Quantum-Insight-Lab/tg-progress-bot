@@ -52,7 +52,7 @@ export interface CanvasTopicProject {
   share: BacklogShare | null;
   tasks: readonly CanvasTaskLine[];
   plan: readonly CanvasTaskLine[];
-  reasons: readonly string[];
+  reasons: readonly { reason: string; taskTitle: string }[];
   github: GithubCanvasLine | null;
   divergence: boolean;
   defaultBranchCiRed: boolean;
@@ -409,7 +409,12 @@ async function topicPaint(
       share: facts.backlogShare,
       tasks: facts.tasks,
       plan: facts.plan,
-      reasons: facts.blockers.reasons.flatMap((item) => (item.reason === null || item.reason.trim().length === 0 ? [] : [item.reason])),
+      reasons: facts.blockers.reasons.flatMap((item) => {
+        const reason = item.reason?.trim() ?? '';
+        if (reason.length === 0) return [];
+        const task = [...facts.tasks, ...facts.plan].find((line) => line.number === item.taskNumber);
+        return [{ reason, taskTitle: task?.title.trim() ?? '' }];
+      }),
       github: facts.github,
       divergence: facts.divergence,
       defaultBranchCiRed: facts.blockers.defaultBranchCiRed,
