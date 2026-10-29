@@ -105,7 +105,7 @@ function percentPieces(project: TopicProjectView): CanvasPiece[] {
   if (!shareReady(project) || project.share === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
   const percent = percentOf(project.share);
   if (percent === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
-  return [{ kind: 'bold', text: `${String(percent)}%` }];
+  return [{ kind: 'bold', text: String(percent) }];
 }
 
 function ciCell(project: TopicProjectView): string {
@@ -145,7 +145,13 @@ function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][
     ];
   });
   return [
-    [head('Проекты', 'left', 0), head('%', 'right', 1), head('', 'center', 2), head('PR', 'right', 3), head('Комм.', 'right', 4)],
+    [
+      head('Проекты', 'left', 0),
+      tableCell([{ kind: 'bold', text: '%' }], 'right', true, span(1)),
+      head('', 'center', 2),
+      head('PR', 'right', 3),
+      head('Комм.', 'right', 4),
+    ],
     ...body,
   ];
 }
