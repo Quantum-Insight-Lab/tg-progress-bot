@@ -131,7 +131,6 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
           align: cell.align,
           header: cell.header,
           ...(cell.colspan === undefined ? {} : { colspan: cell.colspan }),
-          ...(cell.projectHeading === undefined ? {} : { projectHeading: cell.projectHeading }),
         })),
       );
       if (row.kind === 'attention-table') attentionTable = cells;

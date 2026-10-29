@@ -62,7 +62,7 @@ function textOf(rows: ReturnType<typeof topicCanvasRows>): string {
       if (row.kind === 'github-table') return row.cells.map((line) => line.join(' ')).join('\n');
       if ('rows' in row) {
         return row.rows
-          .map((line) => line.map((cell) => `${cell.projectHeading ?? ''}${cell.pieces.map(pieceText).join('')}`).join(' '))
+          .map((line) => line.map((cell) => cell.pieces.map(pieceText).join('')).join(' '))
           .join('\n');
       }
       return row.paragraph.pieces.map(pieceText).join('');
@@ -424,17 +424,21 @@ describe('канвас топика', () => {
     expect(tasks).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
     expect(tasks).not.toHaveProperty('is_striped');
     const deliveredRaw = JSON.stringify(delivered);
-    expect(deliveredRaw).toContain(JSON.stringify({ type: 'heading', size: 6, text: 'conveyor' }));
-    expect(deliveredRaw).toContain(JSON.stringify({ type: 'heading', size: 6, text: 'sensor' }));
-    expect(deliveredRaw).not.toContain(JSON.stringify({ type: 'bold', text: 'conveyor' }));
-    expect(deliveredRaw).not.toContain(JSON.stringify({ type: 'bold', text: 'sensor' }));
+    expect(deliveredRaw).toContain(JSON.stringify({ type: 'bold', text: 'conveyor' }));
+    expect(deliveredRaw).toContain(JSON.stringify({ type: 'bold', text: 'sensor' }));
+    expect(deliveredRaw).not.toContain('"type":"heading"');
     const taskRows = tables.find((block) => JSON.stringify(block).includes('Собрать'));
     expect(taskRows).toMatchObject({
       type: 'table',
       cells: [
         [
+          { text: '', is_header: true, align: 'center', valign: 'middle' },
+          { text: 'Задачи', is_header: true, align: 'center', valign: 'middle' },
+          { text: '', is_header: true, align: 'center', valign: 'middle' },
+        ],
+        [
           { text: '⚙️', align: 'center', valign: 'middle' },
-          { text: '', align: 'left', valign: 'middle' },
+          { text: { type: 'bold', text: 'conveyor' }, align: 'left', valign: 'middle' },
           { text: '', align: 'center', valign: 'middle' },
         ],
         [
@@ -488,6 +492,27 @@ describe('канвас топика', () => {
           { text: 'Потом', align: 'left', valign: 'middle' },
           { text: '', align: 'center', valign: 'middle' },
         ],
+        [
+          { text: '', align: 'center', valign: 'middle' },
+          { text: { type: 'bold', text: 'sensor' }, align: 'left', valign: 'middle' },
+          { text: '', align: 'center', valign: 'middle' },
+        ],
+        [
+          {
+            text: {
+              type: 'button',
+              button: { text: '⚪️', style: 'link', callback_data: `task:mark:${gamma}:1`, mark_day: 1 },
+            },
+            align: 'center',
+            valign: 'middle',
+          },
+          { text: 'Держать', align: 'left', valign: 'middle' },
+          {
+            text: { type: 'button', button: { text: '⏬', style: 'link', callback_data: `task:plan:${gamma}:1` } },
+            align: 'center',
+            valign: 'middle',
+          },
+        ],
       ],
     });
     const tasksAt = delivered.indexOf(tasks as never);
@@ -521,7 +546,8 @@ describe('канвас топика', () => {
     expect(raw).toContain('%');
     expect(raw).toContain('PR');
     expect(raw).toContain('Комм.');
-    expect(raw).toContain(JSON.stringify({ type: 'heading', size: 6, text: 'progress-bot' }));
+    expect(raw).toContain(JSON.stringify({ type: 'bold', text: 'progress-bot' }));
+    expect(raw).not.toContain('"type":"heading"');
     expect(raw).toContain('"type":"italic"');
     expect(raw).toContain('осталось 2');
     expect(raw).toContain('"type":"marked"');

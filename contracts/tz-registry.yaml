@@ -1581,3 +1581,5 @@ atoms:
   R-1273: { kind: view, scope: R-001 }
   R-1274: { kind: view, scope: R-001 }
   R-1275: { kind: view, scope: R-001 }
+  # §5 имя проекта снова жирное в клетке
+  R-1276: { kind: view, scope: R-001 }

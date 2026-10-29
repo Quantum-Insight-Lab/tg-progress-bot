@@ -57,8 +57,6 @@ export interface TasksTableCell {
   align: 'left' | 'center' | 'right';
   header: boolean;
   colspan?: number;
-  /** Имя проекта выносится заголовком перед строкой. */
-  projectHeading?: string;
 }
 
 export type TopicCanvasRow =
@@ -130,9 +128,16 @@ function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][
   const body = projects.map((project) => {
     const caption = projectCaption(project);
     const name = project.projectName.trim();
-    const pieces: CanvasPiece[] = caption === null ? [] : [{ kind: 'italic', text: caption }];
+    const pieces: CanvasPiece[] =
+      caption === null
+        ? [{ kind: 'bold', text: name }]
+        : [
+            { kind: 'bold', text: name },
+            { kind: 'text', text: '\n' },
+            { kind: 'italic', text: caption },
+          ];
     return [
-      tableCell(pieces, 'left', false, span(0), name),
+      tableCell(pieces, 'left', false, span(0)),
       tableCell(percentPieces(project), 'right', false, span(1)),
       tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(2)),
       tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(3)),
@@ -154,20 +159,8 @@ function ownerTable(owner: string, tempo: number): TasksTableCell[][] {
   ];
 }
 
-function tableCell(
-  pieces: readonly CanvasPiece[],
-  align: 'left' | 'center' | 'right',
-  header = false,
-  colspan?: number,
-  projectHeading?: string,
-): TasksTableCell {
-  return {
-    pieces,
-    align,
-    header,
-    ...(colspan === undefined ? {} : { colspan }),
-    ...(projectHeading === undefined ? {} : { projectHeading }),
-  };
+function tableCell(pieces: readonly CanvasPiece[], align: 'left' | 'center' | 'right', header = false, colspan?: number): TasksTableCell {
+  return { pieces, align, header, ...(colspan === undefined ? {} : { colspan }) };
 }
 
 const ATTENTION_DOT_SPAN = 1;
@@ -235,7 +228,7 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
     const emoji = projectEmoji(project);
     body.push([
       tableCell(emoji.length === 0 ? [] : [{ kind: 'text', text: emoji }], 'center'),
-      tableCell([], 'left', false, undefined, project.projectName.trim()),
+      tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left'),
       tableCell([], 'center'),
     ]);
     for (const task of project.tasks) {

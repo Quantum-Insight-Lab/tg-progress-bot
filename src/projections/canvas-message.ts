@@ -95,8 +95,6 @@ export interface CanvasTasksCell {
   align: 'left' | 'center' | 'right';
   header: boolean;
   colspan?: number;
-  /** Имя проекта. Доставка ставит заголовок размера 6 перед строкой: клетка его не принимает. */
-  projectHeading?: string;
 }
 
 /** Таблица GitHub внизу канваса. Первая строка — шапка колонок. Таблица задач — отдельно, выше неё. */
