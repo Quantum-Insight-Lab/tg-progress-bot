@@ -98,6 +98,7 @@ export const DOMAIN_ERROR = {
   REPOSITORY_CHAT: 'repository_chat',
   REPOSITORY_ACCESS: 'repository_access',
   REPOSITORY_APP: 'repository_app',
+  REPOSITORY_ORIGIN_EMPTY: 'repository_origin_empty',
   REPOSITORY_UNAVAILABLE: 'repository_unavailable',
   REPOSITORY_IDEMPOTENCY_KEY: 'repository_idempotency_key',
   REPOSITORY_IDENTITY: 'repository_identity',

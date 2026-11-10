@@ -1,0 +1,305 @@
+import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { ORIGIN_FIVE_MINUTES_SECONDS } from '../config/constants.ts';
+import { workflowConclusion } from '../domain/github/ci-status.ts';
+import { recordGithubDelivery, type GithubDelivery, type PullRequestDelivery, type PushCommitDelivery, type PushDelivery, type WorkflowDelivery } from '../domain/github/delivery.ts';
+import type { Clock } from '../domain/shared/clock.ts';
+import type { Logger } from '../domain/shared/logger.ts';
+import type { PayloadByType } from '../events/index.ts';
+import { EVENT_TYPES } from '../events/index.ts';
+import type { EventJournal } from '../events/journal.ts';
+
+/** Путь приёма доставки Origin App. */
+export const ORIGIN_WEBHOOK_PATH = '/origin/webhook';
+
+const SIGNATURE_MARK = 'v1ed,';
+const STATUS_OK = 200;
+const STATUS_BAD = 400;
+const STATUS_UNAUTHORIZED = 401;
+const STEP_DELIVERY = 'origin.delivery';
+const STEP_SIGNATURE_INVALID = 'origin.signature_invalid';
+const EVENT_PING = 'ping';
+const OPEN_EVENTS = new Set([
+  'pull_request.created',
+  'pull_request.published',
+  'pull_request.reopened',
+  'pull_request.metadata.updated',
+]);
+
+export interface OriginWebhookKeys {
+  (): Promise<readonly JsonWebKey[]>;
+}
+
+export interface OriginWebhookRequest {
+  id: string | undefined;
+  timestamp: string | undefined;
+  signature: string | undefined;
+  eventType: string | undefined;
+  body: Buffer;
+  keys: readonly JsonWebKey[];
+  journal: EventJournal;
+  clock: Clock;
+  logger: Logger;
+  applyPullRequest?: (payload: PayloadByType['github.pull_request_changed']) => Promise<void>;
+  applyWorkflow?: (payload: PayloadByType['github.workflow_completed']) => Promise<void>;
+  applyCommits?: (payload: PayloadByType['github.commits_pushed']) => Promise<void>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function integer(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 1) return value;
+  if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value.trim())) return null;
+  return Number(value.trim());
+}
+
+function header(req: IncomingMessage, name: string): string | undefined {
+  const value = req.headers[name];
+  if (Array.isArray(value)) return value[0];
+  return value;
+}
+
+async function readBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks);
+}
+
+function signatureOf(headerValue: string | undefined): string | null {
+  if (headerValue === undefined) return null;
+  const found = headerValue.split(/\s+/).find((part) => part.startsWith(SIGNATURE_MARK));
+  if (found === undefined) return null;
+  const raw = found.slice(SIGNATURE_MARK.length);
+  return raw.length === 0 ? null : raw;
+}
+
+/** Подпись `v1ed` по сырому телу. Число секунд — C-54, момент — `Clock`. */
+export function verifyOriginWebhookSignature(input: {
+  body: Buffer;
+  id: string | undefined;
+  timestamp: string | undefined;
+  signature: string | undefined;
+  now: Date;
+  keys: readonly JsonWebKey[];
+}): boolean {
+  const mark = signatureOf(input.signature);
+  const timestamp = Number(input.timestamp);
+  const now = Math.floor(input.now.getTime() / 1000);
+  if (input.id === undefined || input.id.length === 0 || mark === null || !Number.isInteger(timestamp)) return false;
+  if (Math.abs(now - timestamp) > ORIGIN_FIVE_MINUTES_SECONDS) return false;
+  const digest = createHash('sha256').update(`${input.id}.${timestamp}.`).update(input.body).digest('hex');
+  return input.keys.some((jwk) => {
+    try {
+      return verify(null, Buffer.from(digest), createPublicKey({ key: jwk as JsonWebKey, format: 'jwk' }), Buffer.from(mark, 'base64'));
+    } catch {
+      return false;
+    }
+  });
+}
+
+function handleOf(author: unknown): string {
+  if (!isRecord(author)) return '';
+  const user = isRecord(author.user) ? text(author.user.handle) : '';
+  return user;
+}
+
+function repositoryIdOf(body: Record<string, unknown>): string {
+  return isRecord(body.repository) ? text(body.repository.id) : '';
+}
+
+function pullRequestDelivery(eventType: string, body: Record<string, unknown>, deliveryId: string): PullRequestDelivery | null {
+  if (eventType === 'pull_request.unpublished') return null;
+  const pullRequest = body.pullRequest;
+  if (!isRecord(pullRequest)) return null;
+  const number = integer(pullRequest.number);
+  const title = text(pullRequest.title);
+  const authorLogin = handleOf(pullRequest.author);
+  const repositoryId = repositoryIdOf(body);
+  const updatedAt = text(pullRequest.updatedAt);
+  if (number === null || title.length === 0 || authorLogin.length === 0 || repositoryId.length === 0 || updatedAt.length === 0) return null;
+  const merged = eventType === 'pull_request.merged';
+  const closed = eventType === 'pull_request.closed';
+  if (!OPEN_EVENTS.has(eventType) && !merged && !closed) return null;
+  return {
+    kind: 'pull_request',
+    deliveryId,
+    repositoryId,
+    number,
+    title,
+    state: merged ? 'merged' : closed ? 'closed' : 'open',
+    merged,
+    authorLogin,
+    updatedAt,
+    mergedAt: merged ? text(pullRequest.mergedAt) || null : null,
+    mergedByLogin: merged ? handleOf(pullRequest.mergedBy) || null : null,
+    senderLogin: authorLogin,
+  };
+}
+
+function workflowDelivery(body: Record<string, unknown>, deliveryId: string): WorkflowDelivery | null {
+  const run = isRecord(body.checkRun) ? body.checkRun : isRecord(body.check_run) ? body.check_run : null;
+  if (run === null) return null;
+  const conclusion = workflowConclusion(text(run.conclusion).length === 0 ? null : text(run.conclusion));
+  const branch = text(run.headBranch).length > 0 ? text(run.headBranch) : text(run.branch);
+  const repositoryId = repositoryIdOf(body);
+  if (conclusion === null || branch.length === 0 || repositoryId.length === 0) return null;
+  const repository = isRecord(body.repository) ? body.repository : null;
+  const defaultBranch = repository === null ? '' : text(repository.defaultBranch);
+  const numbers: number[] = [];
+  const listed = Array.isArray(run.pullRequests) ? run.pullRequests : [];
+  for (const item of listed) {
+    const number = isRecord(item) ? integer(item.number) : null;
+    if (number !== null) numbers.push(number);
+  }
+  return {
+    kind: 'workflow',
+    deliveryId,
+    repositoryId,
+    branch,
+    isDefaultBranch: defaultBranch.length > 0 && branch === defaultBranch,
+    conclusion,
+    pullRequestNumbers: numbers,
+    senderLogin: null,
+  };
+}
+
+function commitOf(value: unknown): PushCommitDelivery | null {
+  if (!isRecord(value)) return null;
+  const sha = text(value.sha);
+  const message = text(value.message);
+  const createdAt = text(value.createdAt).length > 0 ? text(value.createdAt) : text(value.created_at);
+  const authorLogin = text(value.authorLogin).length > 0 ? text(value.authorLogin) : handleOf(value.author);
+  if (sha.length === 0 || message.length === 0 || createdAt.length === 0 || authorLogin.length === 0) return null;
+  return { sha, message, authorLogin, createdAt };
+}
+
+function pushDelivery(body: Record<string, unknown>, deliveryId: string): PushDelivery | null {
+  if (!Array.isArray(body.commits)) return null;
+  const commits = body.commits.flatMap((item) => {
+    const commit = commitOf(item);
+    return commit === null ? [] : [commit];
+  });
+  const repositoryId = repositoryIdOf(body);
+  if (commits.length === 0 || repositoryId.length === 0) return null;
+  return { kind: 'push', deliveryId, repositoryId, commits, senderLogin: null };
+}
+
+/** Доставка Origin → факт зеркала. Нет нужных полей — факт не пишется. */
+export function originFact(eventType: string, body: unknown, deliveryId: string): GithubDelivery {
+  const record = isRecord(body) ? body : {};
+  if (eventType === 'repository.check_run.completed') {
+    return workflowDelivery(record, deliveryId) ?? { kind: 'other', deliveryId, eventName: eventType };
+  }
+  if (eventType === 'repository.pushed' || eventType === 'pull_request.head_ref.pushed') {
+    return pushDelivery(record, deliveryId) ?? { kind: 'other', deliveryId, eventName: eventType };
+  }
+  if (eventType.startsWith('pull_request.')) {
+    return pullRequestDelivery(eventType, record, deliveryId) ?? { kind: 'other', deliveryId, eventName: eventType };
+  }
+  return { kind: 'other', deliveryId, eventName: eventType };
+}
+
+function envelope(body: Buffer, headerType: string | undefined): { eventType: string; payload: unknown } | null {
+  try {
+    const parsed = JSON.parse(body.toString('utf8')) as unknown;
+    if (!isRecord(parsed)) return headerType === undefined ? null : { eventType: headerType, payload: {} };
+    const event = isRecord(parsed.event) ? parsed.event : null;
+    const eventType = event === null ? text(parsed.type) : text(event.type);
+    const payload = event === null ? parsed : event.payload;
+    const named = eventType.length > 0 ? eventType : (headerType ?? '');
+    if (named.length === 0) return null;
+    return { eventType: named, payload: payload ?? {} };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Приём доставки Origin. Повтор `webhook-id` второго факта не пишет.
+ * `ping` и неизвестный тип — успех без факта. В Origin этот шаг ничего не пишет.
+ */
+export async function acceptOriginWebhook(input: OriginWebhookRequest): Promise<number> {
+  const fresh = verifyOriginWebhookSignature({
+    body: input.body,
+    id: input.id,
+    timestamp: input.timestamp,
+    signature: input.signature,
+    now: input.clock.now(),
+    keys: input.keys,
+  });
+  if (!fresh || input.id === undefined) {
+    input.logger.warn(STEP_SIGNATURE_INVALID, { deliveryId: input.id ?? null });
+    return STATUS_UNAUTHORIZED;
+  }
+  const parsed = envelope(input.body, input.eventType);
+  if (parsed === null) return STATUS_BAD;
+  if (parsed.eventType === EVENT_PING) {
+    input.logger.info(STEP_DELIVERY, { deliveryId: input.id, eventType: EVENT_PING, repositoryId: null, outcome: 'skipped' });
+    return STATUS_OK;
+  }
+  const fact = originFact(parsed.eventType, parsed.payload, input.id);
+  const result = await recordGithubDelivery(input.journal, input.clock, fact);
+  if (input.applyPullRequest !== undefined && result.status === 'applied' && result.eventType === EVENT_TYPES.GITHUB_PULL_REQUEST_CHANGED) {
+    await input.applyPullRequest(result.payload);
+  }
+  if (input.applyWorkflow !== undefined && result.status === 'applied' && result.eventType === EVENT_TYPES.GITHUB_WORKFLOW_COMPLETED) {
+    await input.applyWorkflow(result.payload);
+  }
+  if (input.applyCommits !== undefined && result.status === 'applied' && result.eventType === EVENT_TYPES.GITHUB_COMMITS_PUSHED) {
+    await input.applyCommits(result.payload);
+  }
+  const repositoryId = fact.kind === 'other' ? null : fact.repositoryId;
+  input.logger.info(STEP_DELIVERY, {
+    deliveryId: input.id,
+    eventType: parsed.eventType,
+    repositoryId,
+    outcome: result.status === 'ignored' ? 'skipped' : result.status,
+  });
+  return STATUS_OK;
+}
+
+export interface OriginWebhookHttpDeps {
+  keys: OriginWebhookKeys;
+  clock: Clock;
+  logger: Logger;
+  isolate: (
+    run: (
+      journal: EventJournal,
+      applyPullRequest: (payload: PayloadByType['github.pull_request_changed']) => Promise<void>,
+      applyWorkflow: (payload: PayloadByType['github.workflow_completed']) => Promise<void>,
+      applyCommits: (payload: PayloadByType['github.commits_pushed']) => Promise<void>,
+    ) => Promise<number>,
+  ) => Promise<number>;
+}
+
+/** HTTP-вход. Ответ без тела. Неверная подпись — 401, кривое тело — 400. */
+export async function acceptOriginWebhookHttp(req: IncomingMessage, res: ServerResponse, deps: OriginWebhookHttpDeps): Promise<void> {
+  const body = await readBody(req);
+  const keys = await deps.keys();
+  const status = await deps.isolate((journal, applyPullRequest, applyWorkflow, applyCommits) =>
+    acceptOriginWebhook({
+      id: header(req, 'webhook-id'),
+      timestamp: header(req, 'webhook-timestamp'),
+      signature: header(req, 'webhook-signature'),
+      eventType: header(req, 'webhook-event-type'),
+      body,
+      keys,
+      journal,
+      clock: deps.clock,
+      logger: deps.logger,
+      applyPullRequest,
+      applyWorkflow,
+      applyCommits,
+    }),
+  );
+  if (!res.writableEnded) {
+    res.statusCode = status;
+    res.end();
+  }
+}

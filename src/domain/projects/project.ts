@@ -1,4 +1,5 @@
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
+import { acceptedMirrorRepositoryId } from '../shared/repository-id.ts';
 
 /** Проект — единица людей и учёта. Репозиторий подключается к нему отдельно. */
 export interface Project {
@@ -28,7 +29,7 @@ export function defineRepositoryLink(value: string | null): string | null {
   if (value === null) return null;
   const id = value.trim();
   if (id.length === 0) return null;
-  if (!/^[1-9][0-9]*$/.test(id)) {
+  if (!acceptedMirrorRepositoryId(id)) {
     throw new DomainError(DOMAIN_ERROR.PROJECT_REPOSITORY_ID, 'id репозитория — id GitHub');
   }
   return id;

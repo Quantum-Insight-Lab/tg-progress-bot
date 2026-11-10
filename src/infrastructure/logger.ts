@@ -10,7 +10,13 @@ const DEFAULT_LOG_LEVEL: LogLevel = 'info';
 const REDACTED = '[скрыто]';
 
 /** Переменные окружения, значения которых не попадают в запись. Пароль БД — из `DATABASE_URL`. */
-const SECRET_ENV = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET', 'GITHUB_WEBHOOK_SECRET', 'GITHUB_APP_PRIVATE_KEY'] as const;
+const SECRET_ENV = [
+  'TELEGRAM_BOT_TOKEN',
+  'TELEGRAM_WEBHOOK_SECRET',
+  'GITHUB_WEBHOOK_SECRET',
+  'GITHUB_APP_PRIVATE_KEY',
+  'ORIGIN_APP_PRIVATE_KEY',
+] as const;
 
 const PEM_BOUNDARY = '-----';
 
@@ -66,7 +72,7 @@ export function secretValues(env: NodeJS.ProcessEnv): string[] {
     const value = env[name];
     if (value === undefined) continue;
     found.push(value, value.trim());
-    if (name === 'GITHUB_APP_PRIVATE_KEY') found.push(...privateKeyForms(value));
+    if (name === 'GITHUB_APP_PRIVATE_KEY' || name === 'ORIGIN_APP_PRIVATE_KEY') found.push(...privateKeyForms(value));
   }
   found.push(...databaseUrlSecret(env.DATABASE_URL));
   const unique = [...new Set(found.filter((value) => value.length > 0))];

@@ -1,4 +1,5 @@
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
+import { acceptedMirrorRepositoryId } from '../shared/repository-id.ts';
 
 /** Личка или топик исполнителя. */
 const PRIVATE_CHAT = 'private';
@@ -46,10 +47,10 @@ function blank(value: string): boolean {
   return value.trim().length === 0;
 }
 
-/** id GitHub — непустое число без лидирующего нуля. */
+/** Ключ зеркала: числовой id GitHub или идентификатор репозитория Origin. */
 export function githubRepositoryId(id: string): string {
   const trimmed = id.trim();
-  if (!/^[1-9][0-9]*$/.test(trimmed)) {
+  if (!acceptedMirrorRepositoryId(trimmed)) {
     throw new DomainError(DOMAIN_ERROR.REPOSITORY_ID, 'id репозитория — id GitHub');
   }
   return trimmed;

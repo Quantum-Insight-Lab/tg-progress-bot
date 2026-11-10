@@ -1,4 +1,5 @@
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
+import { acceptedMirrorRepositoryId } from '../shared/repository-id.ts';
 import { backlogShare, type BacklogShare } from './backlog-share.ts';
 
 /**
@@ -54,7 +55,7 @@ interface RepositoryPicture {
 
 function githubId(value: string): string {
   const id = value.trim();
-  if (!/^[1-9][0-9]*$/.test(id)) {
+  if (!acceptedMirrorRepositoryId(id)) {
     throw new DomainError(DOMAIN_ERROR.REPOSITORY_ID, 'id репозитория — id GitHub');
   }
   return id;
