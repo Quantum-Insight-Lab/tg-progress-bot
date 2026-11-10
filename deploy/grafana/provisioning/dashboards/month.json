@@ -1,0 +1,296 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "M-3 · часы до ответа о блокере",
+      "description": "От blocker.detected до первого blocker.declared или blocker.dismissed того же блокера. Часы, не дни.",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT\n  detected.created_at AS \"time\",\n  extract(epoch FROM (answer.created_at - detected.created_at)) / 3600 AS \"часы\"\nFROM events detected\nJOIN LATERAL (\n  SELECT created_at\n  FROM events\n  WHERE event_type IN ('blocker.declared', 'blocker.dismissed')\n    AND payload->>'blocker_id' = detected.payload->>'blocker_id'\n    AND detected.payload->>'blocker_id' IS NOT NULL\n    AND created_at >= detected.created_at\n  ORDER BY created_at\n  LIMIT 1\n) answer ON true\nWHERE detected.event_type = 'blocker.detected'\n  AND $__timeFilter(detected.created_at)\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "min": 0,
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "always"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "M-3 · медиана, часы",
+      "description": "Медиана тех же пар за выбранный интервал.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (\n  ORDER BY extract(epoch FROM (answer.created_at - detected.created_at)) / 3600\n) AS value\nFROM events detected\nJOIN LATERAL (\n  SELECT created_at\n  FROM events\n  WHERE event_type IN ('blocker.declared', 'blocker.dismissed')\n    AND payload->>'blocker_id' = detected.payload->>'blocker_id'\n    AND detected.payload->>'blocker_id' IS NOT NULL\n    AND created_at >= detected.created_at\n  ORDER BY created_at\n  LIMIT 1\n) answer ON true\nWHERE detected.event_type = 'blocker.detected'\n  AND $__timeFilter(detected.created_at)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "min": 0,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "M-4 · часы до подтверждения",
+      "description": "От task.checked до первого task.confirmed или task.returned той же задачи. Часы, не дни.",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT\n  checked.created_at AS \"time\",\n  extract(epoch FROM (answer.created_at - checked.created_at)) / 3600 AS \"часы\"\nFROM events checked\nJOIN LATERAL (\n  SELECT created_at\n  FROM events\n  WHERE event_type IN ('task.confirmed', 'task.returned')\n    AND payload->>'task_id' = checked.payload->>'task_id'\n    AND checked.payload->>'task_id' IS NOT NULL\n    AND created_at >= checked.created_at\n  ORDER BY created_at\n  LIMIT 1\n) answer ON true\nWHERE checked.event_type = 'task.checked'\n  AND $__timeFilter(checked.created_at)\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "min": 0,
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "always"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "M-4 · медиана, часы",
+      "description": "Медиана тех же пар за выбранный интервал.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (\n  ORDER BY extract(epoch FROM (answer.created_at - checked.created_at)) / 3600\n) AS value\nFROM events checked\nJOIN LATERAL (\n  SELECT created_at\n  FROM events\n  WHERE event_type IN ('task.confirmed', 'task.returned')\n    AND payload->>'task_id' = checked.payload->>'task_id'\n    AND checked.payload->>'task_id' IS NOT NULL\n    AND created_at >= checked.created_at\n  ORDER BY created_at\n  LIMIT 1\n) answer ON true\nWHERE checked.event_type = 'task.checked'\n  AND $__timeFilter(checked.created_at)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "min": 0,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "M-5 · доля ответов о блокере",
+      "description": "Доля blocker.detected, у которых есть blocker.declared или blocker.dismissed. Норма — выше 80%.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT\n  count(*) FILTER (WHERE answer.created_at IS NOT NULL)::float\n    / nullif(count(*), 0) AS value\nFROM events detected\nLEFT JOIN LATERAL (\n  SELECT created_at\n  FROM events\n  WHERE event_type IN ('blocker.declared', 'blocker.dismissed')\n    AND payload->>'blocker_id' = detected.payload->>'blocker_id'\n    AND detected.payload->>'blocker_id' IS NOT NULL\n    AND created_at >= detected.created_at\n  ORDER BY created_at\n  LIMIT 1\n) answer ON true\nWHERE detected.event_type = 'blocker.detected'\n  AND $__timeFilter(detected.created_at)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    }
+  ],
+  "refresh": "15m",
+  "schemaVersion": 39,
+  "tags": [
+    "progress"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Месяц",
+  "uid": "progress-month",
+  "version": 2
+}

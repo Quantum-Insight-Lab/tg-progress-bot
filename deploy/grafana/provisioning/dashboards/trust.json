@@ -1,0 +1,334 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "M-7 · повторные доставки",
+      "description": "Число delivery.duplicate. Больше нуля — защита работает; ноль за неделю — проверить, что ключи проставляются.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT\n  $__timeGroupAlias(created_at, $__interval),\n  count(*) AS \"повторы\"\nFROM events\nWHERE event_type = 'delivery.duplicate'\n  AND $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "M-16 · канвас заполнен",
+      "description": "Число canvas.full за период. Около нуля.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT\n  $__timeGroupAlias(created_at, $__interval),\n  count(*) AS \"заполнен\"\nFROM events\nWHERE event_type = 'canvas.full'\n  AND $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "M-12 · отклонённые команды",
+      "description": "access.denied — не участник; canvas.full — канвас заполнен; command.rejected — нет права и запрещённый переход.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT\n  $__timeGroupAlias(created_at, $__interval),\n  count(*) FILTER (WHERE event_type = 'access.denied') AS \"не участник\",\n  count(*) FILTER (WHERE event_type = 'canvas.full') AS \"канвас заполнен\",\n  count(*) FILTER (WHERE event_type = 'command.rejected' AND payload->>'reason' = 'no_right') AS \"нет права\",\n  count(*) FILTER (\n    WHERE event_type = 'command.rejected' AND payload->>'reason' = 'forbidden_transition'\n  ) AS \"запрещённый переход\"\nFROM events\nWHERE event_type IN ('access.denied', 'canvas.full', 'command.rejected')\n  AND $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "M-9 · логины без участника",
+      "description": "Доля личных фактов GitHub, чей логин не совпал ни с одним текущим github_login. Пустой логин в долю не входит. Сейчас, не за период.",
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH logins AS (\n  SELECT lower(btrim(github_login)) AS login\n  FROM users\n  WHERE github_login IS NOT NULL\n    AND length(btrim(github_login)) > 0\n),\nfacts AS (\n  SELECT lower(btrim(author_login)) AS login\n  FROM pull_requests\n  WHERE length(btrim(author_login)) > 0\n  UNION ALL\n  SELECT lower(btrim(author_login))\n  FROM commits\n  WHERE length(btrim(author_login)) > 0\n  UNION ALL\n  SELECT lower(btrim(closed_by_login))\n  FROM issues\n  WHERE state = 'closed'\n    AND closed_by_login IS NOT NULL\n    AND length(btrim(closed_by_login)) > 0\n)\nSELECT\n  count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM logins WHERE logins.login = facts.login))::float\n    / nullif(count(*), 0) AS value\nFROM facts"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "M-10 · канвасы без доли",
+      "description": "Доля канвасов, где доля бэклога пустая: нет репозитория или в знаменателе нет открытых и закрытых completed. not_planned не считается. Сейчас, не за период.",
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 16
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT\n  count(*) FILTER (WHERE share.ratio IS NULL)::float / nullif(count(*), 0) AS value\nFROM canvases c\nJOIN projects p ON p.id = c.project_id\nLEFT JOIN LATERAL (\n  SELECT CASE\n    WHEN p.repository_id IS NULL THEN NULL\n    WHEN counted.denominator = 0 THEN NULL\n    ELSE counted.completed::float / counted.denominator\n  END AS ratio\n  FROM (\n    SELECT\n      count(*) FILTER (WHERE state = 'closed' AND state_reason = 'completed') AS completed,\n      count(*) FILTER (\n        WHERE state = 'open'\n          OR (state = 'closed' AND state_reason = 'completed')\n      ) AS denominator\n    FROM issues\n    WHERE repository_id = p.repository_id\n  ) counted\n) share ON true"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "M-26 · расхождения сверки",
+      "description": "Сумма restored_facts событий github.reconciled на 1000 событий контекста GitHub за выбранный интервал. Около нуля.",
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 16
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "progress"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "progress"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT\n  coalesce(sum(\n    CASE\n      WHEN event_type = 'github.reconciled' THEN coalesce((payload->>'restored_facts')::bigint, 0)\n      ELSE 0\n    END\n  ), 0)::float * 1000 / nullif(count(*), 0) AS value\nFROM events\nWHERE event_type IN ('github.issue_changed', 'github.pull_request_changed', 'github.commits_pushed', 'github.workflow_completed', 'github.milestone_changed', 'github.issue_links_changed', 'github.reconciled', 'repo.pr_stalled', 'github.rate_observed')\n  AND $__timeFilter(created_at)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    }
+  ],
+  "refresh": "5m",
+  "schemaVersion": 39,
+  "tags": [
+    "progress"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Доверие к цифрам",
+  "uid": "progress-trust",
+  "version": 1
+}
