@@ -32,6 +32,7 @@ src/config         ничего не импортирует из src
 | Telegram | один экземпляр grammY в `src/telegram/bot.ts`; приём обновлений — webhook в `src/telegram/webhook.ts`; методы Bot API 10.3 — напрямую, если их нет в типах | есть |
 | Планировщик актов системы | `src/infrastructure/scheduler.ts`: слоты A-28…A-33, A-35, A-36, A-42, A-44, A-45; реализация акта — в своей issue | есть |
 | GitHub | один клиент Octokit в `src/github/client.ts` | есть |
+| Origin | один HTTP-клиент в `src/infrastructure/origin-api.ts`, JWT и список — `src/github/origin-client.ts` | есть |
 | Ошибки домена | `DomainError` с кодом причины в `src/domain/shared/errors.ts` | есть |
 | Логирование | порт `Logger` в `src/domain/shared/logger.ts`, реализация — один логгер процесса в `src/infrastructure/logger.ts`, уровень — `LOG_LEVEL`; до адаптеров — параметром из `src/process.ts` | есть |
 | Тесты | Vitest; тест инварианта начинается с его ID, `INV-xx` | есть |

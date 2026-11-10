@@ -48,7 +48,7 @@ export function readMemberTopicMigration(root = process.cwd()): string {
 
 /** Таблица репозиториев установки GitHub App: `id`, `owner`, `name` и constraint'ы. */
 export function readRepositoriesMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '009_repositories.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '009_repositories.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '035_origin_repository_id.sql'), 'utf8')}`;
 }
 
 /** `projects.repository_id`: пусто допустимо, непустое — id из `repositories`, не уникально. */

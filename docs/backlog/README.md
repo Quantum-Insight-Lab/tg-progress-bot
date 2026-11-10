@@ -273,10 +273,10 @@
 | [I-212](I-212.md) | M8 | tasks — процент жирными цифрами | 1 | I-205 |
 | [I-213](I-213.md) | M8 | tasks — знак процента жирный в заголовке | 1 | I-212 |
 | [I-214](I-214.md) | M4 | github — решение форджа: Origin рядом с GitHub App | 0 | I-02 |
-| [I-215](I-215.md) | M4 | github — Origin App: установка и её репозитории | 0 | I-214 |
-| [I-216](I-216.md) | M4 | github — приём webhook Origin: подпись, доставка, только чтение | 0 | I-01, I-215 |
-| [I-217](I-217.md) | M4 | github — webhook Origin пишет pull request | 0 | I-216, I-50 |
-| [I-218](I-218.md) | M4 | github — webhook Origin пишет CI | 0 | I-216, I-51 |
-| [I-219](I-219.md) | M4 | github — webhook Origin пишет хвост коммитов | 0 | I-216, I-52 |
-| [I-220](I-220.md) | M4 | github — логи приёма Origin: доставка и подпись | 0 | I-216, I-85 |
-| [I-221](I-221.md) | M4 | infra — webhook Origin на том же хосте | 0 | I-216, I-82 |
+| [I-215](I-215.md) | M4 | github — Origin App: установка и её репозитории | 4 | I-214 |
+| [I-216](I-216.md) | M4 | github — приём webhook Origin: подпись, доставка, только чтение | 6 | I-01, I-215 |
+| [I-217](I-217.md) | M4 | github — webhook Origin пишет pull request | 1 | I-216, I-50 |
+| [I-218](I-218.md) | M4 | github — webhook Origin пишет CI | 1 | I-216, I-51 |
+| [I-219](I-219.md) | M4 | github — webhook Origin пишет хвост коммитов | 1 | I-216, I-52 |
+| [I-220](I-220.md) | M4 | github — логи приёма Origin: доставка и подпись | 1 | I-216, I-85 |
+| [I-221](I-221.md) | M4 | infra — webhook Origin на том же хосте | 1 | I-216, I-82 |

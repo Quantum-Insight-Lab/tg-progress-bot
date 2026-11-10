@@ -9,6 +9,8 @@ export const REPOSITORIES_HEADING = 'Репозитории';
 
 export const REPOSITORIES_EMPTY = 'Установка GitHub App не дала репозиториев.';
 
+export const REPOSITORIES_EMPTY_ORIGIN = 'Установка Origin App не дала репозиториев.';
+
 export const REPOSITORIES_ACCESS = 'Репозитории установки показывает руководителю.';
 
 export const REPOSITORIES_APP = 'Доступ к GitHub — через GitHub App, не через личный токен.';
@@ -46,6 +48,8 @@ function replyOf(error: unknown): string | null {
       return REPOSITORIES_APP;
     case DOMAIN_ERROR.REPOSITORY_UNAVAILABLE:
       return REPOSITORIES_UNAVAILABLE;
+    case DOMAIN_ERROR.REPOSITORY_ORIGIN_EMPTY:
+      return REPOSITORIES_EMPTY_ORIGIN;
     case DOMAIN_ERROR.REPOSITORY_IDEMPOTENCY_KEY:
       return null;
     default:

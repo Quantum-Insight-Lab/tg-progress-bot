@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, type JsonWebKey } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { GithubReconcileSource } from './domain/github/reconcile.ts';
 import type { InstallationRepositorySource } from './domain/github/repository.ts';
@@ -8,11 +8,15 @@ import type { ReportMessage } from './domain/projects/deliver-report.ts';
 import type { Logger } from './domain/shared/logger.ts';
 import { telegramFailureOccurrence } from './domain/shared/observe.ts';
 import { createGithubAppClient, readGithubAppCredentials } from './github/client.ts';
+import { combineInstallationSources, createOriginAppClient, readOriginAppCredentials } from './github/origin-client.ts';
 import { createGithubReconcileSource } from './github/reconcile.ts';
 import { acceptGithubWebhookHttp, GITHUB_WEBHOOK_PATH } from './github/webhook.ts';
+import { acceptOriginWebhookHttp, ORIGIN_WEBHOOK_PATH } from './github/origin-webhook.ts';
+import { ORIGIN_FIVE_MINUTES_SECONDS } from './config/constants.ts';
 import type { Database } from './infrastructure/database.ts';
 import { databaseResponds } from './infrastructure/db.ts';
 import { createProcessLogger } from './infrastructure/logger.ts';
+import { originApi } from './infrastructure/origin-api.ts';
 import { createScheduler, currentSystemSlot, startSchedulerLoop, type Scheduler } from './infrastructure/scheduler.ts';
 import { createAccessGate } from './infrastructure/access.ts';
 import { createChatBinding } from './infrastructure/chats.ts';
@@ -186,9 +190,13 @@ function reconcileSourceOf(config: ProcessConfig): GithubReconcileSource | null 
 
 function installationSourceOf(config: ProcessConfig): InstallationRepositorySource {
   if (config.installationSource !== undefined) return config.installationSource;
-  const credentials = readGithubAppCredentials(process.env);
-  if (credentials === null) return unconfiguredInstallationSource();
-  return createGithubAppClient(credentials, { logger: config.logger, clock: config.clock });
+  const githubCredentials = readGithubAppCredentials(process.env);
+  const originCredentials = readOriginAppCredentials(process.env);
+  const github = githubCredentials === null ? null : createGithubAppClient(githubCredentials, { logger: config.logger, clock: config.clock });
+  const origin =
+    originCredentials === null ? null : createOriginAppClient(originCredentials, { logger: config.logger, clock: config.clock }, originApi());
+  if (github === null && origin === null) return unconfiguredInstallationSource();
+  return combineInstallationSources({ github, origin });
 }
 
 let running: RunningProcess | undefined;
@@ -724,6 +732,60 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         }),
     });
   }
+  if (config.db !== undefined) {
+    const database = config.db;
+    let cachedKeys: { at: number; keys: readonly JsonWebKey[] } | undefined;
+    routes.push({
+      path: ORIGIN_WEBHOOK_PATH,
+      handle: (req, res) =>
+        acceptOriginWebhookHttp(req, res, {
+          clock: config.clock,
+          logger,
+          keys: async () => {
+            const now = config.clock.now().getTime();
+            if (cachedKeys !== undefined && now - cachedKeys.at < ORIGIN_FIVE_MINUTES_SECONDS * 2 * 1000) return cachedKeys.keys;
+            try {
+              const response = await fetch('https://api.cursor.com/v1/origin/keys');
+              if (!response.ok) return cachedKeys?.keys ?? [];
+              const body = (await response.json()) as { keys?: JsonWebKey[] };
+              const keys = Array.isArray(body.keys) ? body.keys : [];
+              cachedKeys = { at: now, keys };
+              return keys;
+            } catch {
+              return cachedKeys?.keys ?? [];
+            }
+          },
+          isolate: async (run) => {
+            const touched: string[] = [];
+            const status = await database.transaction().execute((trx) =>
+              run(
+                createEventJournal(trx, logger),
+                async (payload) => {
+                  await mirrorGithubPullRequest(trx, payload, randomUUID());
+                  touched.push(payload.repository_id);
+                },
+                async (payload) => {
+                  await mirrorGithubWorkflow(trx, payload);
+                  touched.push(payload.repository_id);
+                },
+                async (payload) => {
+                  await mirrorGithubCommits(trx, payload, config.clock.now(), randomUUID);
+                  touched.push(payload.repository_id);
+                },
+              ),
+            );
+            if (wakeRepository !== undefined) {
+              for (const repositoryId of new Set(touched)) {
+                await wakeRepository(repositoryId).catch((error: unknown) => {
+                  logger.error('canvas.wake_failed', { repositoryId }, error);
+                });
+              }
+            }
+            return status;
+          },
+        }),
+    });
+  }
   const database = config.db;
   const webhook: WebhookServer = await startTelegramWebhook({
     bot,
@@ -766,10 +828,12 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     host: config.host,
     telegramWebhookPath: config.webhookPath,
     githubWebhookPath: routes.some((route) => route.path === GITHUB_WEBHOOK_PATH) ? GITHUB_WEBHOOK_PATH : null,
+    originWebhookPath: routes.some((route) => route.path === ORIGIN_WEBHOOK_PATH) ? ORIGIN_WEBHOOK_PATH : null,
     healthPath: HEALTH_PATH,
     schedulerIntervalMs: config.schedulerIntervalMs,
     reconcileIntervalMs: reconcileLoop === undefined ? null : reconcileIntervalMs(),
     githubApp: reconcileSource !== null,
+    originApp: readOriginAppCredentials(process.env) !== null,
   });
   let stopped = false;
   running = {
