@@ -1589,3 +1589,19 @@ atoms:
   R-1278: { kind: view, scope: R-001 }
   # §5 знак процента жирный в заголовке, не после цифр
   R-1279: { kind: view, scope: R-001 }
+  # §3 Origin App рядом с GitHub App
+  R-1280: { kind: integration, scope: R-043 }
+  R-1281: { kind: integration, scope: R-043 }
+  R-1282: { kind: integration, scope: R-043 }
+  R-1283: { kind: integration, scope: R-043 }
+  R-1284: { kind: integration, scope: R-043 }
+  R-1285: { kind: integration, scope: R-043 }
+  R-1286: { kind: integration, scope: R-043 }
+  R-1287: { kind: integration, scope: R-043 }
+  R-1288: { kind: integration, scope: R-043 }
+  R-1289: { kind: integration, scope: R-043 }
+  R-1290: { kind: integration, scope: R-043 }
+  R-1291: { kind: integration, scope: R-043 }
+  R-1292: { kind: integration, scope: R-043 }
+  R-1293: { kind: integration, scope: R-043 }
+  R-1294: { kind: integration, scope: R-043 }

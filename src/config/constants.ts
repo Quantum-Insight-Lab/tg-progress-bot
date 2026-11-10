@@ -94,3 +94,5 @@ export const CANVAS_DIGIT_SEVEN = '5411237576927389317';
 export const CANVAS_DIGIT_EIGHT = '5411529900991490668';
 /** C-53, цифра 9 процента. */
 export const CANVAS_DIGIT_NINE = '5411401833656658192';
+/** C-54, секунды: свежесть подписи Origin и срок JWT приложения. */
+export const ORIGIN_FIVE_MINUTES_SECONDS = 300;
