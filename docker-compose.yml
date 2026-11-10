@@ -1,0 +1,180 @@
+# app — образ процесса. migrate — отдельный шаг до старта. Порядок и копия журнала — deploy/README.md.
+# TLS: профиль caddy (COMPOSE_PROFILES=caddy) — Caddy на 80 и 443; без профиля — прокси хоста
+# на 127.0.0.1:APP_HOST_PORT, пример — deploy/nginx.conf.example.
+# setWebhook: docker compose run --rm register-webhooks, когда PUBLIC_HOST уже отвечает по HTTPS.
+# URL GitHub App — тот же хост и путь /github/webhook; бот его в GitHub не записывает.
+# GET /healthz на порту app: 200 и пустое тело, иначе 503. Caddy и nginx этот путь не проксируют.
+# Проверка после сборки: docker compose run --rm --no-deps smoke.
+# Счётчики владельца: docker compose --profile tools up -d grafana. В up бота не входит.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-progress}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-user} -d $${POSTGRES_DB:-progress}"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+  migrate:
+    build: .
+    command:
+      - node
+      - --experimental-strip-types
+      - --disable-warning=ExperimentalWarning
+      - src/migrate-main.ts
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://user:password@postgres:5432/progress}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://user:password@postgres:5432/progress}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      PORT: ${PORT:-8080}
+      HOST: 0.0.0.0
+      SCHEDULER_INTERVAL_MS: ${SCHEDULER_INTERVAL_MS:-60000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TELEGRAM_WEBHOOK_PATH: ${TELEGRAM_WEBHOOK_PATH:-/telegram/webhook}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "8080"
+    ports:
+      - "127.0.0.1:${APP_HOST_PORT:-8088}:8080"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(async(r)=>{const b=await r.arrayBuffer();process.exit(r.status===200&&b.byteLength===0?0:1)}).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+  caddy:
+    image: caddy:2
+    profiles: [caddy]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-bot.example.com}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logging
+  register-webhooks:
+    build: .
+    profiles: [tools]
+    command:
+      - node
+      - --experimental-strip-types
+      - --disable-warning=ExperimentalWarning
+      - src/register-webhooks-main.ts
+    environment:
+      PUBLIC_WEBHOOK_ORIGIN: ${PUBLIC_WEBHOOK_ORIGIN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_WEBHOOK_PATH: ${TELEGRAM_WEBHOOK_PATH:-/telegram/webhook}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+    logging: *logging
+  smoke:
+    build: .
+    profiles: [tools]
+    command:
+      - node
+      - --experimental-strip-types
+      - --disable-warning=ExperimentalWarning
+      - src/smoke-main.ts
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+      PUBLIC_WEBHOOK_ORIGIN: ${PUBLIC_WEBHOOK_ORIGIN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_PATH: ${TELEGRAM_WEBHOOK_PATH:-/telegram/webhook}
+      HEALTH_URL: http://app:8080/healthz
+      APP_HOST_PORT: ${APP_HOST_PORT:-8088}
+    logging: *logging
+  grafana-role:
+    image: postgres:16
+    profiles: [tools]
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-user}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-password}
+      PGDATABASE: ${POSTGRES_DB:-progress}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ -z "$$GRAFANA_DB_PASSWORD" ]; then
+          echo "GRAFANA_DB_PASSWORD задаётся в .env" >&2
+          exit 1
+        fi
+        psql -v ON_ERROR_STOP=1 <<'SQL'
+        \getenv pw GRAFANA_DB_PASSWORD
+        ALTER ROLE grafana_read WITH LOGIN PASSWORD :'pw';
+        SQL
+    logging: *logging
+  grafana:
+    image: grafana/grafana:13.2.4-slim
+    profiles: [tools]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-progress}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_UNIFIED_ALERTING_ENABLED: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
+    depends_on:
+      grafana-role:
+        condition: service_completed_successfully
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ -z "$$GRAFANA_ADMIN_PASSWORD" ] || [ -z "$$GRAFANA_DB_PASSWORD" ]; then
+          echo "GRAFANA_ADMIN_PASSWORD и GRAFANA_DB_PASSWORD задаются в .env" >&2
+          exit 1
+        fi
+        exec /run.sh
+    logging: *logging
+
+volumes:
+  pgdata:
