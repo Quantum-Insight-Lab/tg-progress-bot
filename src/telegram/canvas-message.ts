@@ -195,6 +195,11 @@ async function sendRich(
   return sent.message_id;
 }
 
+/** Закрепить сообщение канваса в его топике. Без звука: закрепление не зовёт людей. */
+export async function pinCanvasMessage(api: Pick<Api, 'pinChatMessage'>, chatId: string, messageId: number): Promise<void> {
+  await api.pinChatMessage(chatId, messageId, { disable_notification: true });
+}
+
 export async function sendCanvasMessage(
   api: Pick<Api, 'sendRichMessage'>,
   topic: CanvasTopic,
