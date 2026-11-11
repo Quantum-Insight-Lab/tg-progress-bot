@@ -1606,3 +1606,8 @@ atoms:
   R-1293: { kind: integration, scope: R-043 }
   R-1294: { kind: integration, scope: R-043 }
   R-1295: { kind: reaction, scope: R-038 }
+  # §3 автор Origin — почта аккаунта, push — верхушка ref
+  R-1296: { kind: integration, scope: R-043 }
+  R-1297: { kind: integration, scope: R-043 }
+  # §5 шаг логина Origin спрашивает почту
+  R-1298: { kind: reaction, scope: R-041 }

@@ -22,7 +22,7 @@ import {
   type CanvasNotice,
   type TopicChannel,
 } from './executor-topic.ts';
-import { replyToGithubLogin } from './github-login.ts';
+import { ORIGIN_LOGIN_HEADING, replyToGithubLogin } from './github-login.ts';
 import { replyToParticipantsMessage, removeConfirmText, bindMembershipCardRefresh } from './members.ts';
 import { replyToNewProject } from './new-project.ts';
 import {
@@ -74,6 +74,9 @@ export const SETTINGS_DESCRIPTION_QUESTION = settingsQuestion('Новое опи
 export const SETTINGS_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
 export const SETTINGS_CHAT_QUESTION = settingsQuestion('Номер супергруппы начинается с -100', '-1002757819468');
 export const SETTINGS_LOGIN_QUESTION = settingsQuestion('Ваш логин GitHub', 'drost-dev');
+
+/** Вопрос логина, когда репозиторий читается через Origin. */
+export const SETTINGS_ORIGIN_LOGIN_QUESTION = settingsQuestion(ORIGIN_LOGIN_HEADING, 'jane@acme.dev');
 
 const SETTINGS_EMOJI_CLEAR = 'убрать';
 const SETTINGS_EMOJI_EXAMPLE = '⚙️';
@@ -660,6 +663,8 @@ export interface CanvasSettingsDeps {
   schedule: ScheduleActions;
   githubLogin: GithubLoginActions;
   canvas?: CanvasNotice;
+  /** Текст шага логина. Без него остаётся вопрос про логин GitHub. */
+  loginQuestion?: string;
 }
 
 interface Slot {
@@ -673,6 +678,7 @@ interface Slot {
 
 /** Кнопка «Настройки» в топике канваса. Выбор — кнопки. Текст — вопрос и пример. */
 export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
+  const loginQuestion = deps.loginQuestion ?? SETTINGS_LOGIN_QUESTION;
   const channel: TopicChannel = {
     async create(telegramChatId, name) {
       const topic = await bot.api.createForumTopic(telegramChatId, name);
@@ -1060,7 +1066,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     await ask(
       slot,
       { kind: 'repo-login', projectName },
-      SETTINGS_LOGIN_QUESTION,
+      loginQuestion,
       new InlineKeyboard().text(SKIP_LOGIN_LABEL, SKIP_LOGIN),
     );
   }

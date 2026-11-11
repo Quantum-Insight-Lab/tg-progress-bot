@@ -103,10 +103,17 @@ export function verifyOriginWebhookSignature(input: {
   });
 }
 
+/** Почта аккаунта, иначе публичный handle. Публичный профиль для почты не нужен. */
+function userLogin(user: unknown): string {
+  if (!isRecord(user)) return '';
+  const email = text(user.email);
+  if (email.length > 0) return email;
+  return text(user.handle);
+}
+
 function handleOf(author: unknown): string {
   if (!isRecord(author)) return '';
-  const user = isRecord(author.user) ? text(author.user.handle) : '';
-  return user;
+  return userLogin(author.user);
 }
 
 function repositoryIdOf(body: Record<string, unknown>): string {
@@ -169,6 +176,37 @@ function workflowDelivery(body: Record<string, unknown>, deliveryId: string): Wo
   };
 }
 
+function tipOf(head: Record<string, unknown>, account: string): PushCommitDelivery | null {
+  const sha = text(head.sha);
+  const message = text(head.message);
+  const author = isRecord(head.author) ? head.author : null;
+  const committer = isRecord(head.committer) ? head.committer : null;
+  const authoredAt = author === null ? '' : text(author.date);
+  const createdAt = authoredAt.length > 0 ? authoredAt : committer === null ? '' : text(committer.date);
+  const gitEmail = author === null ? '' : text(author.email);
+  const authorLogin = account.length > 0 ? account : gitEmail;
+  if (sha.length === 0 || message.length === 0 || createdAt.length === 0 || authorLogin.length === 0) return null;
+  return { sha, message, authorLogin, createdAt };
+}
+
+/** Верхушки ref. Удаление и повтор того же sha в хвост не входят. */
+function pushFromRefs(body: Record<string, unknown>, deliveryId: string): PushDelivery | null {
+  if (!Array.isArray(body.refUpdates)) return null;
+  const repositoryId = repositoryIdOf(body);
+  const account = isRecord(body.pusher) ? userLogin(body.pusher.user) : '';
+  const seen = new Set<string>();
+  const commits: PushCommitDelivery[] = [];
+  for (const item of body.refUpdates) {
+    if (!isRecord(item) || item.deleted === true || !isRecord(item.headCommit)) continue;
+    const commit = tipOf(item.headCommit, account);
+    if (commit === null || seen.has(commit.sha)) continue;
+    seen.add(commit.sha);
+    commits.push(commit);
+  }
+  if (commits.length === 0 || repositoryId.length === 0) return null;
+  return { kind: 'push', deliveryId, repositoryId, commits, senderLogin: account.length > 0 ? account : null };
+}
+
 function commitOf(value: unknown): PushCommitDelivery | null {
   if (!isRecord(value)) return null;
   const sha = text(value.sha);
@@ -180,6 +218,7 @@ function commitOf(value: unknown): PushCommitDelivery | null {
 }
 
 function pushDelivery(body: Record<string, unknown>, deliveryId: string): PushDelivery | null {
+  if (Array.isArray(body.refUpdates)) return pushFromRefs(body, deliveryId);
   if (!Array.isArray(body.commits)) return null;
   const commits = body.commits.flatMap((item) => {
     const commit = commitOf(item);
