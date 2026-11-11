@@ -211,6 +211,7 @@ export interface ProgressSnapshotsTable {
   id: string;
   project_id: string;
   progress: number | null;
+  remaining: number | null;
   created_at: Date;
 }
 

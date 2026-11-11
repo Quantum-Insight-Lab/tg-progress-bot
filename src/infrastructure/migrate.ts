@@ -133,5 +133,5 @@ export function readCommitsMigration(root = process.cwd()): string {
 
 /** Таблица `progress_snapshots`: доля проекта на сутки. Строка только добавляется. */
 export function readProgressSnapshotsMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '024_progress_snapshots.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '024_progress_snapshots.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '038_snapshot_remaining.sql'), 'utf8')}`;
 }

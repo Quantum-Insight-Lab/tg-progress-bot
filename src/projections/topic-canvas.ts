@@ -25,6 +25,8 @@ export interface TopicProjectView {
   divergence: boolean;
   defaultBranchCiRed: boolean;
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
+  /** Сдвиг открытых issues за окно. Пусто — прочерк. */
+  tailShift: number | null;
 }
 
 /** Шапка таблицы плашек. Двоеточия нет. */
@@ -44,7 +46,9 @@ export interface AttentionReason {
 
 const HEADER_DASH = '—';
 
-const PROJECTS_COLUMN_SPAN = [8, 4, 2, 2, 3] as const;
+const PROJECTS_COLUMN_SPAN = [8, 3, 3, 2, 3] as const;
+
+const TAIL_MINUS = '−';
 
 const CI_SUCCESS_MARK = '🟩';
 const CI_FAILURE_MARK = '🟥';
@@ -63,8 +67,6 @@ export type TopicCanvasRow =
   | { kind: 'github-table'; cells: readonly (readonly string[])[] }
   | { kind: 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table'; rows: readonly (readonly TasksTableCell[])[] };
 
-const PERCENT_SCALE = 100;
-
 /** Жёлтая строка: сигнал 3.3 или на канвасе нет ни одной задачи проекта. */
 export function topicDivergenceShown(project: { divergence: boolean; tasks: readonly unknown[]; plan: readonly unknown[] }): boolean {
   return project.divergence || (project.tasks.length === 0 && project.plan.length === 0);
@@ -74,27 +76,26 @@ export function topicTempoLine(tempo: number): string {
   return `темп ${String(tempo)}`;
 }
 
-function percentOf(share: TopicShareView): number | null {
-  if (share.ratio === null) return null;
-  return Math.round(share.ratio * PERCENT_SCALE);
-}
-
 function shareReady(project: TopicProjectView): boolean {
   return project.share !== null && project.share.ratio !== null;
 }
 
 function projectCaption(project: TopicProjectView): string | null {
   if (project.github === null) return 'без репо';
-  if (!shareReady(project) || project.share === null) return null;
-  return `осталось ${String(project.share.remaining)}`;
+  return null;
 }
 
-function percentPieces(project: TopicProjectView): CanvasPiece[] {
+function remainingPieces(project: TopicProjectView): CanvasPiece[] {
   if (project.github === null) return [{ kind: 'text', text: HEADER_DASH }];
   if (!shareReady(project) || project.share === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
-  const percent = percentOf(project.share);
-  if (percent === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
-  return [{ kind: 'bold', text: String(percent) }];
+  return [{ kind: 'text', text: String(project.share.remaining) }];
+}
+
+function tailPieces(project: TopicProjectView): CanvasPiece[] {
+  if (project.github === null || project.tailShift === null) return [{ kind: 'text', text: HEADER_DASH }];
+  if (project.tailShift > 0) return [{ kind: 'bold', text: `+${String(project.tailShift)}` }];
+  if (project.tailShift < 0) return [{ kind: 'text', text: `${TAIL_MINUS}${String(-project.tailShift)}` }];
+  return [{ kind: 'text', text: '0' }];
 }
 
 function ciCell(project: TopicProjectView): string {
@@ -127,19 +128,19 @@ function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][
           ];
     return [
       tableCell(pieces, 'left', false, span(0)),
-      tableCell(percentPieces(project), 'right', false, span(1)),
-      tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(2)),
-      tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(3)),
-      tableCell([{ kind: 'text', text: countCell(project, project.github?.commitsOnDay ?? 0) }], 'right', false, span(4)),
+      tableCell(remainingPieces(project), 'right', false, span(1)),
+      tableCell(tailPieces(project), 'right', false, span(2)),
+      tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(3)),
+      tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(4)),
     ];
   });
   return [
     [
       head('Проекты', 'left', 0),
-      tableCell([{ kind: 'bold', text: '%' }], 'right', true, span(1)),
-      head('', 'center', 2),
-      head('PR', 'right', 3),
-      head('Комм.', 'right', 4),
+      head('Ост.', 'right', 1),
+      head('7 дн.', 'right', 2),
+      head('', 'center', 3),
+      head('PR', 'right', 4),
     ],
     ...body,
   ];

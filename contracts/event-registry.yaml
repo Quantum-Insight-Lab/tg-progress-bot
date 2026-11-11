@@ -655,13 +655,14 @@ events:
 
   # progress
   - type: progress.snapshot_taken
-    version: 1
+    version: 2
     context: progress
     actor: system
     subject: ProgressSnapshot
     payload:
       project_id: string
       progress: number | null
+      remaining: int | null
       date: date
     idempotency_key: project_id + date
     invariants: [INV-01, INV-02, INV-22]

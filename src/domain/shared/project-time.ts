@@ -134,6 +134,28 @@ export function projectDayStart(canvasDate: string, timezone: string): number {
   return wall - offsetAtStart;
 }
 
+/** Календарная дата через `days` суток. Отрицательное число — назад. */
+export function shiftCalendarDate(isoDate: string, days: number): string {
+  const match = CALENDAR_DAY.exec(isoDate.trim());
+  if (match === null) throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'Дата канваса — календарный день');
+  const captured = match.slice(1);
+  const year = Number(captured[0]);
+  const month = Number(captured[1]);
+  const day = Number(captured[1 + 1]);
+  const bag = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(Date.UTC(year, month - 1, day + days));
+  const part = (type: Intl.DateTimeFormatPartTypes): string => {
+    const value = bag.find((item) => item.type === type)?.value;
+    if (value === undefined) throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'Дата канваса — календарный день');
+    return value;
+  };
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 /** Сколько календарных суток между двумя датами `YYYY-MM-DD`. Отрицательное — вторая раньше. */
 export function calendarDaysBetween(earlier: string, later: string): number {
   return (utcMidnight(later) - utcMidnight(earlier)) / millisecondsInDay();

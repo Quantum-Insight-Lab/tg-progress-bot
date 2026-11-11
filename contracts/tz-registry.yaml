@@ -1611,3 +1611,7 @@ atoms:
   R-1297: { kind: integration, scope: R-043 }
   # §5 шаг логина Origin спрашивает почту
   R-1298: { kind: reaction, scope: R-041 }
+  # §4 снимок хранит остаток, таблица проектов показывает хвост
+  R-1299: { kind: entity, scope: R-012 }
+  R-1300: { kind: view, scope: R-001 }
+  R-1301: { kind: view, scope: R-001 }

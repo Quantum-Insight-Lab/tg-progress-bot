@@ -155,6 +155,7 @@ async function topicLines(): Promise<string[]> {
           divergence: false,
           defaultBranchCiRed: false,
           stalledPullRequests: [{ pullRequestNumber: 12, ciRed: false }],
+          tailShift: null,
         },
       ],
       0,
@@ -186,8 +187,8 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(lines[0]).toContain('Андрей');
     expect(lines.join('\n')).toContain('Андрей');
     expect(lines.join('\n')).toContain('темп 0');
-    expect(lines.join('\n')).toContain('42');
-    expect(lines.join('\n')).toContain('осталось 18');
+    expect(lines.join('\n')).toContain('18');
+    expect(lines.join('\n')).not.toContain('осталось 18');
     expect(lines.join('\n')).not.toContain('по issues');
     expect(lines.join('\n')).not.toContain('Сделано');
     expect(lines.join('\n')).toContain(TODAY_TITLE);
@@ -200,7 +201,7 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-952 одно сообщение топика отвечает на пять вопросов сразу', async () => {
     const lines = await topicLines();
     const text = lines.join('\n');
-    const shareAt = text.indexOf('42');
+    const shareAt = text.indexOf('18');
     const tasksAt = text.indexOf(TODAY_TITLE);
     const blockersAt = text.indexOf(`«${BLOCKER_REASON}»`);
     expect(shareAt).toBeGreaterThan(0);
@@ -218,15 +219,16 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(total).toBe(SHARE_TOTAL);
     const lines = await topicLines();
     expect(share.ratio).toBe(13 / SHARE_TOTAL);
-    expect(lines.join('\n')).toContain('42');
-    expect(lines.join('\n')).toContain(`осталось ${String(share.remaining)}`);
+    expect(lines.join('\n')).toContain(String(share.remaining));
+    expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)}`);
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(total)}`);
   });
 
   it('R-954 сколько issues осталось', async () => {
     const lines = await topicLines();
     expect(share.remaining).toBe(18);
-    expect(lines.join('\n')).toContain(`осталось ${String(share.remaining)}`);
+    expect(lines.join('\n')).toContain(String(share.remaining));
+    expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)}`);
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(SHARE_TOTAL)}`);
     expect(lines.join('\n')).not.toContain(`из ${String(SHARE_TOTAL + 1)}`);
   });
@@ -239,7 +241,7 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(person.place.next).toEqual([6]);
     const lines = await topicLines();
     expect(lines.join('\n')).toContain(PROJECT);
-    expect(lines.join('\n')).toContain('42');
+    expect(lines.join('\n')).toContain('18');
     expect(lines.join('\n')).not.toContain('по issues');
   });
 

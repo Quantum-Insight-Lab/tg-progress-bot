@@ -48,6 +48,7 @@ function project(patch: Partial<TopicProjectView> & Pick<TopicProjectView, 'proj
     divergence: false,
     defaultBranchCiRed: false,
     stalledPullRequests: [],
+    tailShift: null,
     ...patch,
   };
 }
@@ -121,8 +122,9 @@ describe('канвас топика', () => {
     expect(text).not.toMatch(/\d+ ПРОЕКТ/);
     expect(text).not.toContain('ПРОЕКТ:');
     expect(text).not.toContain('2026-');
-    expect(text).toContain('осталось 2');
-    expect(text).not.toContain('осталось 2 из');
+    expect(text).toContain('Ост.');
+    expect(text).not.toContain('осталось 2');
+    expect(text).not.toContain('Комм.');
     expect(text).not.toContain('Сделано');
     expect(text).not.toContain('Без исполнителя');
     expect(text).toContain(ATTENTION_HEADING);
@@ -133,8 +135,8 @@ describe('канвас топика', () => {
     expect(text).toContain('нет доступа');
     expect(text).not.toContain('🔴 нет доступа');
     expect(text).toContain('Нет данных');
-    expect(text).toContain('80');
     expect(text).not.toContain('80%');
+    expect(text).not.toContain(JSON.stringify({ type: 'bold', text: '80' }));
     expect(text).toContain('🟥');
     expect(text).not.toContain('8️⃣');
     expect(text).toContain('progress-bot');
@@ -223,7 +225,7 @@ describe('канвас топика', () => {
     expect(html).not.toContain('milestone');
     expect(html).not.toContain('GITHUB');
     expect(html).toContain('🟥');
-    expect(html).toContain('80');
+    expect(html).toContain('Ост.');
     expect(html).not.toContain('80%');
     expect(html).not.toContain('CI основной ветки красный');
     expect(html).not.toContain('class="ci');
@@ -366,7 +368,7 @@ describe('канвас топика', () => {
     const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(pictured).toContain('«PR #138 без движения, CI красный»');
     expect(pictured).toContain('«В репозитории есть движение, в задачах за сутки тишина»');
-    expect(pictured).toContain('80');
+    expect(pictured).toContain('Ост.');
     expect(pictured).not.toContain('80%');
     expect(pictured).toContain('🟥');
     expect(pictured).toContain('Нет данных');
@@ -537,6 +539,42 @@ describe('канвас топика', () => {
     expect(rings).toContain('⚙️');
   });
 
+  it('R-1300 R-1301 остаток и хвост: рост жирный, минус и ноль обычные, нет снимка — прочерк', () => {
+    const grown = project({
+      projectName: 'conveyor',
+      share: { completed: 10, remaining: 41, ratio: 10 / 51 },
+      tailShift: 6,
+      github: { owner: 'org', name: 'conveyor', ci: 'failure', openPullRequests: 1, commitsOnDay: 4, milestone: null },
+    });
+    const shrunk = project({
+      projectName: 'quiet',
+      share: { completed: 3, remaining: 0, ratio: 1 },
+      tailShift: -2,
+      github: { owner: 'org', name: 'quiet', ci: 'success', openPullRequests: 0, commitsOnDay: 1, milestone: null },
+    });
+    const flat = project({
+      projectName: 'flat',
+      share: { completed: 1, remaining: 4, ratio: 0.2 },
+      tailShift: 0,
+      github: { owner: 'org', name: 'flat', ci: 'success', openPullRequests: 0, commitsOnDay: 0, milestone: null },
+    });
+    const prepared = prepareTopicCanvas(topicCanvasRows([grown, shrunk, flat], 0, false, 'Максим'));
+    if (prepared.status !== 'ready') throw new Error('канвас не собрался');
+    const raw = JSON.stringify(canvasDeliveryBlocks(prepared.message).blocks);
+    expect(raw).toContain(JSON.stringify({ type: 'bold', text: '+6' }));
+    expect(raw).toContain('−2');
+    expect(raw).not.toContain(JSON.stringify({ type: 'bold', text: '−2' }));
+    expect(raw).toContain('"text":"0"');
+    expect(raw).not.toContain(JSON.stringify({ type: 'bold', text: '0' }));
+    expect(raw).not.toContain(JSON.stringify({ type: 'bold', text: '41' }));
+    const bare = prepareTopicCanvas(topicCanvasRows([project({ projectName: 'fast-money-med', github: null, tailShift: 6 })], 0, false, 'Максим'));
+    if (bare.status !== 'ready') throw new Error('канвас не собрался');
+    const plain = JSON.stringify(canvasDeliveryBlocks(bare.message).blocks);
+    expect(plain).toContain('без репо');
+    expect(plain).not.toContain('+6');
+    expect(plain).not.toContain('🟥');
+  });
+
   it('R-1249 подвал — таблица вместо картинки GitHub', () => {
     const prepared = prepareTopicCanvas(topicCanvasRows(projects, 0, true, 'Максим'));
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
@@ -545,16 +583,17 @@ describe('канвас топика', () => {
     const raw = JSON.stringify(delivered);
     expect(table).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
     expect(raw).toContain('Проекты');
-    expect(raw).toContain('%');
+    expect(raw).toContain('Ост.');
+    expect(raw).toContain('7 дн.');
     expect(raw).toContain('PR');
-    expect(raw).toContain('Комм.');
+    expect(raw).not.toContain('Комм.');
+    expect(raw).not.toContain('"text":"%"');
     expect(raw).toContain(JSON.stringify({ type: 'bold', text: 'progress-bot' }));
     expect(raw).not.toContain('"type":"heading"');
     expect(raw).toContain('"type":"italic"');
-    expect(raw).toContain('осталось 2');
+    expect(raw).not.toContain('осталось 2');
     expect(raw).toContain('"type":"marked"');
-    expect(raw).toContain(JSON.stringify({ type: 'bold', text: '80' }));
-    expect(raw).toContain(JSON.stringify({ type: 'bold', text: '%' }));
+    expect(raw).not.toContain(JSON.stringify({ type: 'bold', text: '80' }));
     expect(raw).not.toContain('80%');
     expect(raw).not.toContain('"style":"success"');
     expect(raw).toContain('🟥');

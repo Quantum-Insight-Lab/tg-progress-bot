@@ -221,6 +221,7 @@ export const DOMAIN_ERROR = {
   GITHUB_FACT_KEY: 'github_fact_key',
   SNAPSHOT_DATE: 'snapshot_date',
   SNAPSHOT_PROGRESS: 'snapshot_progress',
+  SNAPSHOT_REMAINING: 'snapshot_remaining',
   SNAPSHOT_ID_BLANK: 'snapshot_id_blank',
   DIVERGENCE_DATE: 'divergence_date',
   DIVERGENCE_FACT: 'divergence_fact',
