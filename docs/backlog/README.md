@@ -281,3 +281,5 @@
 | [I-220](I-220.md) | M4 | github — логи приёма Origin: доставка и подпись | 1 | I-216, I-85 |
 | [I-221](I-221.md) | M4 | infra — webhook Origin на том же хосте | 1 | I-216, I-82 |
 | [I-222](I-222.md) | M2 | projects — кнопка репозитория Origin влезает в callback | 1 | I-20, I-215 |
+| [I-223](I-223.md) | M4 | github — автор Origin и верхушка push | 2 | I-217, I-219 |
+| [I-224](I-224.md) | M2 | projects — шаг логина спрашивает почту Origin | 1 | I-14, I-223 |

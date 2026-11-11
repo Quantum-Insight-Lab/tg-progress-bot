@@ -4,6 +4,7 @@ import { Kysely, PGliteDialect } from 'kysely';
 import { afterAll, describe, expect, it } from 'vitest';
 import { acceptOriginWebhook, originFact, verifyOriginWebhookSignature } from '../src/github/origin-webhook.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
+import { matchesCurrentGithubLogin } from '../src/domain/shared/github-login-match.ts';
 import type { Database } from '../src/infrastructure/database.ts';
 import { assumeJournalRole } from '../src/infrastructure/db.ts';
 import { createEventJournal } from '../src/infrastructure/event-journal.ts';
@@ -112,6 +113,67 @@ describe('приём webhook Origin', () => {
       now,
       keys: [jwk],
     })).toBe(false);
+  });
+
+  it('INV-13 почта аккаунта Origin становится логином автора', () => {
+    const fact = originFact(
+      'pull_request.created',
+      {
+        pullRequest: {
+          number: '17',
+          title: 'Add launch telemetry',
+          updatedAt: now.toISOString(),
+          author: { user: { id: 'user_01', email: 'Jane@acme.dev' } },
+        },
+        repository: { id: 'repo_abc' },
+      },
+      'whd_mail',
+    );
+    expect(fact.kind).toBe('pull_request');
+    if (fact.kind !== 'pull_request') return;
+    expect(fact.authorLogin).toBe('Jane@acme.dev');
+    expect(matchesCurrentGithubLogin('jane@acme.dev', fact.authorLogin)).toBe(true);
+
+    const pushed = originFact(
+      'repository.pushed',
+      {
+        repository: { id: 'repo_abc' },
+        refUpdates: [
+          {
+            deleted: true,
+            headCommit: { sha: 'gone', message: 'no', author: { email: 'x@y.z', date: now.toISOString() } },
+          },
+          {
+            deleted: false,
+            headCommit: { sha: 'abc', message: 'start', author: { email: 'git@local', date: now.toISOString() } },
+          },
+          {
+            headCommit: { sha: 'abc', message: 'start', author: { email: 'git@local', date: now.toISOString() } },
+          },
+        ],
+        pusher: { user: { id: 'user_01', email: 'jane@acme.dev' } },
+      },
+      'whd_tip',
+    );
+    expect(pushed).toMatchObject({
+      kind: 'push',
+      commits: [{ sha: 'abc', message: 'start', authorLogin: 'jane@acme.dev', createdAt: now.toISOString() }],
+    });
+
+    const own = originFact(
+      'repository.pushed',
+      {
+        repository: { id: 'repo_abc' },
+        refUpdates: [
+          { headCommit: { sha: 'def', message: 'merge', author: { email: 'git@local', date: now.toISOString() } } },
+        ],
+      },
+      'whd_own',
+    );
+    expect(own).toMatchObject({
+      kind: 'push',
+      commits: [{ sha: 'def', authorLogin: 'git@local' }],
+    });
   });
 
   it('INV-21 приёмник не вызывает запись Origin', async () => {

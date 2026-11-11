@@ -12,6 +12,7 @@ import {
   SETTINGS_LOGIN_QUESTION,
   githubLoginNeeded,
   SETTINGS_NAME_QUESTION,
+  SETTINGS_ORIGIN_LOGIN_QUESTION,
   SETTINGS_TIME_QUESTION,
   TOPIC_NUMBER_QUESTION,
   SETTINGS_BACK_LABEL,
@@ -166,6 +167,8 @@ describe('настройки с канваса', () => {
     expect(githubLoginNeeded('plyuschevmax')).toBe(false);
     expect(SETTINGS_LOGIN_QUESTION).toContain('Ваш логин GitHub');
     expect(SETTINGS_LOGIN_QUESTION).toContain('drost-dev');
+    expect(SETTINGS_ORIGIN_LOGIN_QUESTION).toContain('Почта аккаунта Cursor');
+    expect(SETTINGS_ORIGIN_LOGIN_QUESTION).toContain('jane@acme.dev');
   });
 
   it('R-1136 остальные поля спрашивают, чего ждут, и дают пример', () => {

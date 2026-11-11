@@ -77,9 +77,9 @@ import { attachSchedule } from './telegram/schedule.ts';
 import { attachReport, editReportMessage, renderReportDocuments, reportFramesRejected, reportMessageMissing, sendReportMessage } from './telegram/report.ts';
 import { attachProjectRepository, deliverProjectRepositoryStep } from './telegram/connect-repository.ts';
 import { attachInstallationRepositories } from './telegram/installation-repositories.ts';
-import { attachCanvasSettings, attachCanvasSettingsGate } from './telegram/canvas-settings.ts';
+import { attachCanvasSettings, attachCanvasSettingsGate, SETTINGS_ORIGIN_LOGIN_QUESTION } from './telegram/canvas-settings.ts';
 import { attachSettings } from './telegram/settings.ts';
-import { attachGithubLogin, deliverGithubLoginPrompt } from './telegram/github-login.ts';
+import { attachGithubLogin, deliverGithubLoginPrompt, ORIGIN_LOGIN_ASK } from './telegram/github-login.ts';
 import { attachParticipants } from './telegram/members.ts';
 import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
@@ -333,9 +333,10 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     );
     const githubLogin = createGithubLogin(config.db, logger, config.clock);
     attachGithubLogin(bot, githubLogin);
+    const originAccount = readOriginAppCredentials(process.env) !== null;
     const membership = createMembership(config.db, logger, config.clock);
     attachParticipants(bot, membership, async (telegramUserId, send) => {
-      await deliverGithubLoginPrompt(await githubLogin.find(telegramUserId), send);
+      await deliverGithubLoginPrompt(await githubLogin.find(telegramUserId), send, originAccount ? ORIGIN_LOGIN_ASK : undefined);
     });
     const topicCanvas = {
       posted(input: { telegramUserId: string; topicId: number; causationId: string }) {
@@ -446,6 +447,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       schedule,
       githubLogin,
       canvas: topicCanvas,
+      ...(originAccount ? { loginQuestion: SETTINGS_ORIGIN_LOGIN_QUESTION } : {}),
     });
     attachProjectRepository(bot, projectRepository, installation);
     attachInstallationRepositories(bot, installation);

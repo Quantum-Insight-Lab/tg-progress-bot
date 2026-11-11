@@ -7,8 +7,17 @@ import { traceHandler, traceRefusal } from './update-log.ts';
 /** Пункт настроек и заголовок сообщения с логином. */
 export const GITHUB_LOGIN_HEADING = 'Логин GitHub';
 
+/** Заголовок шага, когда репозиторий читается через Origin. */
+export const ORIGIN_LOGIN_HEADING = 'Почта аккаунта Cursor';
+
 export const GITHUB_LOGIN_ASK = [
   'Напишите логин GitHub двумя строками: первая — «Логин GitHub», вторая — сам логин.',
+  'Шаг можно пропустить.',
+  'Логин один на пользователя бота, не на каждый проект.',
+].join('\n');
+
+export const ORIGIN_LOGIN_ASK = [
+  `Напишите почту аккаунта Cursor двумя строками: первая — «${ORIGIN_LOGIN_HEADING}», вторая — сама почта.`,
   'Шаг можно пропустить.',
   'Логин один на пользователя бота, не на каждый проект.',
 ].join('\n');
@@ -39,9 +48,10 @@ export function githubLoginSkipKeyboard(): InlineKeyboard {
 export async function deliverGithubLoginPrompt(
   person: { githubLogin: string | null } | null,
   send: (text: string, markup: InlineKeyboard) => Promise<unknown>,
+  ask: string = GITHUB_LOGIN_ASK,
 ): Promise<void> {
   if (person === null || person.githubLogin !== null) return;
-  await send(GITHUB_LOGIN_ASK, githubLoginSkipKeyboard());
+  await send(ask, githubLoginSkipKeyboard());
 }
 
 export interface GithubLoginMessage {
@@ -52,7 +62,8 @@ export interface GithubLoginMessage {
 export function parseGithubLoginMessage(text: string): GithubLoginMessage | null {
   const lines = text.replaceAll('\r\n', '\n').split('\n');
   if (lines.length !== 2) return null;
-  if (lines[0]?.trim() !== GITHUB_LOGIN_HEADING) return null;
+  const heading = lines[0]?.trim();
+  if (heading !== GITHUB_LOGIN_HEADING && heading !== ORIGIN_LOGIN_HEADING) return null;
   const login = lines[1];
   if (login === undefined) return null;
   return { login: login.trim() };
