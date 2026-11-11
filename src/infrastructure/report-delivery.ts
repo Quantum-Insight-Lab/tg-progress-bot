@@ -41,7 +41,7 @@ import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } fro
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
-import { isTeamFriday, projectCalendarDate, projectDaysBetween, teamPeriodOpening, weekDayDates } from '../domain/shared/project-time.ts';
+import { isTeamWeekReport, projectCalendarDate, projectDaysBetween, weekDayDates } from '../domain/shared/project-time.ts';
 import {
   TASK_STATUS_BLOCKED,
   TASK_STATUS_CANCELLED,
@@ -775,10 +775,10 @@ async function projectFacts(
       shareAtStart: EMPTY_REPORT_SHARE,
       shareAtEnd: EMPTY_REPORT_SHARE,
       remainderAtEnd: null,
-      weekColumns: section.audience === 'team' && isTeamFriday(section.date) ? await completedByDay(db, [], section.timezone, section.date) : null,
-      weekTasks: section.audience === 'team' && isTeamFriday(section.date) ? [] : null,
-      dayHours: section.audience === 'team' && !isTeamFriday(section.date) ? dayHourCounts([]) : null,
-      dayTasks: section.audience === 'team' && !isTeamFriday(section.date) ? [] : null,
+      weekColumns: section.audience === 'team' && isTeamWeekReport(section.date) ? await completedByDay(db, [], section.timezone, section.date) : null,
+      weekTasks: section.audience === 'team' && isTeamWeekReport(section.date) ? [] : null,
+      dayHours: section.audience === 'team' && !isTeamWeekReport(section.date) ? dayHourCounts([]) : null,
+      dayTasks: section.audience === 'team' && !isTeamWeekReport(section.date) ? [] : null,
       dayMembers: [],
       portraits: section.audience === 'team' ? new Map() : null,
     };
@@ -799,7 +799,7 @@ async function projectFacts(
     .filter((event) => event.type === EVENT_TYPES.TASK_CANCELLED && event.actorId !== TASK_CANCEL_SYSTEM_ACTOR)
     .map((event) => event.actorId);
   const names = await namesOf(db, [...new Set([...tasks.map((task) => task.assignee_id), ...cancellers])]);
-  const week = section.audience === 'team' && isTeamFriday(section.date);
+  const week = section.audience === 'team' && isTeamWeekReport(section.date);
   const dailyTeam = section.audience === 'team' && !week;
   const taskIds = tasks.map((task) => task.id);
   const declared = week || dailyTeam ? await declaredMarks(db, taskIds) : [];
@@ -1232,10 +1232,16 @@ async function teamDelivery(
   for (const document of documents) {
     if (document.audience !== 'team') continue;
     if (document.weekColumns !== undefined) {
+      const days = weekDayDates(document.date);
+      const monday = days[0];
+      const friday = days[days.length - 1];
+      if (monday === undefined || friday === undefined) {
+        throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'неделя отчёта не дошла до пятницы');
+      }
       const painted = await paintWeekReport(
-        weekReportCard({ ...document, monday: teamPeriodOpening(document.date), friday: document.date, columns: document.weekColumns }),
+        weekReportCard({ ...document, monday, friday, columns: document.weekColumns }),
         weekPeople({
-          days: weekDayDates(document.date),
+          days,
           projects: document.projects.map((project) => project.name),
           tasks: weekTasksOf.get(document) ?? [],
           avatars: await avatarSources(portraitsOf.get(document) ?? new Map(), profilePhoto),
