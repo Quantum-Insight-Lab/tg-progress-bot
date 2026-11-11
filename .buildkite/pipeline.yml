@@ -1,0 +1,17 @@
+steps:
+  - label: ":node: ci"
+    plugins:
+      - docker#v5.9.0:
+          image: "node:22-bookworm"
+          environment:
+            - ORIGIN_APP_ID
+            - ORIGIN_APP_PRIVATE_KEY
+            - ORIGIN_OWNER
+            - ORIGIN_REPO_NAME
+            - ORIGIN_DEFAULT_BRANCH
+    command: |
+      npm ci
+      status=0
+      npm run ci || status=$$?
+      node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/origin-check-run.ts "$$status" || true
+      exit "$$status"

@@ -174,6 +174,27 @@ describe('приём webhook Origin', () => {
       kind: 'push',
       commits: [{ sha: 'def', authorLogin: 'git@local' }],
     });
+
+    const check = originFact(
+      'repository.check_run.completed',
+      {
+        repository: { id: 'repo_abc' },
+        checkRun: {
+          conclusion: 'success',
+          status: 'completed',
+          sha: '9a41f0c3d2b8e7f6a5c4d3e2f1b0a9c8d7e6f5a4',
+          output: { title: 'main', summary: 'default' },
+        },
+      },
+      'whd_check',
+    );
+    expect(check).toMatchObject({
+      kind: 'workflow',
+      repositoryId: 'repo_abc',
+      branch: 'main',
+      isDefaultBranch: true,
+      conclusion: 'success',
+    });
   });
 
   it('INV-21 приёмник не вызывает запись Origin', async () => {
