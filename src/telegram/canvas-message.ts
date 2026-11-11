@@ -65,11 +65,6 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   return { blocks };
 }
 
-/** Табло сверху, под текстом таблица GitHub. */
-export function canvasWithPictures(message: CanvasRichMessage): { blocks: unknown[] } {
-  return canvasWithPhotoMedia(message, 'attach://board');
-}
-
 /** Уже загруженная шапка: правка строк её не снимает и файл заново не шлёт. */
 export interface CanvasPhotoIds {
   board: string;

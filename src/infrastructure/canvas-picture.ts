@@ -10,10 +10,6 @@ import {
 import type { TopicProjectView } from '../projections/topic-canvas.ts';
 import { GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
 
-export interface CanvasPicture {
-  board: Buffer;
-}
-
 /** Поля шапки, от которых зависит её рисунок. Плашки и красный CI основной ветки сюда не входят. */
 export interface HeaderDrawing {
   projectName: string;
@@ -41,7 +37,6 @@ export function headerPictureDue(requested: boolean, previous: string | undefine
   return previous !== undefined && previous !== next;
 }
 
-const cache = new Map<string, { at: number; picture: CanvasPicture }>();
 const pageCache = new Map<string, { at: number; pages: Buffer[] }>();
 
 /** Прежняя картинка ещё свежая: новую не строим. */
@@ -315,23 +310,4 @@ export async function paintHtmlPages(html: string, maxHeight: number, nowMs: num
   } catch {
     return null;
   }
-}
-
-/** Картинка шапки. Без Chromium — пусто, табло остаётся текстом. Свежая картинка не пересобирается. */
-export async function canvasPictures(
-  key: string,
-  nowMs: number,
-  projects: readonly TopicProjectView[],
-  tempo: number,
-  owner: string,
-  avatar: () => Promise<Buffer | null>,
-): Promise<CanvasPicture | null> {
-  const hit = cache.get(key);
-  if (hit !== undefined && canvasPictureFresh(nowMs, hit.at)) return hit.picture;
-  const bytes = await avatar().catch(() => null);
-  const board = await paintHtml(boardHtml(projects, tempo, owner, bytes === null ? null : pictureDataUrl(bytes)));
-  if (board === null) return hit?.picture ?? null;
-  const picture = { board };
-  cache.set(key, { at: nowMs, picture });
-  return picture;
 }
