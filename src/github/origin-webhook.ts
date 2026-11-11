@@ -149,11 +149,20 @@ function pullRequestDelivery(eventType: string, body: Record<string, unknown>, d
   };
 }
 
+/** Ветка check run. В теле Origin её нет: её несёт заголовок вывода, который записала сборка. */
+function checkBranch(run: Record<string, unknown>): { branch: string; markedDefault: boolean } {
+  const named = text(run.headBranch).length > 0 ? text(run.headBranch) : text(run.branch);
+  const output = isRecord(run.output) ? run.output : null;
+  const title = output === null ? '' : text(output.title);
+  const summary = output === null ? '' : text(output.summary);
+  return { branch: named.length > 0 ? named : title, markedDefault: summary === 'default' };
+}
+
 function workflowDelivery(body: Record<string, unknown>, deliveryId: string): WorkflowDelivery | null {
   const run = isRecord(body.checkRun) ? body.checkRun : isRecord(body.check_run) ? body.check_run : null;
   if (run === null) return null;
   const conclusion = workflowConclusion(text(run.conclusion).length === 0 ? null : text(run.conclusion));
-  const branch = text(run.headBranch).length > 0 ? text(run.headBranch) : text(run.branch);
+  const { branch, markedDefault } = checkBranch(run);
   const repositoryId = repositoryIdOf(body);
   if (conclusion === null || branch.length === 0 || repositoryId.length === 0) return null;
   const repository = isRecord(body.repository) ? body.repository : null;
@@ -169,7 +178,7 @@ function workflowDelivery(body: Record<string, unknown>, deliveryId: string): Wo
     deliveryId,
     repositoryId,
     branch,
-    isDefaultBranch: defaultBranch.length > 0 && branch === defaultBranch,
+    isDefaultBranch: markedDefault || (defaultBranch.length > 0 && branch === defaultBranch),
     conclusion,
     pullRequestNumbers: numbers,
     senderLogin: null,
