@@ -53,7 +53,7 @@ export function readRepositoriesMigration(root = process.cwd()): string {
 
 /** `projects.repository_id`: пусто допустимо, непустое — id из `repositories`, не уникально. */
 export function readProjectRepositoryMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '010_project_repository.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '010_project_repository.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '037_project_repository_origin_id.sql'), 'utf8')}`;
 }
 
 /** Таблица задач: поля, перечень статуса и приоритета, уникальный номер в проекте. */

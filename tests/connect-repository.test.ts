@@ -25,8 +25,10 @@ import { registerRoot } from '../src/infrastructure/users.ts';
 import { NEW_PROJECT_HEADING, parseNewProjectMessage } from '../src/telegram/new-project.ts';
 import { REPOSITORIES_HEADING } from '../src/telegram/installation-repositories.ts';
 import {
+  changeRepositoryData,
   connectRepositoryData,
   openProjectRepositoryStep,
+  parseChangeRepositoryData,
   parseConnectRepositoryData,
   parseProjectRepositoryMessage,
   parseSkipRepositoryData,
@@ -378,5 +380,23 @@ describe('INV-22 повтор подключения репозитория не
     ).rejects.toMatchObject({ code: DOMAIN_ERROR.PROJECT_REPOSITORY_IDEMPOTENCY_KEY });
     expect(await repositoryIdOf(handle.db, alphaId)).toBeNull();
     expect(await connectedEvents(handle.db)).toEqual([]);
+  });
+});
+
+describe('кнопка репозитория Origin', () => {
+  it('R-1295 id Origin влезает в callback и читается обратно', () => {
+    const projectId = '11111111-1111-4111-8111-111111111111';
+    const repositoryId = 'r_01m721f0nqfws8ntabfhyvstp4';
+    const data = connectRepositoryData(projectId, repositoryId);
+    const change = changeRepositoryData(projectId, repositoryId);
+    expect(data).not.toBeNull();
+    expect(change).not.toBeNull();
+    expect(Buffer.byteLength(data ?? '')).toBeLessThanOrEqual(64);
+    expect(Buffer.byteLength(change ?? '')).toBeLessThanOrEqual(64);
+    expect(parseConnectRepositoryData(data ?? '')).toEqual({ projectId, repositoryId });
+    expect(parseChangeRepositoryData(change ?? '')).toEqual({ projectId, repositoryId });
+    expect(parseConnectRepositoryData(`rc:${projectId}:42`)).toEqual({ projectId, repositoryId: '42' });
+    const keyboard = projectRepositoryKeyboard(projectId, [{ id: repositoryId, owner: '9-21', name: 'progress-bot' }]);
+    expect(keyboard.inline_keyboard).toHaveLength(2);
   });
 });

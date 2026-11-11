@@ -10,6 +10,7 @@ import type {
 } from '../domain/projects/connect-repository.ts';
 import { inSettingsPlace, PRIVATE_CHAT } from '../domain/projects/create-project.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
+import { acceptedMirrorRepositoryId } from '../domain/shared/repository-id.ts';
 import { REPOSITORIES_APP, REPOSITORIES_UNAVAILABLE } from './installation-repositories.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
 
@@ -46,6 +47,42 @@ const BUTTON_TEXT_LIMIT = 64;
 
 const CALLBACK_DATA_LIMIT = 64;
 
+const PROJECT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function packProjectId(projectId: string): string | null {
+  if (!PROJECT_UUID.test(projectId)) return null;
+  return Buffer.from(projectId.replaceAll('-', ''), 'hex').toString('base64url');
+}
+
+function unpackProjectId(packed: string): string | null {
+  if (packed.length !== 22) return null;
+  const bytes = Buffer.from(packed, 'base64url');
+  if (bytes.length !== 16) return null;
+  const hex = bytes.toString('hex');
+  const projectId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return PROJECT_UUID.test(projectId) ? projectId : null;
+}
+
+function callbackData(prefix: 'rc' | 'rx', projectId: string, repositoryId: string): string | null {
+  const plain = `${prefix}:${projectId}:${repositoryId}`;
+  if (Buffer.byteLength(plain) <= CALLBACK_DATA_LIMIT) return plain;
+  const packed = packProjectId(projectId);
+  if (packed === null) return null;
+  const compact = `${prefix}:${packed}:${repositoryId}`;
+  if (Buffer.byteLength(compact) > CALLBACK_DATA_LIMIT) return null;
+  return compact;
+}
+
+function parseCallbackData(prefix: 'rc' | 'rx', data: string): { projectId: string; repositoryId: string } | null {
+  const legacy = new RegExp(`^${prefix}:(${PROJECT_UUID.source.slice(1, -1)}):([1-9][0-9]*)$`).exec(data);
+  if (legacy?.[1] !== undefined && legacy[2] !== undefined) return { projectId: legacy[1], repositoryId: legacy[2] };
+  const compact = new RegExp(`^${prefix}:([A-Za-z0-9_-]{22}):(.+)$`).exec(data);
+  if (compact?.[1] === undefined || compact[2] === undefined) return null;
+  const projectId = unpackProjectId(compact[1]);
+  if (projectId === null || !acceptedMirrorRepositoryId(compact[2])) return null;
+  return { projectId, repositoryId: compact[2] };
+}
+
 interface TelegramAccount {
   id: number;
   is_bot: boolean;
@@ -79,9 +116,7 @@ export function parseProjectRepositoryMessage(text: string): { projectName: stri
 }
 
 export function connectRepositoryData(projectId: string, repositoryId: string): string | null {
-  const data = `rc:${projectId}:${repositoryId}`;
-  if (Buffer.byteLength(data) > CALLBACK_DATA_LIMIT) return null;
-  return data;
+  return callbackData('rc', projectId, repositoryId);
 }
 
 export function skipRepositoryData(projectId: string): string {
@@ -89,17 +124,11 @@ export function skipRepositoryData(projectId: string): string {
 }
 
 export function changeRepositoryData(projectId: string, repositoryId: string): string | null {
-  const data = `rx:${projectId}:${repositoryId}`;
-  if (Buffer.byteLength(data) > CALLBACK_DATA_LIMIT) return null;
-  return data;
+  return callbackData('rx', projectId, repositoryId);
 }
 
 export function parseConnectRepositoryData(data: string): { projectId: string; repositoryId: string } | null {
-  const match = /^rc:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):([1-9][0-9]*)$/.exec(data);
-  const projectId = match?.[1];
-  const repositoryId = match?.[2];
-  if (projectId === undefined || repositoryId === undefined) return null;
-  return { projectId, repositoryId };
+  return parseCallbackData('rc', data);
 }
 
 export function parseSkipRepositoryData(data: string): { projectId: string } | null {
@@ -110,11 +139,7 @@ export function parseSkipRepositoryData(data: string): { projectId: string } | n
 }
 
 export function parseChangeRepositoryData(data: string): { projectId: string; repositoryId: string } | null {
-  const match = /^rx:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):([1-9][0-9]*)$/.exec(data);
-  const projectId = match?.[1];
-  const repositoryId = match?.[2];
-  if (projectId === undefined || repositoryId === undefined) return null;
-  return { projectId, repositoryId };
+  return parseCallbackData('rx', data);
 }
 
 function buttonLabel(name: string): string {

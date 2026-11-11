@@ -280,3 +280,4 @@
 | [I-219](I-219.md) | M4 | github — webhook Origin пишет хвост коммитов | 1 | I-216, I-52 |
 | [I-220](I-220.md) | M4 | github — логи приёма Origin: доставка и подпись | 1 | I-216, I-85 |
 | [I-221](I-221.md) | M4 | infra — webhook Origin на том же хосте | 1 | I-216, I-82 |
+| [I-222](I-222.md) | M2 | projects — кнопка репозитория Origin влезает в callback | 1 | I-20, I-215 |
