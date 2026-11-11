@@ -26,6 +26,7 @@ describe('Origin App', () => {
     expect(() => assertOriginAppCredentials({ appId: 'app_test', privateKey: 'github_pat_secret' })).toThrow(DomainError);
     expect(() => assertOriginAppCredentials({ appId: 'not-an-app', privateKey: pem })).toThrow(DomainError);
     expect(defineRepository({ id: 'repo_abc', owner: 'acme', name: 'bot' })).toEqual({ id: 'repo_abc', owner: 'acme', name: 'bot' });
+    expect(defineRepository({ id: 'r_01m721f0nqfws8ntabfhyvstp4', owner: 'acme', name: 'bot' }).id).toBe('r_01m721f0nqfws8ntabfhyvstp4');
     expect(() => defineRepository({ id: 'repo_', owner: 'acme', name: 'bot' })).toThrow(
       expect.objectContaining({ code: DOMAIN_ERROR.REPOSITORY_ID }),
     );
