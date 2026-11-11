@@ -18,6 +18,7 @@ import {
   canvasPhotoFileIds,
   canvasPhotos,
   editCanvasMessage,
+  pinCanvasMessage,
   postRichCanvas,
   rememberPressedCanvasPhotos,
   sendCanvasMessage,
@@ -118,6 +119,15 @@ describe('B-6 канвас уходит в топик', () => {
 
   beforeEach(() => {
     calls.length = 0;
+  });
+
+  it('R-1303 последнее сообщение канваса закрепляется без звука', async () => {
+    await pinCanvasMessage(bot.api, '-1001', 9);
+    expect(calls.map((call) => call.method)).toEqual(['pinChatMessage']);
+    const payload = fieldsOf(calls[0]?.payload);
+    expect(payload.chat_id).toBe('-1001');
+    expect(payload.message_id).toBe(9);
+    expect(payload.disable_notification).toBe(true);
   });
 
   it('R-594 канвас — rich message sendRichMessage', async () => {

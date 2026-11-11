@@ -83,7 +83,7 @@ import { attachGithubLogin, deliverGithubLoginPrompt, ORIGIN_LOGIN_ASK } from '.
 import { attachParticipants } from './telegram/members.ts';
 import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
-import { editCanvasMessage, rememberPressedCanvasPhotos, sendCanvasMessage } from './telegram/canvas-message.ts';
+import { editCanvasMessage, pinCanvasMessage, rememberPressedCanvasPhotos, sendCanvasMessage } from './telegram/canvas-message.ts';
 import { createCanvasRefresh } from './telegram/canvas-refresh.ts';
 import type { CanvasRichMessage } from './projections/canvas-message.ts';
 import { telegramProfilePhoto } from './telegram/profile-photo.ts';
@@ -273,6 +273,13 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       logger.error('canvas.picture', {}, error);
     },
   });
+  async function pinCurrentCanvas(chatId: string, messageId: number): Promise<void> {
+    try {
+      await pinCanvasMessage(bot.api, chatId, messageId);
+    } catch (error) {
+      logger.warn('canvas.pin', { chatId, messageId }, error);
+    }
+  }
   const deliverCanvas = {
     async send(home: CanvasHome) {
       const painted = await paint(home);
@@ -280,6 +287,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       const messageId = await callTelegram('sendRichMessage', home.telegramChatId, null, () =>
         sendCanvasMessage(bot.api, { chatId: home.telegramChatId, messageThreadId: home.topicId }, painted.message),
       );
+      await pinCurrentCanvas(home.telegramChatId, messageId);
       return { status: 'sent' as const, messageId, shrunk: painted.shrunk };
     },
     async edit(home: CanvasHome, messageId: number) {
@@ -293,6 +301,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         messageId,
         message: painted.message,
       });
+      await pinCurrentCanvas(home.telegramChatId, messageId);
       return { status: 'edited' as const, shrunk: painted.shrunk };
     },
   };
