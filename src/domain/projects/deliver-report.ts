@@ -1,6 +1,6 @@
 import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { projectClock, teamReportFriday } from '../shared/project-time.ts';
+import { projectClock, teamWeekCardDate } from '../shared/project-time.ts';
 import { defineDailyCron, defineReportsTopicId } from './chat.ts';
 import { LEAD_ROLE, MEMBER_ROLE, type ProjectRole } from './member.ts';
 
@@ -301,12 +301,12 @@ export function reportHourReached(now: Date, timezone: string, dailyTime: string
 
 /**
  * В эти сутки расписание ждёт свою карточку.
- * Суббота и воскресенье новую не шлют: дата остаётся пятницей, и ключ пятницы уже проверен.
+ * Воскресенье новую не шлёт: дата остаётся субботой, и ключ субботы уже проверен.
  */
 export function scheduledReportExpected(date: string): boolean {
   const day = calendarDay(date);
-  const friday = teamReportFriday(day);
-  return friday === null || friday === day;
+  const card = teamWeekCardDate(day);
+  return card === null || card === day;
 }
 
 /** Ключ рассылки: чат и календарный день группы. Повтор в те же сутки второй факт не пишет. */

@@ -52,13 +52,13 @@ function project(name: string, extra: Partial<TeamReportProject> = {}): TeamRepo
 }
 
 describe('пятничная шапка', () => {
-  it('R-696 в пятницу командное окно с понедельника, личное и четверг остаются сутками', () => {
+  it('R-1302 карточка недели в субботу, пятница и четверг остаются сутками', () => {
     const fridayEvening = new Date('2026-10-15T18:00:00.000Z');
     const team = teamReportWindows(fridayEvening)('+420');
     const personal = reportWindows(fridayEvening)('+420');
     expect(isTeamFriday(team.date)).toBe(true);
     expect(team.date).toBe('2026-10-16');
-    expect(team.periodStart).toBe(new Date('2026-10-11T17:00:00.000Z').toISOString());
+    expect(team.periodStart).toBe(new Date('2026-10-15T17:00:00.000Z').toISOString());
     expect(team.periodEnd).toBe(fridayEvening.toISOString());
     expect(personal.date).toBe('2026-10-16');
     expect(personal.periodStart).toBe(new Date('2026-10-15T17:00:00.000Z').toISOString());
@@ -66,11 +66,13 @@ describe('пятничная шапка', () => {
     const thursday = teamReportWindows(new Date('2026-10-15T10:00:00.000Z'))('UTC');
     expect(thursday.date).toBe('2026-10-15');
     expect(thursday.periodStart).toBe('2026-10-15T00:00:00.000Z');
-    expect(teamPeriodOpening('2026-10-16')).toBe('2026-10-12');
+    expect(teamPeriodOpening('2026-10-16')).toBe('2026-10-16');
+    expect(teamPeriodOpening('2026-10-17')).toBe('2026-10-12');
     expect(weekDayDates('2026-10-16')).toEqual(['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16']);
+    expect(weekDayDates('2026-10-17')).toEqual(['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16']);
     const saturdayNow = new Date('2026-10-17T04:35:14.014Z');
     const saturday = teamReportWindows(saturdayNow)('+420');
-    expect(saturday.date).toBe('2026-10-16');
+    expect(saturday.date).toBe('2026-10-17');
     expect(saturday.periodStart).toBe('2026-10-11T17:00:00.000Z');
     expect(saturday.periodEnd).toBe(saturdayNow.toISOString());
     const saturdayDay = reportWindows(saturdayNow)('+420');
@@ -79,7 +81,7 @@ describe('пятничная шапка', () => {
     expect(saturdayDay.periodEnd).toBe(saturdayNow.toISOString());
     const sundayNow = new Date('2026-10-18T04:00:00.000Z');
     const sunday = teamReportWindows(sundayNow)('+420');
-    expect(sunday.date).toBe('2026-10-16');
+    expect(sunday.date).toBe('2026-10-17');
     expect(sunday.periodStart).toBe('2026-10-11T17:00:00.000Z');
     expect(sunday.periodEnd).toBe(sundayNow.toISOString());
     const monday = teamReportWindows(new Date('2026-10-19T04:00:00.000Z'))('+420');
@@ -92,10 +94,14 @@ describe('пятничная шапка', () => {
       dailyTime: '18:00',
       reportsTopicId: 108,
     };
-    const sent = new Set([scheduledReportKey(slot.chatId, '2026-10-16')]);
-    expect(scheduledReport(slot, [], new Date('2026-10-17T11:00:00.000Z'), sent, teamReportWindows(new Date('2026-10-17T11:00:00.000Z')))).toBeNull();
+    const saturdayEvening = new Date('2026-10-17T11:00:00.000Z');
+    expect(scheduledReport(slot, [], saturdayEvening, new Set(), teamReportWindows(saturdayEvening))?.date).toBe('2026-10-17');
+    const sent = new Set([scheduledReportKey(slot.chatId, '2026-10-17')]);
+    expect(scheduledReport(slot, [], saturdayEvening, sent, teamReportWindows(saturdayEvening))).toBeNull();
+    const sundayEvening = new Date('2026-10-18T11:00:00.000Z');
+    expect(scheduledReport(slot, [], sundayEvening, sent, teamReportWindows(sundayEvening))).toBeNull();
     expect(scheduledReportExpected('2026-10-16')).toBe(true);
-    expect(scheduledReportExpected('2026-10-17')).toBe(false);
+    expect(scheduledReportExpected('2026-10-17')).toBe(true);
     expect(scheduledReportExpected('2026-10-18')).toBe(false);
     expect(scheduledReportExpected('2026-10-19')).toBe(true);
   });

@@ -1,5 +1,5 @@
 import type { ReportWindow, ReportWindows } from '../domain/projects/deliver-report.ts';
-import { projectCalendarDate, projectClock, teamPeriodOpening, teamReportFriday } from '../domain/shared/project-time.ts';
+import { projectCalendarDate, projectClock, teamPeriodOpening, teamWeekCardDate } from '../domain/shared/project-time.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 
 const CALENDAR_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -53,13 +53,13 @@ export function reportWindows(now: Date): ReportWindows {
   };
 }
 
-/** Окно командного отчёта. Пятница и выходные после неё — неделя до момента запроса. В понедельник снова сутки с местной полуночи. */
+/** Окно командного отчёта. Суббота и воскресенье — неделя с понедельника до момента запроса. Пятница и понедельник–четверг — сутки. */
 export function teamReportWindows(now: Date): ReportWindows {
   const daily = reportWindows(now);
   return (timezone) => {
     const window = daily(timezone);
-    const friday = teamReportFriday(window.date);
-    if (friday === null) return window;
-    return { date: friday, periodStart: zonedDayStart(teamPeriodOpening(friday), timezone).toISOString(), periodEnd: window.periodEnd };
+    const card = teamWeekCardDate(window.date);
+    if (card === null) return window;
+    return { date: card, periodStart: zonedDayStart(teamPeriodOpening(card), timezone).toISOString(), periodEnd: window.periodEnd };
   };
 }

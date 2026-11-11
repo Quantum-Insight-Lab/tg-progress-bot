@@ -1,4 +1,4 @@
-import { DAYS_PER_WEEK, HOURS_PER_DAY, STALE_DAYS, STALE_SKIP_WEEKDAYS, UNIX_EPOCH_WEEKDAY, WEEKDAY_FRIDAY, WEEKDAY_MONDAY } from '../../config/constants.ts';
+import { DAYS_PER_WEEK, HOURS_PER_DAY, STALE_DAYS, STALE_SKIP_WEEKDAYS, UNIX_EPOCH_WEEKDAY, WEEKDAY_FRIDAY, WEEKDAY_MONDAY, WEEKDAY_SATURDAY } from '../../config/constants.ts';
 import { DOMAIN_ERROR, DomainError } from './errors.ts';
 import { zoneForClock } from './utc-offset.ts';
 
@@ -204,35 +204,42 @@ function calendarDateAfter(isoDate: string, days: number): string {
   return isoFromEpoch(utcMidnight(isoDate) + days * millisecondsInDay());
 }
 
-/** Пятница в календаре чата: командный отчёт за неделю, не за сутки. */
+/** Пятница в календаре чата: последний день окна недели. */
 export function isTeamFriday(date: string): boolean {
   return weekdayNumber(date.trim()) === WEEKDAY_FRIDAY;
 }
 
-/**
- * Пятница командного отчёта.
- * Суббота и воскресенье держат пятницу этой недели. Понедельник–четверг — null, остаётся суточный отчёт.
- */
-export function teamReportFriday(date: string): string | null {
-  let cursor = date.trim();
-  if (isTeamFriday(cursor)) return cursor;
-  if (!skippedWeekday(cursor)) return null;
-  while (!isTeamFriday(cursor)) cursor = calendarDateAfter(cursor, -1);
-  return cursor;
+/** Суббота: в этот день командный отчёт — карточка недели, не суточная. */
+export function isTeamWeekReport(date: string): boolean {
+  return weekdayNumber(date.trim()) === WEEKDAY_SATURDAY;
 }
 
-/** Понедельник той же недели, если день — пятница. Иначе тот же день. */
+/**
+ * Дата карточки недели.
+ * Суббота — сама суббота. Воскресенье держит эту субботу. Понедельник–пятница — null, остаётся суточный отчёт.
+ */
+export function teamWeekCardDate(date: string): string | null {
+  const cursor = date.trim();
+  if (isTeamWeekReport(cursor)) return cursor;
+  if (!skippedWeekday(cursor)) return null;
+  return calendarDateAfter(cursor, -1);
+}
+
+/** Понедельник той же недели, если день — суббота карточки. Иначе тот же день. */
 export function teamPeriodOpening(date: string): string {
   let cursor = date.trim();
-  if (!isTeamFriday(cursor)) return cursor;
+  if (!isTeamWeekReport(cursor)) return cursor;
   while (weekdayNumber(cursor) !== WEEKDAY_MONDAY) cursor = calendarDateAfter(cursor, -1);
   return cursor;
 }
 
-/** Календарные дни с понедельника по пятницу включительно. */
-export function weekDayDates(friday: string): readonly string[] {
+/** Календарные дни с понедельника по пятницу включительно. Якорь — пятница или суббота карточки. */
+export function weekDayDates(anchor: string): readonly string[] {
+  let cursor = anchor.trim();
+  if (isTeamWeekReport(cursor)) cursor = calendarDateAfter(cursor, -1);
+  if (!isTeamFriday(cursor)) throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'неделя отчёта начинается с пятницы или субботы');
+  while (weekdayNumber(cursor) !== WEEKDAY_MONDAY) cursor = calendarDateAfter(cursor, -1);
   const dates: string[] = [];
-  let cursor = teamPeriodOpening(friday);
   while (dates.length < DAYS_PER_WEEK) {
     dates.push(cursor);
     if (weekdayNumber(cursor) === WEEKDAY_FRIDAY) return dates;
