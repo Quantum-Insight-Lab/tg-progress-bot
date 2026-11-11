@@ -1605,3 +1605,4 @@ atoms:
   R-1292: { kind: integration, scope: R-043 }
   R-1293: { kind: integration, scope: R-043 }
   R-1294: { kind: integration, scope: R-043 }
+  R-1295: { kind: reaction, scope: R-038 }
