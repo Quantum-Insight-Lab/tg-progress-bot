@@ -57,6 +57,7 @@ interface Handle {
 interface StoredSnapshot {
   project_id: string;
   progress: number | string | null;
+  remaining: number | string | null;
   created_at: Date | string;
 }
 
@@ -66,9 +67,9 @@ interface StoredEvent {
   subject_id: string;
 }
 
-function payloadOf(value: unknown): { project_id?: string; progress?: number | null; date?: string } {
-  if (typeof value === 'string') return JSON.parse(value) as { project_id?: string; progress?: number | null; date?: string };
-  if (value !== null && typeof value === 'object') return value as { project_id?: string; progress?: number | null; date?: string };
+function payloadOf(value: unknown): { project_id?: string; progress?: number | null; remaining?: number | null; date?: string } {
+  if (typeof value === 'string') return JSON.parse(value) as { project_id?: string; progress?: number | null; remaining?: number | null; date?: string };
+  if (value !== null && typeof value === 'object') return value as { project_id?: string; progress?: number | null; remaining?: number | null; date?: string };
   return {};
 }
 
@@ -146,7 +147,7 @@ async function seed(db: Kysely<Database>): Promise<void> {
 
 async function rows(db: Kysely<Database>): Promise<StoredSnapshot[]> {
   const found = await sql<StoredSnapshot>`
-    SELECT project_id::text AS project_id, progress, created_at
+    SELECT project_id::text AS project_id, progress, remaining, created_at
     FROM progress_snapshots
     ORDER BY project_id::text, created_at
   `.execute(db);
@@ -195,6 +196,7 @@ describe('снимок доли раз в сутки', () => {
     };
     const due = dueSnapshots([moscow, sameRepo, bare, zero, dropped, moscow], now, new Set());
     expect(due.map((item) => item.progress)).toEqual([half.ratio, half.ratio, null, 0, null]);
+    expect(due.map((item) => item.remaining)).toEqual([half.remaining, half.remaining, null, 1, null]);
     expect(due[0]?.progress).toBe(due[1]?.progress);
     expect(due[0]?.date).toBe('2026-09-29');
     expect(due[3]?.date).toBe(projectCalendarDate(now, 'UTC'));
@@ -211,7 +213,7 @@ describe('снимок доли раз в сутки', () => {
     const handle = await openDb();
     opened.push(handle);
     await seed(handle.db);
-    expect(await columnNames(handle.db)).toEqual(['created_at', 'id', 'progress', 'project_id']);
+    expect(await columnNames(handle.db)).toEqual(['created_at', 'id', 'progress', 'project_id', 'remaining']);
     await takeProgressSnapshots(handle.db, silentLogger, now); // pragma: allowlist secret
     const stored = await rows(handle.db);
     const byProject = new Map(stored.map((row) => [row.project_id, ratioOf(row.progress)]));
@@ -227,6 +229,7 @@ describe('снимок доли раз в сутки', () => {
       const payload = payloadOf(fact.payload);
       const row = stored.find((item) => item.project_id === payload.project_id);
       expect(payload.progress).toBe(row === undefined ? undefined : ratioOf(row.progress));
+      expect(payload.remaining).toBe(row === undefined ? undefined : ratioOf(row.remaining));
       expect(payload).not.toHaveProperty('task_id');
       expect(fact.subject_id.length).toBeGreaterThan(0);
     }

@@ -33,7 +33,7 @@
 | E-13 | Milestone | факт GitHub с названием и сроком | `milestones` | `id`, `repository_id`, `milestone_number`, `title`, `state`, `due_on` | `id`; природный `repository_id + milestone_number` | `github` | webhook `milestone` | R-189, R-372, R-193 |
 | E-14 | Pull request | открытый или смерженный PR с CI и автором | `pull_requests` | `id`, `repository_id`, `pull_request_number`, `title`, `author_login`, `state`, `ci_status`, `updated_at`, `merged_at`, `merged_by_login` | `id`; природный `repository_id + pull_request_number` | `github` | webhook `pull_request`, `workflow_run` | R-368, R-369 |
 | E-15 | Коммит | хвост коммитов всех git-веток, а не вся история | `commits` | `id`, `repository_id`, `sha`, `message`, `author_login`, `created_at` | `id`; природный `repository_id + sha` | `github` | webhook `push`, сверка | R-370, R-920, R-921, R-1084 |
-| E-16 | Снимок доли | доля бэклога проекта на сутки | `progress_snapshots` | `id`, `project_id`, `progress`, `created_at` | `id` | `progress` | раз в сутки | R-466, R-188 |
+| E-16 | Снимок доли | доля бэклога проекта на сутки | `progress_snapshots` | `id`, `project_id`, `progress`, `remaining`, `created_at` | `id` | `progress` | раз в сутки | R-466, R-188, R-1299 |
 | E-17 | Событие | факт в журнале, только дополняется | `events` | `id`, `source`, `event_type`, `payload`, `created_at` | `id` | `events` | все контексты | R-934 |
 
 Зеркальные сущности имеют природный ключ из GitHub рядом со своим `id`: по нему повторная доставка webhook не создаёт дубль. Контракт события шаг 6 дополнит ключом идемпотентности и полями причинности — это решение архитектуры, в ТЗ его нет.

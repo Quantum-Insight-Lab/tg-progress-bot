@@ -31,6 +31,8 @@ import { createEventJournal } from './event-journal.ts';
 import { loadCanvasBlockers, type CanvasBlockers } from './canvas-blockers.ts';
 import { loadCanvasDivergence } from './canvas-divergence.ts';
 import { loadGithubCanvasLine } from './github-canvas.ts';
+import { loadBacklogTailShift } from './progress-snapshot.ts';
+import { loadProjectRepositoryReadings } from './repository-share.ts';
 import { loadCanvasPerson, type CanvasPerson } from './person-canvas.ts';
 import { heardSinceCanvasDay } from './topic-speech.ts';
 
@@ -57,6 +59,8 @@ export interface CanvasTopicProject {
   divergence: boolean;
   defaultBranchCiRed: boolean;
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
+  /** Сдвиг открытых issues за окно. Пусто — прочерк, не ноль. */
+  tailShift: number | null;
 }
 
 export interface CanvasHome {
@@ -383,6 +387,20 @@ async function canvasFacts(
   };
 }
 
+/** `undefined` — колонки репозитория в этой базе нет. `null` — репозиторий не подключён. */
+async function repositoryIdOf(db: Kysely<Database>, projectId: string): Promise<string | null | undefined> {
+  try {
+    const found = await sql<{ repository_id: string | null }>`
+      SELECT repository_id FROM projects WHERE id = ${projectId}::uuid
+    `.execute(db);
+    return found.rows[0]?.repository_id ?? null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('repository_id') && message.includes('does not exist')) return undefined;
+    throw error;
+  }
+}
+
 async function topicPaint(
   db: Kysely<Database>,
   topicId: number,
@@ -402,11 +420,22 @@ async function topicPaint(
   const topicProjects: CanvasTopicProject[] = [];
   for (const row of found.rows) {
     const facts = await canvasFacts(db, row.project_id, assigneeId, canvasDate, row.timezone, now);
+    const repositoryId = await repositoryIdOf(db, row.project_id);
+    const repositoryShare =
+      repositoryId === undefined
+        ? facts.backlogShare
+        : ((await loadProjectRepositoryReadings(db, [
+            { projectId: row.project_id, repositoryId, memberKeys: [] },
+          ]))[0]?.share ?? null);
     topicProjects.push({
       projectId: row.project_id,
       projectName: row.name,
       emoji: row.emoji,
-      share: facts.backlogShare,
+      share: repositoryShare,
+      tailShift:
+        repositoryId === undefined
+          ? null
+          : await loadBacklogTailShift(db, row.project_id, canvasDate, repositoryShare),
       tasks: facts.tasks,
       plan: facts.plan,
       reasons: facts.blockers.reasons.flatMap((item) => {

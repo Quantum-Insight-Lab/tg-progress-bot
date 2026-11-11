@@ -101,7 +101,7 @@ export const EVENT_VERSIONS = {
   'github.issue_links_changed': 1,
   'github.reconciled': 1,
   'repo.pr_stalled': 1,
-  'progress.snapshot_taken': 1,
+  'progress.snapshot_taken': 2,
   'report.sent': 1,
   'report.posted': 1,
   'report.edited': 1,
@@ -388,6 +388,7 @@ export interface RepoPrStalledPayload {
 export interface ProgressSnapshotTakenPayload {
   project_id: string;
   progress: number | null;
+  remaining: number | null;
   date: string;
 }
 
@@ -798,6 +799,7 @@ export const RepoPrStalledPayloadSchema = z.strictObject({
 export const ProgressSnapshotTakenPayloadSchema = z.strictObject({
   project_id: z.string(),
   progress: z.union([z.number(), z.null()]),
+  remaining: z.union([z.number().int(), z.null()]),
   date: z.string(),
 });
 
