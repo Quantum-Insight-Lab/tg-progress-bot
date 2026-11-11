@@ -1,4 +1,3 @@
-import { NO_DATA_SHARE, shareBar } from './backlog-line.ts';
 import { blockerPullRequestText } from './blockers-block.ts';
 import { DIVERGENCE_LINE } from './divergence-line.ts';
 import { GITHUB_LINE_NO_DATA, type GithubLineView } from './github-line.ts';
@@ -78,16 +77,6 @@ export function topicTempoLine(tempo: number): string {
 function percentOf(share: TopicShareView): number | null {
   if (share.ratio === null) return null;
   return Math.round(share.ratio * PERCENT_SCALE);
-}
-
-/** Полоска: остаток — цифра в незакрашенной части, без слов «осталось N из M». */
-export function topicShareBar(percent: number | null, remaining: number | null): string {
-  if (percent === null || remaining === null) return `${shareBar(null)} ${NO_DATA_SHARE}`;
-  const cells = shareBar(percent);
-  if (remaining <= 0) return `${String(percent)}% ${cells}`;
-  const emptyAt = cells.indexOf('░');
-  if (emptyAt < 0) return `${String(percent)}% ${cells}${String(remaining)}`;
-  return `${String(percent)}% ${cells.slice(0, emptyAt)}${String(remaining)}${cells.slice(emptyAt + String(remaining).length)}`;
 }
 
 function shareReady(project: TopicProjectView): boolean {

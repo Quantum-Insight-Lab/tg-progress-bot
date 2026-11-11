@@ -94,7 +94,8 @@ function visible(text: unknown): string {
   if (typeof text === 'string') return text;
   if (Array.isArray(text)) return text.map(visible).join('');
   if (typeof text !== 'object' || text === null || !('type' in text)) return '';
-  if (text.type === 'bold' && 'text' in text && typeof text.text === 'string') return text.text;
+  if ((text.type === 'bold' || text.type === 'italic') && 'text' in text && typeof text.text === 'string') return text.text;
+  if (text.type === 'marked' && 'text' in text) return visible(text.text);
   if (text.type === 'button' && 'button' in text && typeof text.button === 'object' && text.button !== null && 'text' in text.button) {
     return visible(text.button.text);
   }
@@ -185,7 +186,7 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(lines[0]).toContain('Андрей');
     expect(lines.join('\n')).toContain('Андрей');
     expect(lines.join('\n')).toContain('темп 0');
-    expect(lines.join('\n')).toContain('4️⃣2️⃣');
+    expect(lines.join('\n')).toContain('42');
     expect(lines.join('\n')).toContain('осталось 18');
     expect(lines.join('\n')).not.toContain('по issues');
     expect(lines.join('\n')).not.toContain('Сделано');
@@ -199,7 +200,7 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-952 одно сообщение топика отвечает на пять вопросов сразу', async () => {
     const lines = await topicLines();
     const text = lines.join('\n');
-    const shareAt = text.indexOf('4️⃣2️⃣');
+    const shareAt = text.indexOf('42');
     const tasksAt = text.indexOf(TODAY_TITLE);
     const blockersAt = text.indexOf(`«${BLOCKER_REASON}»`);
     expect(shareAt).toBeGreaterThan(0);
@@ -217,7 +218,7 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(total).toBe(SHARE_TOTAL);
     const lines = await topicLines();
     expect(share.ratio).toBe(13 / SHARE_TOTAL);
-    expect(lines.join('\n')).toContain('4️⃣2️⃣');
+    expect(lines.join('\n')).toContain('42');
     expect(lines.join('\n')).toContain(`осталось ${String(share.remaining)}`);
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(total)}`);
   });
@@ -238,7 +239,7 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(person.place.next).toEqual([6]);
     const lines = await topicLines();
     expect(lines.join('\n')).toContain(PROJECT);
-    expect(lines.join('\n')).toContain('4️⃣2️⃣');
+    expect(lines.join('\n')).toContain('42');
     expect(lines.join('\n')).not.toContain('по issues');
   });
 
