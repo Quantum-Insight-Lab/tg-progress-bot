@@ -29,11 +29,12 @@ function appJwt(appId: string, privateKey: string): string {
 }
 
 async function call(method: string, path: string, token: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  const response = await fetch(`${API}${path}`, {
+  const init: RequestInit = {
     method,
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  const response = await fetch(`${API}${path}`, init);
   const raw = await response.text();
   let parsed: unknown = {};
   if (raw.length > 0) {
