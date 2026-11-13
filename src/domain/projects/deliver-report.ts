@@ -170,6 +170,10 @@ export interface ReportBacklogFacts {
   remainderAtEnd: ReportRemainderFact | null;
   closed: readonly ReportIssueFact[];
   openedNew: readonly ReportIssueFact[];
+  /** Сколько issues открыто за период, включая закрытые в том же окне. */
+  flowOpened: number;
+  /** Сколько issues закрыто за период, включая открытые в том же окне. */
+  flowClosed: number;
 }
 
 /** Доли нет: знаменатель пуст. */
@@ -183,6 +187,8 @@ export function emptyReportBacklog(): ReportBacklogFacts {
     remainderAtEnd: null,
     closed: [],
     openedNew: [],
+    flowOpened: 0,
+    flowClosed: 0,
   };
 }
 
@@ -217,6 +223,8 @@ export interface ReportDocument {
   weekColumns?: readonly number[];
   /** Действия команды по часам окна суток. Есть у командного отчёта пн–чт. */
   dayHours?: readonly number[];
+  /** Местное время пузыря, `ЧЧ:ММ`. */
+  clock?: string;
 }
 
 /** Куда уходит уже собранный текст. Картинки командного отчёта заменяют текст, не дополняют его. */

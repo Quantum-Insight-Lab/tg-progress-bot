@@ -41,7 +41,7 @@ import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } fro
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
-import { isTeamWeekReport, projectCalendarDate, projectDaysBetween, weekDayDates } from '../domain/shared/project-time.ts';
+import { isTeamWeekReport, projectCalendarDate, projectClock, projectDaysBetween, weekDayDates } from '../domain/shared/project-time.ts';
 import {
   TASK_STATUS_BLOCKED,
   TASK_STATUS_CANCELLED,
@@ -326,16 +326,23 @@ function periodMarks(
   periodStart: Date,
   periodEnd: Date,
   zone: string,
-): Pick<WeekTaskFact, 'created' | 'confirmed' | 'blocked' | 'actionDates' | 'wait'> {
+): Pick<WeekTaskFact, 'created' | 'confirmed' | 'blocked' | 'actionDates' | 'actionHours' | 'wait'> {
   let created = during(instantOf(task.created_at), periodStart, periodEnd);
   let statusAtStart: string | null = TASK_STATUS_IN_PROGRESS;
   let enteredBlocked = false;
   let confirmedAt: Date | null = null;
   const actionDates: string[] = [];
+  const actionHours: number[] = [];
+  const mark = (type: string, at: Date): void => {
+    if (!during(at, periodStart, periodEnd)) return;
+    actionDates.push(projectCalendarDate(at, zone));
+    const hour = tempoHour(type, at, periodStart, periodEnd, zone);
+    if (hour !== null) actionHours.push(hour);
+  };
   for (const event of events) {
     if (event.type === EVENT_TYPES.TASK_CREATED) {
       created = during(event.at, periodStart, periodEnd);
-      if (created) actionDates.push(projectCalendarDate(event.at, zone));
+      if (created) mark(event.type, event.at);
       continue;
     }
     const next = STATUS_EVENT[event.type];
@@ -343,12 +350,10 @@ function periodMarks(
       if (event.at.getTime() < periodStart.getTime()) statusAtStart = next;
       else if (during(event.at, periodStart, periodEnd) && next === TASK_STATUS_BLOCKED) enteredBlocked = true;
     }
-    if (during(event.at, periodStart, periodEnd) && TEMPO_ACTIONS.has(event.type)) actionDates.push(projectCalendarDate(event.at, zone));
+    if (during(event.at, periodStart, periodEnd) && TEMPO_ACTIONS.has(event.type)) mark(event.type, event.at);
     if (event.type === EVENT_TYPES.TASK_CONFIRMED && during(event.at, periodStart, periodEnd)) confirmedAt = event.at;
   }
-  for (const at of declared) {
-    if (during(at, periodStart, periodEnd)) actionDates.push(projectCalendarDate(at, zone));
-  }
+  for (const at of declared) mark(EVENT_TYPES.BLOCKER_DECLARED, at);
   if (created) statusAtStart = null;
   let checkedAt: Date | null = null;
   if (confirmedAt !== null) {
@@ -362,6 +367,7 @@ function periodMarks(
     confirmed: confirmedAt !== null,
     blocked: enteredBlocked && statusAtStart !== TASK_STATUS_BLOCKED,
     actionDates,
+    actionHours,
     wait,
   };
 }
@@ -429,7 +435,13 @@ function weekTaskFacts(
       if (task.project_id !== ref.id) continue;
       const assignee = names.get(task.assignee_id)?.trim() ?? '';
       if (assignee.length === 0) continue;
-      const marks = periodMarks(task, byTask.get(task.id) ?? [], declaredByTask.get(task.id) ?? [], periodStart, periodEnd, zone);
+      const own = byTask.get(task.id) ?? [];
+      const marks = periodMarks(task, own, declaredByTask.get(task.id) ?? [], periodStart, periodEnd, zone);
+      let statusEntered = instantOf(task.created_at);
+      for (const event of own) {
+        const next = STATUS_EVENT[event.type];
+        if (next === task.status && event.at.getTime() <= now.getTime()) statusEntered = event.at;
+      }
       const reason = marks.blocked ? (blockReason.get(task.id)?.trim() ?? '') : '';
       facts.push({
         project,
@@ -437,6 +449,7 @@ function weekTaskFacts(
         title: task.title,
         status: task.status,
         day: standingDay(instantOf(task.created_at), now, projectZone),
+        statusDay: standingDay(statusEntered, now, projectZone),
         reason: reason.length === 0 ? null : reason,
         lead: leads.has(`${ref.id}:${task.assignee_id}`),
         ...marks,
@@ -644,6 +657,8 @@ function backlogFacts(period: PeriodBacklog): ReportBacklogFacts {
     remainderAtEnd: period.remainderAtEnd,
     closed: period.closed.map((issue) => ({ number: issue.number, title: issue.title })),
     openedNew: period.openedNew.map((issue) => ({ number: issue.number, title: issue.title })),
+    flowOpened: period.flowOpened,
+    flowClosed: period.flowClosed,
   };
 }
 
@@ -737,6 +752,7 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
       chatId: section.chatId,
       date: section.date,
       audience: section.audience,
+      clock: projectClock(now, section.timezone).time,
       memberId: section.memberId,
       shareAtStart: loaded.shareAtStart,
       shareAtEnd: loaded.shareAtEnd,
@@ -1009,6 +1025,11 @@ function dayTaskFacts(
         if (hour !== null) hours.push(hour);
       }
       const blocked = enteredBlocked && statusAtStart !== TASK_STATUS_BLOCKED;
+      let statusEntered = instantOf(task.created_at);
+      for (const event of own) {
+        const next = STATUS_EVENT[event.type];
+        if (next === task.status && event.at.getTime() <= now.getTime()) statusEntered = event.at;
+      }
       const lead = leads.has(`${ref.id}:${task.assignee_id}`);
       const waiting = !lead && task.status === TASK_STATUS_REVIEW && lastCheck !== null ? now.getTime() - lastCheck.getTime() : null;
       const reason = task.status === TASK_STATUS_BLOCKED ? (blockReason.get(task.id)?.trim() ?? '') : '';
@@ -1027,6 +1048,7 @@ function dayTaskFacts(
         checkedAt,
         openWait: waiting !== null && waiting >= 0 ? waiting : null,
         lead,
+        statusDay: standingDay(statusEntered, now, projectZone),
       });
     }
   }

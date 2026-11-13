@@ -18,6 +18,7 @@ import {
   canvasPhotoFileIds,
   canvasPhotos,
   editCanvasMessage,
+  botPinnedNotice,
   pinCanvasMessage,
   postRichCanvas,
   rememberPressedCanvasPhotos,
@@ -128,6 +129,13 @@ describe('B-6 канвас уходит в топик', () => {
     expect(payload.chat_id).toBe('-1001');
     expect(payload.message_id).toBe(9);
     expect(payload.disable_notification).toBe(true);
+  });
+
+  it('R-1322 служебное «бот закрепил» узнаётся, закрепление человека нет', () => {
+    const notice = { from: { id: 1, is_bot: true }, pinned_message: { message_id: 9 } };
+    expect(botPinnedNotice(notice, 1)).toBe(true);
+    expect(botPinnedNotice({ from: { id: 7, is_bot: false }, pinned_message: { message_id: 9 } }, 1)).toBe(false);
+    expect(botPinnedNotice({ from: { id: 1, is_bot: true } }, 1)).toBe(false);
   });
 
   it('R-594 канвас — rich message sendRichMessage', async () => {

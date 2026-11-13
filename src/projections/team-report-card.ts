@@ -23,6 +23,9 @@ export interface TeamReportProject {
     remainderAtEnd: ReportBacklogRemainder | null;
     closed: readonly { title: string }[];
     openedNew?: readonly { title: string }[];
+    /** Нет числа — карточка считает длину списков. */
+    flowOpened?: number;
+    flowClosed?: number;
   };
   now: readonly { title: string; day: number; assigneeName: string | null }[];
   next: readonly { title: string }[];
@@ -40,6 +43,8 @@ export interface TeamReportInput {
   projects: readonly TeamReportProject[];
   /** Часы действий команды. Нет списка — столбцы нулевые. */
   hours?: readonly number[];
+  /** Местное время пузыря, `ЧЧ:ММ`. */
+  clock?: string;
 }
 
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -54,6 +59,8 @@ export interface TeamReportHeader {
   share: { start: number; end: number; remaining: number; total: number } | null;
   /** Действия команды по часам окна, с первого по последний. */
   hours: readonly number[];
+  /** Местное `ЧЧ:ММ`. Нет — время на карточку не ставится. */
+  clock: string | null;
 }
 
 /** Полоса проекта с репозиторием. */
@@ -78,9 +85,33 @@ export interface TeamReportRepo {
   commits: number;
 }
 
+/** Клетка «Ост.»: остаток и сдвиг новых минус закрытых. */
+export interface ReportRemainderCell {
+  /** null — «Нет данных» или прочерк, смотря по `dash`. */
+  remaining: number | null;
+  shift: number | null;
+  /** Прочерк во всех трёх клетках. */
+  dash: boolean;
+  /** «Нет данных» в «Ост.», прочерки в «Нов.» и «Закр.». */
+  unknown: boolean;
+}
+
+/** Строка таблицы «Проекты». */
+export interface ReportProjectRow {
+  name: string;
+  /** Вторая строка «без репо». */
+  bare: boolean;
+  /** Строка «Все проекты». */
+  total: boolean;
+  opened: number | null;
+  closed: number | null;
+  remainder: ReportRemainderCell;
+}
+
 /** Карточка суточного отчёта командного топика. */
 export interface TeamReportCard {
   header: TeamReportHeader;
+  projects: readonly ReportProjectRow[];
   bars: readonly TeamReportBar[];
   withoutRepo: string | null;
   repos: readonly TeamReportRepo[];
@@ -129,7 +160,78 @@ function dayMonth(iso: string): string {
   const day = match?.[3];
   const month = match?.[2];
   if (day === undefined || month === undefined) throw new Error('дата отчёта — календарный день');
-  return `${day}.${month}`;
+  return `${String(Number(day))}.${String(Number(month))}`;
+}
+
+function flowCounts(project: TeamReportProject): { opened: number; closed: number } {
+  return {
+    opened: project.backlog.flowOpened ?? project.backlog.openedNew?.length ?? 0,
+    closed: project.backlog.flowClosed ?? project.backlog.closed.length,
+  };
+}
+
+function projectRow(project: TeamReportProject): ReportProjectRow {
+  const name = projectName(project.name);
+  if (project.repository === null) {
+    return {
+      name,
+      bare: true,
+      total: false,
+      opened: null,
+      closed: null,
+      remainder: { remaining: null, shift: null, dash: true, unknown: false },
+    };
+  }
+  if (project.backlog.remainderAtEnd === null) {
+    return {
+      name,
+      bare: false,
+      total: false,
+      opened: null,
+      closed: null,
+      remainder: { remaining: null, shift: null, dash: false, unknown: true },
+    };
+  }
+  const flow = flowCounts(project);
+  return {
+    name,
+    bare: false,
+    total: false,
+    opened: flow.opened,
+    closed: flow.closed,
+    remainder: { remaining: project.backlog.remainderAtEnd.remaining, shift: flow.opened - flow.closed, dash: false, unknown: false },
+  };
+}
+
+function totalRow(rows: readonly ReportProjectRow[]): ReportProjectRow {
+  const known = rows.filter((row) => !row.bare && !row.remainder.unknown);
+  if (known.length === 0) {
+    const repo = rows.some((row) => !row.bare);
+    return {
+      name: 'Все проекты',
+      bare: false,
+      total: true,
+      opened: repo ? null : 0,
+      closed: repo ? null : 0,
+      remainder: { remaining: null, shift: null, dash: !repo, unknown: repo },
+    };
+  }
+  let opened = 0;
+  let closed = 0;
+  let remaining = 0;
+  for (const row of known) {
+    opened += row.opened ?? 0;
+    closed += row.closed ?? 0;
+    remaining += row.remainder.remaining ?? 0;
+  }
+  return {
+    name: 'Все проекты',
+    bare: false,
+    total: true,
+    opened,
+    closed,
+    remainder: { remaining, shift: opened - closed, dash: false, unknown: false },
+  };
 }
 
 function projectName(value: string): string {
@@ -230,6 +332,7 @@ function shareOf(share: ReportBacklogShare, end: ReportBacklogShare, remainder: 
 /** Карточка из уже посчитанных фактов суток. Личный текст эта функция не заменяет. */
 export function teamReportCard(document: TeamReportInput): TeamReportCard {
   const projects = document.projects.filter((project) => project.memberIds === undefined || projectInReport(project.memberIds));
+  const rows = projects.map(projectRow);
   const without = projects.filter((project) => project.repository === null).map((project) => projectName(project.name));
   return {
     header: {
@@ -237,7 +340,9 @@ export function teamReportCard(document: TeamReportInput): TeamReportCard {
       date: dayMonth(document.date),
       share: shareOf(document.shareAtStart, document.shareAtEnd, document.remainderAtEnd),
       hours: hoursOf(document.hours),
+      clock: document.clock ?? null,
     },
+    projects: [totalRow(rows), ...rows],
     bars: projects.filter((project) => project.repository !== null).map(barOf),
     withoutRepo: without.length === 0 ? null : without.join(' · '),
     repos: reposOf(projects),

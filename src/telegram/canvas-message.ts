@@ -200,6 +200,14 @@ export async function pinCanvasMessage(api: Pick<Api, 'pinChatMessage'>, chatId:
   await api.pinChatMessage(chatId, messageId, { disable_notification: true });
 }
 
+/** Служебная строка «бот закрепил сообщение». Закрепление человека сюда не входит. */
+export function botPinnedNotice(message: object | undefined, botId: number): boolean {
+  if (message === undefined || !('pinned_message' in message) || message.pinned_message === undefined) return false;
+  if (!('from' in message) || typeof message.from !== 'object' || message.from === null) return false;
+  const from = message.from as { id?: number; is_bot?: boolean };
+  return from.is_bot === true && from.id === botId;
+}
+
 export async function sendCanvasMessage(
   api: Pick<Api, 'sendRichMessage'>,
   topic: CanvasTopic,

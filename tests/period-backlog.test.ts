@@ -75,7 +75,7 @@ describe('бэклог отчёта за период', () => {
       issue('fresh-done', 11, 'Telegram-интерфейс', openIssue, completedIssue),
       issue('fresh-open', 12, 'Новая форма', null, openIssue),
     ]);
-    expect(Object.keys(report).sort()).toEqual(['closed', 'openedNew', 'remainderAtEnd', 'shareAtEnd', 'shareAtStart']);
+    expect(Object.keys(report).sort()).toEqual(['closed', 'flowClosed', 'flowOpened', 'openedNew', 'remainderAtEnd', 'shareAtEnd', 'shareAtStart']);
     expect(report.closed).toEqual([{ key: 'fresh-done', number: 11, title: 'Telegram-интерфейс' }]);
     expect(report.openedNew).toEqual([{ key: 'fresh-open', number: 12, title: 'Новая форма' }]);
     expect(report.shareAtEnd.completed).toBe(2);
@@ -111,6 +111,8 @@ describe('бэклог отчёта за период', () => {
     ]);
     expect(report.openedNew).toEqual([{ key: 'still', number: 5, title: 'Ещё открыт' }]);
     expect(report.closed.map((line) => line.key)).toEqual(['closed-new']);
+    expect(report.flowOpened).toBe(3);
+    expect(report.flowClosed).toBe(2);
   });
 
   it('INV-25 not_planned в строки бэклога не входит и долю не двигает', () => {
