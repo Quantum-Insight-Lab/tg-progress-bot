@@ -4,7 +4,7 @@ import { topicHearsMessage } from '../domain/tasks/place-canvas.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Database } from '../infrastructure/database.ts';
 import { findTaskAddPrompt } from '../infrastructure/task-add-prompt.ts';
-import { taskAddChoosingProject } from './task-add.ts';
+import { taskAddErasesSpeech } from './task-add.ts';
 import { rememberTopicSpeech } from '../infrastructure/topic-speech.ts';
 
 /** Сообщение человека в топике группы. Бот, стёртая формулировка и чат без топика не считаются. */
@@ -32,7 +32,7 @@ export function attachTopicSpeech(
       topicId > 0
     ) {
       const prompt = await findTaskAddPrompt(db, String(chat.id), topicId, String(from.id)).catch(() => null);
-      erasedDraft = prompt !== null && !taskAddChoosingProject(prompt.title);
+      erasedDraft = taskAddErasesSpeech(prompt);
     }
     if (
       message !== undefined &&

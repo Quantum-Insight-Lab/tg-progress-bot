@@ -33,7 +33,7 @@ import {
   type ReportsChannel,
 } from './reports-topic.ts';
 import { replyToClearSchedule, replyToScheduleMessage } from './schedule.ts';
-import { replyToSettings, SETTINGS_HEADING, SETTINGS_NEED_EMOJI } from './settings.ts';
+import { replyToSettings, SETTINGS_HEADING, SETTINGS_HINT, SETTINGS_NEED_EMOJI } from './settings.ts';
 import { traceHandler } from './update-log.ts';
 
 export const SETTINGS_BACK_LABEL = 'Назад';
@@ -258,6 +258,20 @@ export function chatPickData(telegramChatId: string): string {
 /** Корень открывает меню. Чужое нажатие сообщения не пишет. */
 export function canvasSettingsDecision(isRoot: boolean): 'menu' | 'silent' {
   return isRoot ? 'menu' : 'silent';
+}
+
+/**
+ * `/settings` в топике супергруппы открывает ту же карточку, что раньше открывала кнопка.
+ * Корень вне топика получает подсказку. Чужой человек — тишина.
+ */
+export function settingsCommandOpensCard(input: {
+  isRoot: boolean;
+  chatType: string | undefined;
+  topicId: number | undefined;
+}): 'card' | 'silent' | 'hint' {
+  if (!input.isRoot) return 'silent';
+  if (input.chatType === 'supergroup' && input.topicId !== undefined && input.topicId > 0) return 'card';
+  return 'hint';
 }
 
 /** Вопрос топика. Записанный номер виден, кнопки смены остаются. */
@@ -1437,6 +1451,32 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     } finally {
       await ctx.answerCallbackQuery();
     }
+  });
+
+  bot.command('settings', async (ctx) => {
+    traceHandler('settings');
+    const topicId = ctx.message?.message_thread_id;
+    const chat = ctx.chat;
+    const from = ctx.from;
+    if (chat === undefined || from === undefined || from.is_bot) return;
+    const action = settingsCommandOpensCard({
+      isRoot: await isRoot(deps.db, String(from.id)),
+      chatType: chat.type,
+      topicId,
+    });
+    if (action === 'silent') return;
+    if (action === 'hint' || topicId === undefined) {
+      await ctx.reply(SETTINGS_HINT);
+      return;
+    }
+    await showMenu({
+      key: sessionKey(chat.id, topicId, from.id),
+      chatId: chat.id,
+      topicId,
+      from,
+      api: ctx.api,
+      updateId: ctx.update.update_id,
+    });
   });
 
   bot.callbackQuery(BACK, async (ctx) => {

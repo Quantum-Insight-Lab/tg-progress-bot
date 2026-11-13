@@ -17,6 +17,7 @@ import {
   TOPIC_NUMBER_QUESTION,
   SETTINGS_BACK_LABEL,
   canvasSettingsDecision,
+  settingsCommandOpensCard,
   settingsCardUnchanged,
   settingsCardClosed,
   projectsInTopic,
@@ -77,6 +78,13 @@ describe('настройки с канваса', () => {
   it('R-1125 чужое нажатие молчит, корень открывает меню', () => {
     expect(canvasSettingsDecision(false)).toBe('silent');
     expect(canvasSettingsDecision(true)).toBe('menu');
+  });
+
+  it('R-1323 /settings в топике открывает карточку корню, чужому молчит', () => {
+    expect(settingsCommandOpensCard({ isRoot: false, chatType: 'supergroup', topicId: 7 })).toBe('silent');
+    expect(settingsCommandOpensCard({ isRoot: true, chatType: 'supergroup', topicId: 7 })).toBe('card');
+    expect(settingsCommandOpensCard({ isRoot: true, chatType: 'private', topicId: undefined })).toBe('hint');
+    expect(settingsCommandOpensCard({ isRoot: true, chatType: 'supergroup', topicId: undefined })).toBe('hint');
   });
 
   it('R-1123 ход настроек — личка или топик супергруппы, не обычная группа', () => {

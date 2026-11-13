@@ -47,9 +47,27 @@ export const ADD_TASK_PROMPT = 'Напишите формулировку.';
 /** Callback кнопки. Номера задачи нет: канвас уже называет проект. */
 export const ADD_TASK_DATA = 'task:add';
 
-export const CANVAS_SETTINGS_LABEL = '🔐 Настройки';
-
+/** Старые канвасы ещё присылают этот callback. Новая клавиатура его не ставит. */
 export const CANVAS_SETTINGS_DATA = 'canvas:settings';
+
+/** Кнопка под канвасом вместо «Настройки». Настройки открывает команда `/settings`. */
+export const ADD_BLOCKER_LABEL = 'Добавить блокер';
+
+export const ADD_BLOCKER_DATA = 'blocker:add';
+
+/** Несколько проектов в топике: сначала имя, потом задача. */
+export const ADD_BLOCKER_PICK_PROJECT = 'Куда записать блокер?';
+
+export const ADD_BLOCKER_PICK_TASK = 'К какой задаче блокер?';
+
+/** После выбора задачи следующее сообщение в топике — причина. */
+export const ADD_BLOCKER_PROMPT = 'Что мешает?';
+
+export const ADD_BLOCKER_EMPTY = 'Нет задач, к которым можно добавить блокер.';
+
+export const ADD_BLOCKER_NEED_REASON = 'Напишите, что мешает.';
+
+export const ADD_BLOCKER_EXISTS = 'Блокер уже записан.';
 
 const TASK_CANVAS_ACTIONS = {
   plan: TASK_PLAN_LABEL,
