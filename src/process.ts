@@ -86,7 +86,6 @@ import { attachStartCommand } from './telegram/start.ts';
 import { botPinnedNotice, editCanvasMessage, pinCanvasMessage, rememberPressedCanvasPhotos, sendCanvasMessage } from './telegram/canvas-message.ts';
 import { createCanvasRefresh } from './telegram/canvas-refresh.ts';
 import type { CanvasRichMessage } from './projections/canvas-message.ts';
-import { telegramProfilePhoto } from './telegram/profile-photo.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
 import { prepareTopicCanvas } from './telegram/canvas-fit.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
@@ -386,7 +385,6 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     attachReportsTopic(bot, reports);
     const schedule = createChatSchedule(config.db, logger, config.clock);
     attachSchedule(bot, schedule);
-    const profilePhoto = (telegramUserId: string) => telegramProfilePhoto(config.botToken, telegramUserId);
     async function replaceTeamReport(message: ReportMessage, previousId: number): Promise<{ messageId: number; replaced: boolean }> {
       try {
         await callTelegram('deleteMessage', message.telegramChatId, previousId, () =>
@@ -418,7 +416,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         ).catch(() => undefined);
       },
     };
-    attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments, profilePhoto, reportEditor));
+    attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments, reportEditor));
     deliverReports = (now) =>
       deliverDueReports(
         database,
@@ -432,7 +430,6 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           const method = rich ? 'sendRichMessage' : 'sendMessage';
           return callTelegram(method, message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
         },
-        profilePhoto,
         reportEditor,
       );
     bindRejectionNote({
@@ -520,7 +517,6 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         wake.causationId,
         renderReportDocuments,
         reportEditor,
-        profilePhoto,
       );
     });
     async function wakeReportChat(chatId: string, eventId: string): Promise<void> {

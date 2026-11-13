@@ -1,5 +1,5 @@
 import { CANVAS_PICTURE_WIDTH } from '../config/constants.ts';
-import { canvasPictureFresh, paintHtml, paintHtmlPages, PICTURE_FONTS, PICTURE_ROOT_FONT } from './canvas-picture.ts';
+import { PICTURE_FONTS, PICTURE_ROOT_FONT } from './canvas-picture.ts';
 import {
   type ReportProjectRow,
   type ReportRemainderCell,
@@ -8,8 +8,6 @@ import {
 } from '../projections/team-report-card.ts';
 import { type DayPeopleView } from '../projections/day-people.ts';
 import { type WeekPeopleView, type WeekReportCard } from '../projections/week-report-card.ts';
-
-const cache = new Map<string, { at: number; png: Buffer }>();
 
 function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -133,15 +131,6 @@ export function reposHtml(card: TeamReportCard): string | null {
   return gitTableHtml(card.repos);
 }
 
-async function shot(html: string, nowMs: number): Promise<Buffer | null> {
-  const hit = cache.get(html);
-  if (hit !== undefined && canvasPictureFresh(nowMs, hit.at)) return hit.png;
-  const png = await paintHtml(html);
-  if (png === null) return null;
-  cache.set(html, { at: nowMs, png });
-  return png;
-}
-
 function dayCell(count: number): string {
   return count > 0 ? String(count) : '—';
 }
@@ -242,45 +231,4 @@ export function weekPeopleHtml(view: WeekPeopleView): string | null {
 /** Таблица «Git» недели. Пусто — картинки нет. */
 export function weekReposHtml(card: WeekReportCard): string | null {
   return gitTableHtml(card.repos);
-}
-
-/** Шапка, люди и репозитории суток — картинки одного сообщения. Середина не выше своей ширины. */
-export async function paintTeamReport(card: TeamReportCard, people: DayPeopleView | null, nowMs: number): Promise<Buffer[] | null> {
-  const shots: Buffer[] = [];
-  const header = await shot(headerHtml(card), nowMs);
-  if (header === null) return null;
-  shots.push(header);
-  for (const html of people === null ? [] : dayPeoplePageHtmls(people)) {
-    const pages = await paintHtmlPages(html, CANVAS_PICTURE_WIDTH, nowMs);
-    if (pages === null) return null;
-    shots.push(...pages);
-  }
-  const repos = reposHtml(card);
-  if (repos !== null) {
-    const png = await shot(repos, nowMs);
-    if (png === null) return null;
-    shots.push(png);
-  }
-  return shots;
-}
-
-/** Шапка, люди и репозитории недели — картинки одного сообщения. Середина не выше своей ширины. */
-export async function paintWeekReport(card: WeekReportCard, people: WeekPeopleView | null, nowMs: number): Promise<Buffer[] | null> {
-  const shots: Buffer[] = [];
-  const header = await shot(weekHeaderHtml(card, people), nowMs);
-  if (header === null) return null;
-  shots.push(header);
-  const peopleHtml = people === null ? null : weekPeopleHtml(people);
-  if (peopleHtml !== null) {
-    const pages = await paintHtmlPages(peopleHtml, CANVAS_PICTURE_WIDTH, nowMs);
-    if (pages === null) return null;
-    shots.push(...pages);
-  }
-  const repos = weekReposHtml(card);
-  if (repos !== null) {
-    const png = await shot(repos, nowMs);
-    if (png === null) return null;
-    shots.push(png);
-  }
-  return shots;
 }

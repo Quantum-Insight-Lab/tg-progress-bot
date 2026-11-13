@@ -58,8 +58,7 @@ import { dayPeople, type DayTaskFact } from '../projections/day-people.ts';
 import { projectInReport } from '../projections/daily-report.ts';
 import { dayHourCounts, teamReportCard } from '../projections/team-report-card.ts';
 import { weekPeople, weekReportCard, type WeekTaskFact } from '../projections/week-report-card.ts';
-import { pictureDataUrl } from './canvas-picture.ts';
-import { paintTeamReport, paintWeekReport } from './report-card-picture.ts';
+import { dailyReportBlocks, weeklyReportBlocks } from '../projections/report-message.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
@@ -739,11 +738,6 @@ async function completedByDay(
 
 const weekTasksOf = new WeakMap<ReportDocument, readonly WeekTaskFact[]>();
 const dayPeopleOf = new WeakMap<ReportDocument, { tasks: readonly DayTaskFact[]; members: readonly string[] }>();
-const portraitsOf = new WeakMap<ReportDocument, ReadonlyMap<string, string>>();
-
-/** Фото профиля для карточки человека. Нет фото — карточка остаётся с именем. */
-export type ReportProfilePhoto = (telegramUserId: string) => Promise<Buffer | null>;
-
 async function documentsOf(db: Kysely<Database>, sections: readonly ReportSection[], now: Date): Promise<ReportDocument[]> {
   const documents: ReportDocument[] = [];
   for (const section of sections) {
@@ -763,7 +757,6 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
     };
     if (loaded.weekTasks !== null) weekTasksOf.set(document, loaded.weekTasks);
     if (loaded.dayTasks !== null) dayPeopleOf.set(document, { tasks: loaded.dayTasks, members: loaded.dayMembers });
-    if (loaded.portraits !== null) portraitsOf.set(document, loaded.portraits);
     documents.push(document);
   }
   return documents;
@@ -783,7 +776,6 @@ async function projectFacts(
   dayHours: readonly number[] | null;
   dayTasks: readonly DayTaskFact[] | null;
   dayMembers: readonly string[];
-  portraits: ReadonlyMap<string, string> | null;
 }> {
   if (section.projectIds.length === 0) {
     return {
@@ -796,7 +788,6 @@ async function projectFacts(
       dayHours: section.audience === 'team' && !isTeamWeekReport(section.date) ? dayHourCounts([]) : null,
       dayTasks: section.audience === 'team' && !isTeamWeekReport(section.date) ? [] : null,
       dayMembers: [],
-      portraits: section.audience === 'team' ? new Map() : null,
     };
   }
   const rows = await sql<ProjectRow>`
@@ -899,10 +890,6 @@ async function projectFacts(
     dayHours: dailyTasks === null ? null : dayHourCounts(dailyTasks.flatMap((task) => [...task.actionHours])),
     dayTasks: dailyTasks,
     dayMembers: members.map((member) => member.name),
-    portraits:
-      week || dailyTeam
-        ? await portraitsByName(db, [...new Set([...tasks.map((task) => task.assignee_id), ...members.map((member) => member.userId)])])
-        : null,
   };
 }
 
@@ -918,37 +905,6 @@ async function memberRows(db: Kysely<Database>, projectIds: readonly string[]): 
     const name = row.name.trim();
     return name.length === 0 ? [] : [{ userId: row.user_id, name }];
   });
-}
-
-async function portraitsByName(db: Kysely<Database>, userIds: readonly string[]): Promise<Map<string, string>> {
-  const portraits = new Map<string, string>();
-  if (userIds.length === 0) return portraits;
-  const found = await sql<{ name: string; telegram_user_id: string }>`
-    SELECT name, telegram_user_id::text AS telegram_user_id
-    FROM users
-    WHERE id IN (${sql.join(userIds.map((id) => sql`${id}::uuid`))})
-  `.execute(db);
-  for (const row of found.rows) {
-    const name = row.name.trim();
-    const telegramUserId = row.telegram_user_id.trim();
-    if (name.length === 0 || telegramUserId.length === 0) continue;
-    portraits.set(name, telegramUserId);
-  }
-  return portraits;
-}
-
-async function avatarSources(
-  portraits: ReadonlyMap<string, string>,
-  profilePhoto: ReportProfilePhoto | undefined,
-): Promise<Map<string, string>> {
-  const avatars = new Map<string, string>();
-  if (profilePhoto === undefined) return avatars;
-  for (const [name, telegramUserId] of portraits) {
-    const bytes = await profilePhoto(telegramUserId).catch(() => null);
-    if (bytes === null) continue;
-    avatars.set(name, pictureDataUrl(bytes));
-  }
-  return avatars;
 }
 
 function dayTaskFacts(
@@ -1101,6 +1057,20 @@ function pictureStamp(pictures: readonly Buffer[]): string {
   return hash.digest('hex');
 }
 
+function deliveryStamp(delivery: { pictures: readonly Buffer[]; middle: readonly unknown[] }): string {
+  if (delivery.pictures.length > 0) return pictureStamp(delivery.pictures);
+  const hash = createHash('sha256');
+  hash.update(JSON.stringify(delivery.middle));
+  return hash.digest('hex');
+}
+
+function teamCard(
+  delivery: { pictures: readonly Buffer[]; middle: readonly unknown[] } | undefined,
+): delivery is { pictures: readonly Buffer[]; middle: readonly unknown[] } {
+  if (delivery === undefined) return false;
+  return delivery.pictures.length > 0 || delivery.middle.length > 0;
+}
+
 export interface LivingReport {
   messageId: number;
   frames: number | null;
@@ -1242,14 +1212,9 @@ async function placeLivingEdit(
   pictureMemory.set(pictureMemoryKey(input.chatId, input.reportDate), { stamp: input.stamp, frames: input.frames, paintedAt: now });
 }
 
-/** Командный суточный отчёт: шапка, люди и репозитории картинкой. Личный остаётся текстом. */
-async function teamDelivery(
-  documents: readonly ReportDocument[],
-  nowMs: number,
-  profilePhoto: ReportProfilePhoto | undefined,
-): Promise<{ pictures: Buffer[]; middle: unknown[] } | undefined> {
+/** Командный отчёт: таблицы сообщения, как у личного канваса. Личный остаётся текстом. */
+async function teamDelivery(documents: readonly ReportDocument[]): Promise<{ pictures: Buffer[]; middle: unknown[] } | undefined> {
   if (!documents.some((document) => document.audience === 'team')) return undefined;
-  const pictures: Buffer[] = [];
   const middle: unknown[] = [];
   for (const document of documents) {
     if (document.audience !== 'team') continue;
@@ -1260,18 +1225,13 @@ async function teamDelivery(
       if (monday === undefined || friday === undefined) {
         throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'неделя отчёта не дошла до пятницы');
       }
-      const painted = await paintWeekReport(
-        weekReportCard({ ...document, monday, friday, columns: document.weekColumns }),
-        weekPeople({
-          days,
-          projects: document.projects.map((project) => project.name),
-          tasks: weekTasksOf.get(document) ?? [],
-          avatars: await avatarSources(portraitsOf.get(document) ?? new Map(), profilePhoto),
-        }),
-        nowMs,
-      );
-      if (painted === null) return undefined;
-      pictures.push(...painted);
+      const card = weekReportCard({ ...document, monday, friday, columns: document.weekColumns });
+      const people = weekPeople({
+        days,
+        projects: document.projects.map((project) => project.name),
+        tasks: weekTasksOf.get(document) ?? [],
+      });
+      middle.push(...weeklyReportBlocks(card, people));
       continue;
     }
     const card = teamReportCard({
@@ -1286,14 +1246,11 @@ async function teamDelivery(
             projects: document.projects.map((project) => project.name),
             tasks: facts.tasks,
             members: facts.members,
-            avatars: await avatarSources(portraitsOf.get(document) ?? new Map(), profilePhoto),
           });
-    const painted = await paintTeamReport(card, people, nowMs);
-    if (painted === null) return undefined;
-    pictures.push(...painted);
+    middle.push(...dailyReportBlocks(card, people));
   }
-  if (pictures.length === 0 && middle.length === 0) return undefined;
-  return { pictures, middle };
+  if (middle.length === 0) return undefined;
+  return { pictures: [], middle };
 }
 
 /** `/report` в личке или в группе. Текст — проекция фактов, повтор ключа молчит. */
@@ -1302,7 +1259,6 @@ export function createReportCommands(
   logger: Logger,
   clock: Clock,
   render: ReportRenderer,
-  profilePhoto?: ReportProfilePhoto,
   editor?: TeamReportEditor,
 ): ReportCommands {
   return {
@@ -1354,8 +1310,8 @@ export function createReportCommands(
       if (decideLivingMove('team', living !== null) === 'edit') {
         if (living === null || editor === undefined) return null;
         const documents = await documentsOf(db, command.sections, now);
-        const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
-        if (delivery !== undefined && delivery.pictures.length > 0) {
+        const delivery = await teamDelivery(documents);
+        if (teamCard(delivery)) {
           await placeLivingEdit(db, logger, now, {
             living,
             message: messageOf(command.telegramChatId, command.topicId, render(documents), delivery),
@@ -1364,7 +1320,7 @@ export function createReportCommands(
             cause: input.idempotencyKey,
             causationId: null,
             editor,
-            stamp: pictureStamp(delivery.pictures),
+            stamp: deliveryStamp(delivery),
             frames: delivery.pictures.length,
           });
         }
@@ -1373,7 +1329,7 @@ export function createReportCommands(
       const documents = await documentsOf(db, command.sections, now);
       const applied = await commitReport(db, logger, now, command);
       if (!applied) return null;
-      const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+      const delivery = await teamDelivery(documents);
       return messageOf(
         command.telegramChatId,
         command.topicId,
@@ -1390,8 +1346,8 @@ function liveMark(
   reportDate: string,
   delivery: { pictures: Buffer[]; middle: unknown[] } | undefined,
 ): ReportMessage['live'] | undefined {
-  if (delivery === undefined || delivery.pictures.length === 0 || reportDate.length === 0) return undefined;
-  return { chatId, reportDate, frames: delivery.pictures.length, stamp: pictureStamp(delivery.pictures) };
+  if (!teamCard(delivery) || reportDate.length === 0 || delivery === undefined) return undefined;
+  return { chatId, reportDate, frames: delivery.pictures.length, stamp: deliveryStamp(delivery) };
 }
 
 interface SlotRow {
@@ -1412,7 +1368,6 @@ export async function deliverDueReports(
   now: Date,
   render: ReportRenderer,
   send: ReportSender,
-  profilePhoto?: ReportProfilePhoto,
   editor?: TeamReportEditor,
 ): Promise<void> {
   const slots = await sql<SlotRow>`
@@ -1486,7 +1441,7 @@ export async function deliverDueReports(
       if (!applied) continue;
       sent.add(decision.idempotencyKey);
       try {
-        const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+        const delivery = await teamDelivery(documents);
         const message = messageOf(
           decision.telegramChatId,
           decision.topicId,
@@ -1494,7 +1449,7 @@ export async function deliverDueReports(
           delivery,
           liveMark(decision.chatId, decision.date, delivery),
         );
-        if (living !== null && editor !== undefined && delivery !== undefined && delivery.pictures.length > 0) {
+        if (living !== null && editor !== undefined && teamCard(delivery)) {
           const sentId = await scheduledEventId(db, decision.idempotencyKey);
           await placeLivingEdit(db, logger, now, {
             living,
@@ -1504,7 +1459,7 @@ export async function deliverDueReports(
             cause: sentId ?? decision.idempotencyKey,
             causationId: sentId,
             editor,
-            stamp: pictureStamp(delivery.pictures),
+            stamp: deliveryStamp(delivery),
             frames: delivery.pictures.length,
           });
           continue;
@@ -1518,7 +1473,7 @@ export async function deliverDueReports(
             topicId: decision.topicId,
             messageId: outcome.messageId,
             frames,
-            stamp: frames > 0 && delivery !== undefined ? pictureStamp(delivery.pictures) : `text:${decision.date}`,
+            stamp: teamCard(delivery) ? deliveryStamp(delivery) : `text:${decision.date}`,
           });
           continue;
         }
@@ -1588,7 +1543,6 @@ export async function redrawOpenTeamReport(
   causationId: string | null,
   render: ReportRenderer,
   editor: TeamReportEditor,
-  profilePhoto?: ReportProfilePhoto,
 ): Promise<void> {
   const slot = await sql<SlotRow>`
     SELECT id::text AS id, telegram_chat_id, timezone, daily_cron, reports_topic_id FROM chats WHERE id = ${chatId}::uuid
@@ -1615,8 +1569,8 @@ export async function redrawOpenTeamReport(
     ],
     now,
   );
-  const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
-  if (delivery === undefined || delivery.pictures.length === 0) return;
+  const delivery = await teamDelivery(documents);
+  if (!teamCard(delivery)) return;
   const telegramChatId = asText(row.telegram_chat_id, 'telegram_chat_id');
   await placeLivingEdit(db, logger, now, {
     living,
@@ -1626,7 +1580,7 @@ export async function redrawOpenTeamReport(
     cause,
     causationId,
     editor,
-    stamp: pictureStamp(delivery.pictures),
+    stamp: deliveryStamp(delivery),
     frames: delivery.pictures.length,
   });
 }
