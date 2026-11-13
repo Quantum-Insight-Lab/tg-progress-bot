@@ -1,12 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import {
-  CANVAS_PICTURE_INTERVAL_MS,
-  CANVAS_PICTURE_MAX_HEIGHT,
-  CANVAS_PICTURE_WIDTH,
-} from '../config/constants.ts';
+import { CANVAS_PICTURE_INTERVAL_MS, CANVAS_PICTURE_WIDTH } from '../config/constants.ts';
 import type { TopicProjectView } from '../projections/topic-canvas.ts';
 import { GITHUB_LINE_NO_DATA } from '../projections/github-line.ts';
 
@@ -36,8 +31,6 @@ export function headerPictureDue(requested: boolean, previous: string | undefine
   if (requested) return true;
   return previous !== undefined && previous !== next;
 }
-
-const pageCache = new Map<string, { at: number; pages: Buffer[] }>();
 
 /** Прежняя картинка ещё свежая: новую не строим. */
 export function canvasPictureFresh(nowMs: number, paintedAt: number): boolean {
@@ -158,11 +151,6 @@ export function avatarImg(src: string | null): string {
   return `<img class="avatar" alt="" src="${escapeHtml(src)}">`;
 }
 
-export function pictureDataUrl(bytes: Buffer): string {
-  const png = bytes[0] === 0x89 && bytes[1] === 0x50;
-  return `data:${png ? 'image/png' : 'image/jpeg'};base64,${bytes.toString('base64')}`;
-}
-
 export function boardHtml(projects: readonly TopicProjectView[], tempo: number, owner: string, avatar: string | null): string {
   const rows = projects
     .map((project) => {
@@ -175,139 +163,4 @@ export function boardHtml(projects: readonly TopicProjectView[], tempo: number, 
   return page(
     `<div class="top" data-row><div class="who">${avatarImg(avatar)}<div class="owner">${escapeHtml(owner.trim())}</div></div><div class="tempo"><span>темп</span><b>${String(tempo)}</b></div></div>${rows}`,
   );
-}
-
-/** Снимок HTML той же ширины и потолка высоты, что у картинки канваса. Без Chromium — пусто. */
-export async function paintHtml(html: string): Promise<Buffer | null> {
-  const executablePath = process.env.CHROMIUM_PATH?.trim() ?? '';
-  if (executablePath.length === 0) return null;
-  try {
-    const browser = await chromium.launch({
-      executablePath,
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
-    });
-    try {
-      const page = await browser.newPage({ viewport: { width: CANVAS_PICTURE_WIDTH, height: CANVAS_PICTURE_MAX_HEIGHT } });
-      await page.setContent(html, { waitUntil: 'load' });
-      const contentHeight = async (): Promise<number> => {
-        const box = await page.locator('body').boundingBox();
-        return box === null ? 0 : Math.ceil(box.height);
-      };
-      let hidden = 0;
-      let height = await contentHeight();
-      while (height > CANVAS_PICTURE_MAX_HEIGHT) {
-        const removed = (await page.evaluate(`() => {
-          const rows = document.querySelectorAll('[data-row]');
-          const last = rows.item(rows.length - 1);
-          if (last === null || rows.length <= 1) return false;
-          last.remove();
-          return true;
-        }`)) as boolean;
-        if (!removed) break;
-        hidden += 1;
-        height = await contentHeight();
-      }
-      if (hidden > 0) {
-        await page.evaluate(
-          `(count) => {
-            const foot = document.createElement('div');
-            foot.className = 'foot';
-            foot.textContent = 'ещё ' + String(count);
-            document.body.appendChild(foot);
-          }`,
-          hidden,
-        );
-        height = await contentHeight();
-      }
-      const shot = evenPictureHeight(height, CANVAS_PICTURE_WIDTH, CANVAS_PICTURE_MAX_HEIGHT);
-      if (shot < 1) return null;
-      await page.setViewportSize({ width: CANVAS_PICTURE_WIDTH, height: shot });
-      return await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: CANVAS_PICTURE_WIDTH, height: shot } });
-    } finally {
-      await browser.close();
-    }
-  } catch {
-    return null;
-  }
-}
-
-/** Кадры одной вёрстки. Выше потолка — следующие строки отдельной картинкой той же ширины, без «ещё N». */
-export async function paintHtmlPages(html: string, maxHeight: number, nowMs: number): Promise<Buffer[] | null> {
-  const key = `${String(maxHeight)}\n${html}`;
-  const hit = pageCache.get(key);
-  if (hit !== undefined && canvasPictureFresh(nowMs, hit.at)) return hit.pages;
-  const executablePath = process.env.CHROMIUM_PATH?.trim() ?? '';
-  if (executablePath.length === 0) return null;
-  try {
-    const browser = await chromium.launch({
-      executablePath,
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
-    });
-    try {
-      const page = await browser.newPage({ viewport: { width: CANVAS_PICTURE_WIDTH, height: maxHeight } });
-      await page.setContent(html, { waitUntil: 'load' });
-      const contentHeight = async (): Promise<number> => {
-        const box = await page.locator('body').boundingBox();
-        return box === null ? 0 : Math.ceil(box.height);
-      };
-      const capture = async (): Promise<Buffer | null> => {
-        const shot = evenPictureHeight(await contentHeight(), CANVAS_PICTURE_WIDTH, maxHeight);
-        if (shot < 1) return null;
-        await page.setViewportSize({ width: CANVAS_PICTURE_WIDTH, height: shot });
-        return page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: CANVAS_PICTURE_WIDTH, height: shot } });
-      };
-      const height = await contentHeight();
-      const pages: Buffer[] = [];
-      if (height <= maxHeight) {
-        const png = await capture();
-        if (png === null) return null;
-        pages.push(png);
-      } else {
-        const measured = await page.evaluate(() => {
-          const host = globalThis as unknown as {
-            document: { body: object; querySelectorAll: (selector: string) => Iterable<{ getBoundingClientRect: () => { height: number } }> };
-            getComputedStyle: (el: object) => { paddingTop: string; paddingBottom: string; marginTop: string; marginBottom: string };
-          };
-          const body = host.getComputedStyle(host.document.body);
-          const pad = parseFloat(body.paddingTop) + parseFloat(body.paddingBottom);
-          const rows = [...host.document.querySelectorAll('[data-row]')];
-          return {
-            pad,
-            heights: rows.map((el) => {
-              const style = host.getComputedStyle(el);
-              return el.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
-            }),
-          };
-        });
-        const groups = measured.heights.length === 0 ? [] : pictureRowGroups(measured.heights, measured.pad, maxHeight);
-        if (groups.length === 0) {
-          const png = await capture();
-          if (png === null) return null;
-          pages.push(png);
-        }
-        for (const group of groups) {
-          await page.evaluate((keep: number[]) => {
-            const host = globalThis as unknown as {
-              document: { querySelectorAll: (selector: string) => Iterable<{ style: { display: string } }> };
-            };
-            const shown = new Set(keep);
-            let index = 0;
-            for (const row of host.document.querySelectorAll('[data-row]')) {
-              row.style.display = shown.has(index) ? '' : 'none';
-              index += 1;
-            }
-          }, group);
-          const png = await capture();
-          if (png === null) return null;
-          pages.push(png);
-        }
-      }
-      pageCache.set(key, { at: nowMs, pages });
-      return pages;
-    } finally {
-      await browser.close();
-    }
-  } catch {
-    return null;
-  }
 }
