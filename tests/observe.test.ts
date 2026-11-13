@@ -12,6 +12,8 @@ import {
   telegramFailureKind,
   telegramFailureOccurrence,
 } from '../src/domain/shared/observe.ts';
+import { selectGithubReconcileTargets } from '../src/domain/github/reconcile.ts';
+import { isGithubRepositoryId } from '../src/domain/shared/repository-id.ts';
 import { acceptRebuild } from '../src/domain/tasks/rebuild-canvas.ts';
 import { duplicateNoticeKey, recordsDuplicate } from '../src/events/duplicate.ts';
 import { EVENT_TYPES } from '../src/events/index.ts';
@@ -56,6 +58,12 @@ describe('наблюдаемость', () => {
     expect(reconcileIsSilent(new Date(now.getTime() - interval * MIRROR_LAG_INTERVALS - 1), now, interval)).toBe(true);
     expect(noDataShareWarrantsAlert(0, 0)).toBe(false);
     expect(noDataShareWarrantsAlert(2, 1)).toBe(true);
+  });
+
+  it('R-1327 репозиторий Origin сверка GitHub не читает и молчанием не считается', () => {
+    expect(isGithubRepositoryId('42')).toBe(true);
+    expect(isGithubRepositoryId(' r_01m721f0 ')).toBe(false);
+    expect(selectGithubReconcileTargets([{ id: '42' }, { id: 'r_01m721f0' }, { id: 'repo_abc' }]).map((item) => item.id)).toEqual(['42']);
   });
 
   it('INV-23 пересборка — сегодняшний канвас, INV-16 только корень в топике исполнителя', () => {

@@ -357,14 +357,9 @@ describe('напоминание руководителям', () => {
     await Promise.all(opened.splice(0).map((item) => item.close()));
   });
 
-  it('R-330 упоминая руководителей проекта', () => {
-    expect(reviewReminderText(10, [
-      { telegramUserId: '1001', name: 'Аня' },
-      { telegramUserId: '1003', name: 'Вера & Co' },
-    ])).toBe(
-      '10 на подтверждении, <a href="tg://user?id=1001">Аня</a>, <a href="tg://user?id=1003">Вера &amp; Co</a>',
-    );
-    expect(reviewReminderText(10, [])).toBe('10 на подтверждении');
+  it('R-1326 личка называет задачу и исполнителя', () => {
+    expect(reviewReminderText(10, 'На проверке', 'Борис')).toBe('Нужно подтвердить задачу 10 «На проверке» — Борис.');
+    expect(reviewReminderText(10, 'На проверке', '  ')).toBe('Нужно подтвердить задачу 10 «На проверке».');
   });
 
   it('INV-10 напоминание только о REVIEW дольше STALE_DAYS и не чаще того же порога', () => {
@@ -436,39 +431,36 @@ describe('напоминание руководителям', () => {
     })?.idempotencyKey).toBe(reviewRemindedKey(reviewId, projectCalendarDate(twoDaysLater, 'Europe/Moscow')));
   });
 
-  it('INV-10 R-261 бот напоминает в топике исполнителя один раз за два дня', async () => {
+  it('INV-10 R-261 R-1326 бот пишет руководителям в личку один раз за два дня', async () => {
     const handle = await openDb();
     opened.push(handle);
     await seed(handle.db);
-    const sent: { text: string; thread: number | undefined; mode: string | undefined }[] = [];
+    const sent: { chatId: string; text: string; thread: number | undefined }[] = [];
     const api: Pick<Api, 'sendMessage'> = {
-      async sendMessage(_chatId, text, extra) {
-        sent.push({ text, thread: extra?.message_thread_id, mode: extra?.parse_mode });
-        return { message_id: 1, date: 0, chat: { id: 0, type: 'supergroup' } } as Awaited<ReturnType<Api['sendMessage']>>;
+      async sendMessage(chatId, text, extra) {
+        sent.push({ chatId: String(chatId), text, thread: extra?.message_thread_id });
+        return { message_id: 1, date: 0, chat: { id: 0, type: 'private' } } as Awaited<ReturnType<Api['sendMessage']>>;
       },
     };
     const hits: RemindedReview[] = [];
     await remindStaleReviews(handle.db, silentLogger, now, async (hit) => {
       hits.push(hit);
       await sendReviewReminder(api, {
-        chatId: hit.telegramChatId,
-        messageThreadId: hit.topicId,
         taskNumber: hit.taskNumber,
+        title: hit.title,
+        assigneeName: hit.assigneeName,
         leads: hit.leads,
       });
     });
     expect(hits.map((hit) => hit.taskId)).toEqual([reviewId]);
-    expect(hits[0]?.topicId).toBe(topic);
     expect(hits[0]?.leads).toEqual([
       { telegramUserId: '1001', name: 'Аня' },
       { telegramUserId: '1003', name: 'Вера' },
     ]);
+    const text = reviewReminderText(10, 'На проверке', 'Борис');
     expect(sent).toEqual([
-      {
-        text: reviewReminderText(10, hits[0]?.leads ?? []),
-        thread: topic,
-        mode: 'HTML',
-      },
+      { chatId: '1001', text, thread: undefined },
+      { chatId: '1003', text, thread: undefined },
     ]);
     expect(await statusOf(handle.db, reviewId)).toBe(TASK_STATUS_REVIEW);
     const facts = await eventsOf(handle.db, EVENT_TYPES.REVIEW_REMINDED);

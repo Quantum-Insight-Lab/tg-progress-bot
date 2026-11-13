@@ -12,9 +12,12 @@ import { createEventJournal } from './event-journal.ts';
 export interface RemindedReview {
   taskId: string;
   eventId: string;
-  telegramChatId: string;
-  topicId: number;
+  telegramChatId: string | null;
+  topicId: number | null;
   taskNumber: number;
+  title: string;
+  assigneeName: string;
+  /** Руководители проекта, кроме исполнителя этой задачи. */
   leads: readonly { telegramUserId: string; name: string }[];
 }
 
@@ -32,6 +35,7 @@ interface CandidateRow {
   timezone: string;
   topic_id: string | null;
   telegram_chat_id: string | null;
+  assignee_name: string;
 }
 
 interface MarkRow {
@@ -96,9 +100,11 @@ async function candidates(db: Kysely<Database> | Transaction<Database>): Promise
            tasks.completed_at,
            projects.timezone,
            project_members.topic_id::text AS topic_id,
-           chats.telegram_chat_id::text AS telegram_chat_id
+           chats.telegram_chat_id::text AS telegram_chat_id,
+           assignee.name AS assignee_name
     FROM tasks
     JOIN projects ON projects.id = tasks.project_id
+    JOIN users AS assignee ON assignee.id = tasks.assignee_id
     JOIN project_members
       ON project_members.project_id = tasks.project_id
      AND project_members.user_id = tasks.assignee_id
@@ -147,9 +153,11 @@ async function lockTask(trx: Transaction<Database>, taskId: string): Promise<Can
            tasks.completed_at,
            projects.timezone,
            project_members.topic_id::text AS topic_id,
-           chats.telegram_chat_id::text AS telegram_chat_id
+           chats.telegram_chat_id::text AS telegram_chat_id,
+           assignee.name AS assignee_name
     FROM tasks
     JOIN projects ON projects.id = tasks.project_id
+    JOIN users AS assignee ON assignee.id = tasks.assignee_id
     JOIN project_members
       ON project_members.project_id = tasks.project_id
      AND project_members.user_id = tasks.assignee_id
@@ -166,7 +174,6 @@ async function remindOne(db: Kysely<Database>, logger: Logger, taskId: string, n
     if (row === null) return null;
     const topic = topicId(row.topic_id);
     const chatId = row.telegram_chat_id;
-    if (topic === null || chatId === null || chatId.length === 0) return null;
     const task = taskOf(row);
     const leads = await leadsOf(trx, task.projectId);
     const decision = decideReviewReminder({
@@ -201,17 +208,21 @@ async function remindOne(db: Kysely<Database>, logger: Logger, taskId: string, n
     return {
       taskId: task.id,
       eventId: recorded.eventId,
-      telegramChatId: chatId,
+      telegramChatId: chatId !== null && chatId.length > 0 ? chatId : null,
       topicId: topic,
       taskNumber: task.number,
-      leads: leads.map((lead) => ({ telegramUserId: lead.telegram_user_id, name: lead.name })),
+      title: task.title,
+      assigneeName: row.assignee_name,
+      leads: leads
+        .filter((lead) => lead.id !== task.assigneeId)
+        .map((lead) => ({ telegramUserId: lead.telegram_user_id, name: lead.name })),
     };
   });
 }
 
 /**
  * A-29 по всем `REVIEW`. Сбой одной задачи не отменяет остальные, затем всплывает.
- * Без топика исполнителя напоминание некуда писать.
+ * Личка руководителя не требует топика исполнителя.
  */
 export async function remindStaleReviews(
   db: Kysely<Database>,
