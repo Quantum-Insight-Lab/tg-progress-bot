@@ -540,7 +540,7 @@ describe('R-1260 R-1263 карточка в час рассылки', () => {
     await deliverDueReports(quiet.db, silentLogger, atHour, renderReportDocuments, async () => {
       sent.push(1);
       return 501;
-    }, undefined, editorOf(edits, discards));
+    }, editorOf(edits, discards));
     expect(sent).toEqual([]);
     expect(discards).toEqual([]);
     expect(edits).toEqual([77]);
@@ -567,7 +567,7 @@ describe('R-1260 R-1263 карточка в час рассылки', () => {
     await deliverDueReports(loud.db, silentLogger, atHour, renderReportDocuments, async () => {
       againSent.push(1);
       return 88;
-    }, undefined, editorOf(againEdits, againDiscards));
+    }, editorOf(againEdits, againDiscards));
     expect(againEdits).toEqual([]);
     expect(againDiscards).toEqual([77]);
     expect(againSent).toEqual([1]);
