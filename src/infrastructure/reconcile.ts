@@ -7,6 +7,7 @@ import {
   publishGithubReconciled,
   reconcileIdempotencyKey,
   reconcileIsDue,
+  selectGithubReconcileTargets,
   RECONCILE_FACT_COMMIT,
   RECONCILE_FACT_DEFAULT_BRANCH_CI,
   RECONCILE_FACT_ISSUE,
@@ -342,7 +343,7 @@ export async function reconcileGithubMirror(
   onRestored?: (repositoryId: string, restoredFacts: number) => Promise<void>,
   onReportFacts?: (repositoryId: string) => Promise<void>,
 ): Promise<void> {
-  const repositories = await repositoriesOf(db);
+  const repositories = selectGithubReconcileTargets(await repositoriesOf(db));
   const runs = await lastRuns(db);
   const failures: unknown[] = [];
   for (const repository of repositories) {

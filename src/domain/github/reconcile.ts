@@ -5,6 +5,7 @@ import { commitFields, commitKeptInTail } from './commit.ts';
 import { defineIssue, ISSUE_STATE_OPEN, type IssueState, type IssueStateReason } from './issue.ts';
 import { issueAssigneeSet } from './issue-assignee.ts';
 import { pullRequestFields, type PullRequestState } from './pull-request.ts';
+import { isGithubRepositoryId } from '../shared/repository-id.ts';
 import { githubRepositoryId } from './repository.ts';
 
 /** Опрос догоняет пропуск. Повтор того же прогона второе событие не пишет. */
@@ -381,6 +382,18 @@ export function missedMirrorFacts(
     });
   }
   return missed;
+}
+
+/**
+ * Сверка через GitHub App. Репозиторий Origin в установку GitHub не входит:
+ * пропуск — не сбой и не повод писать, что сверка молчит.
+ */
+export function selectGithubReconcileTargets<T extends { id: string }>(repositories: readonly T[]): T[] {
+  const selected: T[] = [];
+  for (const repository of repositories) {
+    if (isGithubRepositoryId(repository.id)) selected.push(repository);
+  }
+  return selected;
 }
 
 /** Ключ `github.reconciled`: репозиторий и момент старта прогона. */

@@ -45,7 +45,7 @@ describe('единственный клиент Telegram', () => {
       },
     } satisfies Pick<Api, 'sendMessage'>;
     await sendBlockerQuestion(api, { chatId: '-100', messageThreadId: 7, taskNumber: 1, title: 'Сигнал', day: 3, projectName: 'Альфа' });
-    await sendReviewReminder(api, { chatId: '-100', messageThreadId: 7, taskNumber: 1, leads: [] });
+    await sendReviewReminder(api, { taskNumber: 1, title: 'Сигнал', assigneeName: 'Борис', leads: [{ telegramUserId: '1001' }] });
     expect(sent).toEqual([false, false]);
   });
 

@@ -205,7 +205,7 @@ let running: RunningProcess | undefined;
 /**
  * Один процесс backend: webhook Telegram, планировщик актов системы, Progress Engine.
  * Слот A-28 переводит застоявшуюся задачу в `BLOCKED` и спрашивает исполнителя.
- * Слот A-29 напоминает руководителям о задаче на подтверждении.
+ * Слот A-29 напоминает руководителям в личку о задаче другого участника на подтверждении.
  * Слот A-30 переносит незакрытые задачи на канвас новых суток.
  * Слот A-31 выставляет канвас на сегодня.
  * Слот A-32 снимает снимок доли на календарные сутки проекта.
@@ -669,9 +669,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     remindReviews = (now) =>
       remindStaleReviews(database, logger, now, async (hit) => {
         await sendReviewReminder(bot.api, {
-          chatId: hit.telegramChatId,
-          messageThreadId: hit.topicId,
           taskNumber: hit.taskNumber,
+          title: hit.title,
+          assigneeName: hit.assigneeName,
           leads: hit.leads,
         });
       });

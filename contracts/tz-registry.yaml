@@ -1645,3 +1645,6 @@ atoms:
   R-1323: { kind: view, scope: R-001 }
   R-1324: { kind: view, scope: R-001 }
   R-1325: { kind: view, scope: R-001 }
+  # §6 напоминание руководителю в личку; сверка Origin не алерт
+  R-1326: { kind: view, scope: R-322 }
+  R-1327: { kind: view, scope: R-001 }
