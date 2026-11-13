@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { CANVAS_MARK_REVIEW } from '../src/config/constants.ts';
 import { dailyReportBlocks, weeklyReportBlocks } from '../src/projections/report-message.ts';
+import { statusRingBlocks } from '../src/telegram/canvas-status-ring.ts';
 import type { DayPeopleView } from '../src/projections/day-people.ts';
 import type { TeamReportCard } from '../src/projections/team-report-card.ts';
 import type { WeekReportCard } from '../src/projections/week-report-card.ts';
@@ -60,6 +62,9 @@ describe('командный отчёт таблицами сообщения', 
     expect(raw).toContain('Сделано');
     expect(raw).toContain('🟢');
     expect(raw).not.toContain('✅');
+    const sent = JSON.stringify(statusRingBlocks({ blocks }));
+    expect(sent).toContain(CANVAS_MARK_REVIEW);
+    expect(sent).toContain('custom_emoji');
     expect(raw).toContain('Git');
     expect(raw).toContain('часы 17');
   });

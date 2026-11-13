@@ -2,6 +2,7 @@ import type { Api, Bot } from 'grammy';
 import type { ReportCommands, ReportDocument, ReportMessage } from '../domain/projects/deliver-report.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import { dailyReport, type DailyReportView } from '../projections/daily-report.ts';
+import { customEmojiRejected, statusRingBlocks } from './canvas-status-ring.ts';
 import { telegramApiStarted, traceDirectTelegramCall, traceHandler, traceRefusal, type TelegramApiBody } from './update-log.ts';
 
 /** Группа ещё не привязана — командного отчёта нет. */
@@ -151,9 +152,26 @@ async function postReportPictures(
   pictures: readonly Buffer[],
   middle: readonly unknown[],
 ): Promise<number | null> {
+  const plain = reportMessageBlocks(pictures.length, middle);
+  const rings = statusRingBlocks(plain);
+  try {
+    return await postReportForm(token, method, fields, pictures, rings);
+  } catch (error) {
+    if (rings === plain || !customEmojiRejected(error)) throw error;
+    return await postReportForm(token, method, fields, pictures, plain);
+  }
+}
+
+async function postReportForm(
+  token: string,
+  method: 'sendRichMessage' | 'editMessageText',
+  fields: Record<string, string>,
+  pictures: readonly Buffer[],
+  rich: { blocks: unknown[] },
+): Promise<number | null> {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) form.append(key, value);
-  form.append('rich_message', JSON.stringify(reportMessageBlocks(pictures.length, middle)));
+  form.append('rich_message', JSON.stringify(rich));
   if (method === 'sendRichMessage') form.append('disable_notification', 'true');
   pictures.forEach((picture, index) => {
     form.append(`shot${String(index)}`, new Blob([new Uint8Array(picture)]), `shot${String(index)}.png`);
