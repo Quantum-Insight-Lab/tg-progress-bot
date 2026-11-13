@@ -34,6 +34,20 @@ export const TASK_TRANSITION_CANCEL = 'cancel';
 /** Застой: `IN_PROGRESS` без галочки дольше порога уходит в `BLOCKED`. */
 export const TASK_TRANSITION_STALE = 'stale';
 
+/** «Добавить блокер»: человек сам переводит задачу из работы или плана в `BLOCKED`. */
+export const TASK_TRANSITION_BLOCK = 'block';
+
+/** К этим статусам кнопка «Добавить блокер» ставит блокер. */
+export const BLOCKER_ADD_STATUSES = [TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED] as const;
+
+/** Задача ещё не в `BLOCKED` и не закрыта: к ней можно добавить блокер. */
+export function blockerCanBeAdded(status: TaskStatus): boolean {
+  for (const allowed of BLOCKER_ADD_STATUSES) {
+    if (status === allowed) return true;
+  }
+  return false;
+}
+
 /** «Нет блокера»: задача возвращается из `BLOCKED` в `IN_PROGRESS`. */
 export const TASK_TRANSITION_NO_BLOCKER = 'noblock';
 
@@ -73,6 +87,8 @@ const TASK_TRANSITIONS: readonly TransitionRow[] = [
   { act: TASK_TRANSITION_CANCEL, from: TASK_STATUS_BLOCKED, to: TASK_STATUS_CANCELLED },
   { act: TASK_TRANSITION_CANCEL, from: TASK_STATUS_REVIEW, to: TASK_STATUS_CANCELLED },
   { act: TASK_TRANSITION_STALE, from: TASK_STATUS_IN_PROGRESS, to: TASK_STATUS_BLOCKED },
+  { act: TASK_TRANSITION_BLOCK, from: TASK_STATUS_IN_PROGRESS, to: TASK_STATUS_BLOCKED },
+  { act: TASK_TRANSITION_BLOCK, from: TASK_STATUS_PLANNED, to: TASK_STATUS_BLOCKED },
   { act: TASK_TRANSITION_NO_BLOCKER, from: TASK_STATUS_BLOCKED, to: TASK_STATUS_IN_PROGRESS },
 ];
 

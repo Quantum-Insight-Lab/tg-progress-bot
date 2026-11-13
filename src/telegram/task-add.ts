@@ -8,6 +8,7 @@ import {
   forgetTaskAddPrompt,
   rememberTaskAddChoice,
   rememberTaskAddPrompt,
+  type TaskAddPrompt,
 } from '../infrastructure/task-add-prompt.ts';
 import { ADD_TASK_DATA, ADD_TASK_PROMPT } from '../projections/tasks-block.ts';
 import { rememberTopicSpeech } from '../infrastructure/topic-speech.ts';
@@ -72,6 +73,16 @@ export function taskAddDeleteOrder(
 /** Формулировка уже принята, человек выбирает проект. Следующий текст задачей не становится. */
 export function taskAddChoosingProject(title: string | null): boolean {
   return (title ?? '').trim().length > 0;
+}
+
+/**
+ * Это сообщение сотрётся: формулировка задачи или причина блокера.
+ * Пока человек ещё выбирает проект или задачу, реплика в топике остаётся речью.
+ */
+export function taskAddErasesSpeech(prompt: Pick<TaskAddPrompt, 'purpose' | 'title' | 'taskId'> | null): boolean {
+  if (prompt === null) return false;
+  if (prompt.purpose === 'blocker') return prompt.taskId !== null;
+  return !taskAddChoosingProject(prompt.title);
 }
 
 function wait(ms: number): Promise<void> {
@@ -140,8 +151,9 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
         notice = { text: TASK_OWN_TOPIC };
         return;
       }
+      const previousPrompt = await findTaskAddPrompt(db, String(chatId), topicId, String(from.id));
       const sent = await ctx.api.sendMessage(chatId, ADD_TASK_PROMPT, { message_thread_id: topicId });
-      const previous = await rememberTaskAddPrompt(db, {
+      await rememberTaskAddPrompt(db, {
         telegramChatId: String(chatId),
         topicId,
         telegramUserId: String(from.id),
@@ -149,8 +161,13 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
         promptMessageId: sent.message_id,
         canvasMessageId: messageId,
       });
-      if (previous !== null && previous !== sent.message_id) {
-        await ctx.api.deleteMessage(chatId, previous).catch(() => undefined);
+      if (previousPrompt !== null) {
+        const seen = new Set<number>();
+        for (const id of [previousPrompt.promptMessageId, previousPrompt.pickerMessageId]) {
+          if (id === null || id === sent.message_id || id === messageId || seen.has(id)) continue;
+          seen.add(id);
+          await ctx.api.deleteMessage(chatId, id).catch(() => undefined);
+        }
       }
     } finally {
       await ctx.answerCallbackQuery(notice);
@@ -167,7 +184,7 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
       return;
     }
     const prompt = await findTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
-    if (prompt === null || taskAddChoosingProject(prompt.title)) {
+    if (prompt === null || prompt.purpose === 'blocker' || taskAddChoosingProject(prompt.title)) {
       await next();
       return;
     }

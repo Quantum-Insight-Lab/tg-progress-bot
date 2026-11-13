@@ -1,7 +1,7 @@
 import { InlineKeyboard, type Api } from 'grammy';
 import type { CanvasRichMessage, CanvasTasksCell } from '../projections/canvas-message.ts';
 import { BLOCKER_REASON_MARK } from '../projections/blockers-block.ts';
-import { ADD_TASK_DATA, ADD_TASK_LABEL, CANVAS_SETTINGS_DATA, CANVAS_SETTINGS_LABEL } from '../projections/tasks-block.ts';
+import { ADD_BLOCKER_DATA, ADD_BLOCKER_LABEL, ADD_TASK_DATA, ADD_TASK_LABEL } from '../projections/tasks-block.ts';
 import { silenceGroupPayload } from './bot.ts';
 import { customEmojiRejected, statusRingBlocks } from './canvas-status-ring.ts';
 import { telegramApiStarted, traceDirectTelegramCall, type TelegramApiBody } from './update-log.ts';
@@ -174,14 +174,14 @@ function assertNoChecklist(message: CanvasRichMessage): void {
   }
 }
 
-/** Под сообщением канваса: «Добавить задачу» и «Настройки». */
+/** Под сообщением канваса: «Добавить задачу» и «Добавить блокер». Настройки — команда `/settings`. */
 export function canvasAddTaskKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text(ADD_TASK_LABEL, ADD_TASK_DATA).text(CANVAS_SETTINGS_LABEL, CANVAS_SETTINGS_DATA);
+  return new InlineKeyboard().text(ADD_TASK_LABEL, ADD_TASK_DATA).text(ADD_BLOCKER_LABEL, ADD_BLOCKER_DATA);
 }
 
 /**
  * B-6. Канвас уходит методом `sendRichMessage` в топик (`message_thread_id`).
- * `sendChecklist` не вызывается. Под сообщением одна кнопка «Добавить задачу».
+ * `sendChecklist` не вызывается. Под сообщением «Добавить задачу» и «Добавить блокер».
  */
 async function sendRich(
   api: Pick<Api, 'sendRichMessage'>,
@@ -280,7 +280,7 @@ async function postRichOnce(
       inline_keyboard: [
         [
           { text: ADD_TASK_LABEL, callback_data: ADD_TASK_DATA },
-          { text: CANVAS_SETTINGS_LABEL, callback_data: CANVAS_SETTINGS_DATA },
+          { text: ADD_BLOCKER_LABEL, callback_data: ADD_BLOCKER_DATA },
         ],
       ],
     }),

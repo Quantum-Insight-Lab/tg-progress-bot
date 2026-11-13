@@ -53,7 +53,10 @@ import {
   type NoBlockerPress,
   type NoBlockerResult,
 } from '../domain/tasks/blocker-answer.ts';
-import { publishBlockerDetected, type BlockerDetectStore } from '../domain/tasks/detect-blocker.ts';
+import { publishTaskBlocker } from '../domain/tasks/add-blocker.ts';
+import { blockerDetectedKey, publishBlockerDetected, type BlockerDetectStore } from '../domain/tasks/detect-blocker.ts';
+import { projectCalendarDate } from '../domain/shared/project-time.ts';
+import { taskCanvasDay } from '../domain/tasks/task-day.ts';
 import type { TaskPriority } from '../domain/tasks/status.ts';
 import { defineTask, type Task } from '../domain/tasks/task.ts';
 import { closesBlockerOnExit } from '../domain/tasks/transition.ts';
@@ -684,6 +687,77 @@ function answerStore(trx: Transaction<Database>): BlockerAnswerStore {
       return writeStatus(trx, task, from);
     },
   };
+}
+
+/** «Добавить блокер»: статус `BLOCKED`, причина и оба события — одной транзакцией. */
+export async function commitAddedBlocker(
+  db: Kysely<Database>,
+  logger: Logger,
+  clock: Clock,
+  input: { taskId: string; projectId: string; assigneeTelegramUserId: string; reason: string; declaredKey: string },
+): Promise<{ applied: boolean; eventId: string; projectId: string; assigneeId: string }> {
+  return db.transaction().execute(async (trx) => {
+    const found = await sql<{
+      id: string;
+      project_id: string;
+      number: number | string;
+      title: string;
+      status: string;
+      priority: string;
+      assignee_id: string;
+      created_at: Date | string;
+      updated_at: Date | string;
+      completed_at: Date | string | null;
+      timezone: string;
+      telegram_user_id: string;
+    }>`
+      SELECT tasks.id::text AS id,
+             tasks.project_id::text AS project_id,
+             tasks.number,
+             tasks.title,
+             tasks.status,
+             tasks.priority,
+             tasks.assignee_id::text AS assignee_id,
+             tasks.created_at,
+             tasks.updated_at,
+             tasks.completed_at,
+             projects.timezone,
+             users.telegram_user_id::text AS telegram_user_id
+      FROM tasks
+      JOIN projects ON projects.id = tasks.project_id
+      JOIN users ON users.id = tasks.assignee_id
+      WHERE tasks.id = ${input.taskId}::uuid
+      FOR UPDATE OF tasks
+    `.execute(trx);
+    const row = found.rows[0];
+    if (row === undefined || row.project_id !== input.projectId || row.telegram_user_id !== input.assigneeTelegramUserId) {
+      throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
+    }
+    const open = await trx
+      .selectFrom('blockers')
+      .select('id')
+      .where('task_id', '=', row.id)
+      .where('resolved_at', 'is', null)
+      .executeTakeFirst();
+    const task = taskFromRow(row);
+    if (open !== undefined) {
+      return { applied: false, eventId: open.id, projectId: task.projectId, assigneeId: task.assigneeId };
+    }
+    const now = clock.now();
+    const createdAt = row.created_at instanceof Date ? row.created_at : new Date(row.created_at);
+    const today = projectCalendarDate(now, row.timezone);
+    const published = await publishTaskBlocker(detectStore(trx), createEventJournal(trx, logger), {
+      task,
+      blockerId: randomUUID(),
+      reason: input.reason,
+      actorId: task.assigneeId,
+      day: taskCanvasDay(projectCalendarDate(createdAt, row.timezone), today),
+      detectedKey: blockerDetectedKey(task.id, today),
+      declaredKey: input.declaredKey,
+      occurredAt: now,
+    });
+    return { ...published, projectId: task.projectId, assigneeId: task.assigneeId };
+  });
 }
 
 /** Причина блокера и «нет блокера»: правка и событие коммитятся одной транзакцией. */

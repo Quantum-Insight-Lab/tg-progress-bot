@@ -226,6 +226,9 @@ export interface TaskAddPromptsTable {
   canvas_message_id: string | null;
   title: string | null;
   picker_message_id: string | null;
+  /** `task` — формулировка новой задачи, `blocker` — причина к выбранной задаче. */
+  purpose: string;
+  task_id: string | null;
 }
 
 export interface Database {

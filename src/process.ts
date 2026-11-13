@@ -90,6 +90,7 @@ import { telegramProfilePhoto } from './telegram/profile-photo.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
 import { prepareTopicCanvas } from './telegram/canvas-fit.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
+import { attachBlockerAdd } from './telegram/blocker-add.ts';
 import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
 import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
 import { canvasRetryAfter, createCanvasFollow } from './telegram/canvas-follow.ts';
@@ -586,6 +587,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     };
     const taskActions = createTaskActions(config.db, logger, config.clock);
     attachTaskAdd(bot, config.db, taskActions, redrawTaskCanvas);
+    attachBlockerAdd(bot, database, logger, config.clock, redrawTaskCanvas);
     attachTaskCommand(bot, taskActions, redrawTaskCanvas, {
       async pendingTitle(input) {
         if (input.topicId === undefined) return null;

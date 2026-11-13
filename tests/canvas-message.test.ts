@@ -173,7 +173,7 @@ describe('B-6 канвас уходит в топик', () => {
     expect(payload.reply_markup).toEqual({
       inline_keyboard: [[
         { text: 'Добавить задачу', callback_data: 'task:add' },
-        { text: '🔐 Настройки', callback_data: 'canvas:settings' },
+        { text: 'Добавить блокер', callback_data: 'blocker:add' },
       ]],
     });
     expect(payload).not.toHaveProperty('text');
@@ -201,15 +201,16 @@ describe('B-6 канвас уходит в топик', () => {
     expect(JSON.stringify(calls[0]?.payload)).not.toContain('checklist');
   });
 
-  it('R-598 R-1037 R-1122 под канвасом «Добавить задачу» и «🔐 Настройки»', async () => {
+  it('R-598 R-1037 R-1323 R-1324 под канвасом «Добавить задачу» и «Добавить блокер»', async () => {
     await sendCanvasMessage(bot.api, { chatId: '-1001', messageThreadId: 42 }, taskParagraph);
     const payload = fieldsOf(calls[0]?.payload);
     expect(payload.reply_markup).toEqual({
       inline_keyboard: [[
         { text: 'Добавить задачу', callback_data: 'task:add' },
-        { text: '🔐 Настройки', callback_data: 'canvas:settings' },
+        { text: 'Добавить блокер', callback_data: 'blocker:add' },
       ]],
     });
+    expect(JSON.stringify(payload.reply_markup)).not.toContain('canvas:settings');
     expect(JSON.stringify(payload.rich_message)).not.toContain('Добавить задачу');
     expect(calls.some((call) => call.method === 'sendMessage')).toBe(false);
   });
@@ -224,7 +225,7 @@ describe('B-6 канвас уходит в топик', () => {
     expect(payload.reply_markup).toEqual({
       inline_keyboard: [[
         { text: 'Добавить задачу', callback_data: 'task:add' },
-        { text: '🔐 Настройки', callback_data: 'canvas:settings' },
+        { text: 'Добавить блокер', callback_data: 'blocker:add' },
       ]],
     });
   });
