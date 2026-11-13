@@ -539,7 +539,7 @@ describe('канвас топика', () => {
     expect(rings).toContain('⚙️');
   });
 
-  it('R-1300 R-1301 остаток и хвост: рост жирный, минус и ноль обычные, нет снимка — прочерк', () => {
+  it('R-1300 R-1301 R-1314 остаток и хвост: +6 жирный, −2 и 0 обычные, нет снимка — прочерк', () => {
     const grown = project({
       projectName: 'conveyor',
       share: { completed: 10, remaining: 41, ratio: 10 / 51 },

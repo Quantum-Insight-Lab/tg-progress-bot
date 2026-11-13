@@ -1,5 +1,6 @@
 import { MINUTES_PER_HOUR, REPORT_NEXT_TASKS, STALE_DAYS } from '../config/constants.ts';
-import { teamReportCard, type TeamReportBar, type TeamReportHeader, type TeamReportInput, type TeamReportRepo } from './team-report-card.ts';
+import { hourCaption } from './day-people.ts';
+import { teamReportCard, type ReportProjectRow, type TeamReportBar, type TeamReportHeader, type TeamReportInput, type TeamReportRepo } from './team-report-card.ts';
 
 const WEEKDAY_LABELS = ['пн', 'вт', 'ср', 'чт', 'пт'] as const;
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -7,7 +8,9 @@ const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** Шапка пятничного отчёта и строки репозиториев. Карточки проектов сюда не входят. */
 export interface WeekReportCard {
   range: string;
+  clock: string | null;
   share: TeamReportHeader['share'];
+  projects: readonly ReportProjectRow[];
   labels: readonly string[];
   columns: readonly number[];
   bars: readonly TeamReportBar[];
@@ -37,7 +40,9 @@ export function weekReportCard(input: TeamReportInput & { monday: string; friday
   const card = teamReportCard(input);
   return {
     range: weekRangeLabel(input.monday, input.friday),
+    clock: card.header.clock,
     share: card.header.share,
+    projects: card.projects,
     labels: WEEKDAY_LABELS,
     columns: input.columns,
     bars: card.bars,
@@ -69,6 +74,10 @@ export interface WeekTaskFact {
   confirmed: boolean;
   blocked: boolean;
   actionDates: readonly string[];
+  /** Часы местных суток, в которые были действия. Нет списка — строки часов нет. */
+  actionHours?: readonly number[];
+  /** Календарные дни в текущем статусе. Нет числа — берётся `day`. */
+  statusDay?: number;
   wait: number | null;
   /** Руководитель проекта этой задачи. Подтверждения он не ждёт. */
   lead: boolean;
@@ -85,6 +94,10 @@ export interface WeekPersonCard {
   confirmed: number;
   created: number;
   blocked: number;
+  /** Действия по пн–пт. Ноль в таблице «По дням» — прочерк. */
+  counts: readonly number[];
+  /** «часы 10–23, пик 20». Нет часов — null. */
+  hours: string | null;
   blockedWord: string;
   longest: { title: string; day: number; warn: boolean } | null;
   blockedReasons: readonly string[];
@@ -94,10 +107,19 @@ export interface WeekPersonCard {
 }
 
 /** Карточки людей под шапкой недели. Нет людей — карточек нет. */
+/** Строка «Внимание» недели. */
+export interface WeekAttentionRow {
+  kind: 'blocked' | 'review';
+  headline: string;
+  detail: string;
+  days: number;
+}
+
 export interface WeekPeopleView {
   cards: readonly WeekPersonCard[];
   legend: string | null;
   quiet: string | null;
+  attention: readonly WeekAttentionRow[];
 }
 
 interface PersonFold {
@@ -110,6 +132,8 @@ interface PersonFold {
   blocked: number;
   standing: { title: string; status: string; day: number; reason: string | null }[];
   blocks: { day: number; reason: string | null }[];
+  openBlocks: { title: string; day: number; reason: string | null }[];
+  hours: number[];
   waits: number[];
   moved: boolean;
 }
@@ -211,12 +235,19 @@ function foldTasks(tasks: readonly WeekTaskFact[]): PersonFold[] {
         blocked: 0,
         standing: [],
         blocks: [],
+        openBlocks: [],
+        hours: [],
         waits: [],
         moved: false,
       };
       people.set(name, person);
     }
     for (const date of task.actionDates) person.actions.set(date, (person.actions.get(date) ?? 0) + 1);
+    person.hours.push(...(task.actionHours ?? []));
+    if (task.status === BLOCKED && task.title.trim().length > 0) {
+      const reason = task.reason?.trim() ?? '';
+      person.openBlocks.push({ title: task.title.trim(), day: task.statusDay ?? task.day, reason: reason.length === 0 ? null : reason });
+    }
     if (task.actionDates.length > 0) person.moved = true;
     if (task.created) person.created += 1;
     if (task.confirmed) person.confirmed += 1;
@@ -258,6 +289,8 @@ function cardOf(person: PersonFold, days: readonly string[], avatars: ReadonlyMa
     confirmed: person.confirmed,
     created: person.created,
     blocked: person.blocked,
+    counts,
+    hours: hourCaption(person.hours),
     blockedWord: blockWord(person.blocked),
     longest:
       longest === null
@@ -278,7 +311,16 @@ export function weekPeople(input: {
   avatars?: ReadonlyMap<string, string>;
 }): WeekPeopleView {
   if (input.days.length !== WEEKDAY_LABELS.length) throw new Error('дни недели — пн вт ср чт пт');
-  const people = foldTasks(input.tasks).filter((person) => person.moved || person.standing.length > 0);
+  const people = foldTasks(input.tasks).filter(
+    (person) =>
+      person.moved ||
+      person.confirmed > 0 ||
+      person.created > 0 ||
+      person.blocked > 0 ||
+      person.openBlocks.length > 0 ||
+      person.waits.length > 0 ||
+      person.standing.some((task) => task.status === IN_PROGRESS || task.status === BLOCKED),
+  );
   const counted = (person: PersonFold): number => {
     let actions = 0;
     for (const date of input.days) actions += person.actions.get(date) ?? 0;
@@ -296,5 +338,29 @@ export function weekPeople(input: {
     cards,
     legend: cards.length === 0 ? null : LEGEND,
     quiet: cards.length === 0 || quiet.length === 0 ? null : `без движения: ${quiet.join(' · ')}`,
+    attention: attentionOf(people),
   };
+}
+
+function attentionOf(people: readonly PersonFold[]): WeekAttentionRow[] {
+  const blocked: WeekAttentionRow[] = [];
+  const review: WeekAttentionRow[] = [];
+  for (const person of people) {
+    for (const block of person.openBlocks) {
+      if (block.title.length === 0) continue;
+      blocked.push({
+        kind: 'blocked',
+        headline: block.reason === null ? block.title : `«${block.reason}»`,
+        detail: `${block.title} · ${person.name}`,
+        days: block.day,
+      });
+    }
+    const hours = waitHours(person.waits);
+    if (hours === null) continue;
+    review.push({ kind: 'review', headline: `ждал подтверждения в среднем ${String(hours)} ч`, detail: person.name, days: Math.floor(hours / 24) });
+  }
+  const byDays = (left: WeekAttentionRow, right: WeekAttentionRow): number => right.days - left.days || left.detail.localeCompare(right.detail, 'ru');
+  blocked.sort(byDays);
+  review.sort(byDays);
+  return [...blocked, ...review];
 }

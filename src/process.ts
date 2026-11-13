@@ -83,7 +83,7 @@ import { attachGithubLogin, deliverGithubLoginPrompt, ORIGIN_LOGIN_ASK } from '.
 import { attachParticipants } from './telegram/members.ts';
 import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
-import { editCanvasMessage, pinCanvasMessage, rememberPressedCanvasPhotos, sendCanvasMessage } from './telegram/canvas-message.ts';
+import { botPinnedNotice, editCanvasMessage, pinCanvasMessage, rememberPressedCanvasPhotos, sendCanvasMessage } from './telegram/canvas-message.ts';
 import { createCanvasRefresh } from './telegram/canvas-refresh.ts';
 import type { CanvasRichMessage } from './projections/canvas-message.ts';
 import { telegramProfilePhoto } from './telegram/profile-photo.ts';
@@ -227,6 +227,15 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   bindTelegramFailure((input) => {
     if (config.db === undefined) return Promise.resolve();
     return observeTelegramFailure(config.db, logger, config.clock.now(), { ...input, scope: telegramFailureScope(config.clock.now()) });
+  });
+  bot.use(async (ctx, next) => {
+    if (!botPinnedNotice(ctx.message, ctx.me.id)) {
+      await next();
+      return;
+    }
+    await ctx.deleteMessage().catch((error: unknown) => {
+      logger.warn('canvas.pin_notice', { chatId: String(ctx.chat?.id ?? ''), messageId: ctx.message?.message_id ?? null }, error);
+    });
   });
   bot.use((ctx, next) => {
     rememberPressedCanvasPhotos(ctx.callbackQuery?.message, ctx.chat?.id);

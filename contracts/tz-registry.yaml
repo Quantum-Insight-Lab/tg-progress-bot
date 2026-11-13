@@ -1619,3 +1619,25 @@ atoms:
   R-1302: { kind: view, scope: R-001 }
   # §6 последнее сообщение канваса закреплено
   R-1303: { kind: view, scope: R-001 }
+  # §7 сутки таблицами, как личный канвас; «Git» вместо «GitHub»; «7 дн.» — новые минус закрытые
+  R-1304: { kind: view, scope: R-001 }
+  R-1305: { kind: view, scope: R-001 }
+  R-1306: { kind: view, scope: R-001 }
+  R-1307: { kind: view, scope: R-001 }
+  R-1308: { kind: view, scope: R-001 }
+  R-1309: { kind: view, scope: R-001 }
+  R-1310: { kind: view, scope: R-001 }
+  R-1311: { kind: view, scope: R-001 }
+  R-1312: { kind: view, scope: R-001 }
+  R-1313: { kind: view, scope: R-001 }
+  R-1314: { kind: view, scope: R-001 }
+  # §7 карточка недели таблицами
+  R-1315: { kind: view, scope: R-001 }
+  R-1316: { kind: view, scope: R-001 }
+  R-1317: { kind: view, scope: R-001 }
+  R-1318: { kind: view, scope: R-001 }
+  R-1319: { kind: view, scope: R-001 }
+  R-1320: { kind: view, scope: R-001 }
+  R-1321: { kind: view, scope: R-001 }
+  # §6 служебное сообщение о закреплении канваса удаляется
+  R-1322: { kind: view, scope: R-001 }

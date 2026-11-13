@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
-import { PICTURE_AVATAR_CSS, PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
+import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { weekHeaderHtml, weekPeopleHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
 import { scheduledReport, scheduledReportExpected, scheduledReportKey } from '../src/domain/projects/deliver-report.ts';
 import { reportWindows, teamReportWindows } from '../src/infrastructure/zoned-day.ts';
@@ -121,10 +121,9 @@ describe('пятничная шапка', () => {
         projects: [],
       }),
     );
-    expect(html).toContain('class="title">Неделя');
+    expect(html).toContain('class="chip">Неделя');
     expect(html).toContain('class="when">12–16.10');
-    expect(html).toContain('.when{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;color:#9AA8A0}');
-    expect(html).not.toContain('PROGRESS');
+    expect(html).toContain('class="progress">PROGRESS');
     expect(html).not.toContain('За сутки');
   });
 
@@ -141,10 +140,9 @@ describe('пятничная шапка', () => {
         projects: [],
       }),
     );
-    expect(html).toContain('18%');
-    expect(html).toContain('→');
-    expect(html).toContain('55%');
-    expect(html).toContain('все проекты · осталось 45 из 100');
+    expect(html).toContain('>Все проекты</td>');
+    expect(html).not.toContain('18%');
+    expect(html).not.toContain('55%');
     const missing = weekHeaderHtml(
       weekReportCard({
         date: '2026-10-16',
@@ -157,8 +155,8 @@ describe('пятничная шапка', () => {
         projects: [],
       }),
     );
-    expect(missing).not.toContain('все проекты');
-    expect(missing).not.toContain('0%');
+    expect(missing).toContain('>Все проекты</td>');
+    expect(missing).not.toMatch(/(^|[^0-9])0%/);
   });
 
   it('R-1189 пять столбцов, ноль без столбика, максимумы яркие', () => {
@@ -179,15 +177,10 @@ describe('пятничная шапка', () => {
     expect(html).toContain('ср');
     expect(html).toContain('чт');
     expect(html).toContain('пт');
-    expect(html).toContain('issues закрыто по дням');
-    const captionAt = html.indexOf('issues закрыто по дням');
-    const band = html.slice(html.indexOf('class="band"'), captionAt + 'issues закрыто по дням'.length);
-    expect(band).toContain('class="cols"');
-    expect(band).toContain('issues закрыто по дням');
-    expect(html).toContain('border-bottom:1px solid #26302B');
-    expect(html.match(/class="bar peak"/g)).toHaveLength(2);
-    expect(html.match(/class="peak"/g)).toHaveLength(2);
-    expect(html.match(/class="bar hole"/g)).toHaveLength(1);
+    expect(html).toContain('Issues закрыто');
+    expect(html).toContain('>По дням</th>');
+    expect(html).toContain('>1</td>');
+    expect(html).toContain('>—</td>');
     expect(html).not.toContain('сб');
     expect(html).not.toContain('вс');
   });
@@ -227,10 +220,8 @@ describe('пятничная шапка', () => {
         projects: [grew, flat, unknown],
       }),
     );
-    expect(html).toContain('>18</span>');
-    expect(html).toContain('→55%');
-    expect(html).toContain('+3 закрыто · +1 новых');
-    expect(html).toContain('40% =');
+    expect(html).toContain('45 −2');
+    expect(html).toContain('>0</td>');
     expect(html).toContain('Нет данных');
     expect(html).not.toContain('>0%<');
   });
@@ -250,7 +241,8 @@ describe('пятничная шапка', () => {
       ],
     });
     expect(card.withoutRepo).toBe('тихий · живой');
-    expect(weekHeaderHtml(card)).toContain('без репо: тихий · живой');
+    expect(weekHeaderHtml(card)).toContain('тихий<br><span class="bare">без репо</span>');
+    expect(weekHeaderHtml(card)).toContain('живой<br><span class="bare">без репо</span>');
   });
 
   it('R-1192 шапка — отдельная картинка той же ширины, не суточная карточка', () => {
@@ -290,7 +282,7 @@ describe('пятничная шапка', () => {
       }),
     );
     expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
-    expect(html).toContain('.track{display:flex;gap:0.125rem;height:0.75rem}');
+    expect(html).toContain('table.sheet');
     expect(html).not.toContain('height:28px');
     const middle = weekPeopleHtml(
       people([task('Максим', 'progress-bot', { actionDates: [DAYS[0] ?? ''] })], ['progress-bot']),
@@ -316,7 +308,8 @@ describe('пятничная шапка', () => {
     );
     const middle = weekPeopleHtml(people([task('Максим', 'progress-bot', { status: 'IN_PROGRESS' })], ['progress-bot']));
     expect(middle).toContain(`width:${String(CANVAS_PICTURE_WIDTH)}px`);
-    expect(middle).toContain('class="name"');
+    expect(middle).toContain('Максим');
+    expect(middle).toContain('>Люди</th>');
     expect(middle).not.toContain('class="letter"');
     expect(header).not.toContain('class="letter"');
     expect(header).not.toContain('темп');
@@ -332,7 +325,7 @@ describe('пятничная шапка', () => {
       ],
       ['бот', 'ритм', 'тихий'],
     );
-    expect(view.cards.map((card) => card.name)).toEqual(['Максим', 'Анна', 'Борис']);
+    expect(view.cards.map((card) => card.name)).toEqual(['Максим', 'Борис', 'Яков']);
     expect(view.cards.map((card) => card.tempo)).toEqual(['0,8', '0', '0']);
     expect(weekPeopleHtml(people([], ['бот']))).toBeNull();
   });
@@ -343,33 +336,36 @@ describe('пятничная шапка', () => {
       task('максим', 'конвейер', { status: 'PLANNED', title: 'план' }),
     ];
     const html = weekPeopleHtml(people(tasks, ['бот', 'конвейер'])) ?? '';
-    expect(html).toContain('class="name">максим</div>');
-    expect(html).toContain('бот · конвейер');
-    expect(html).toContain('class="tempo">0</b>');
-    expect(html).toContain('>темп</span>');
+    expect(html).toContain('максим');
+    expect(html).toContain('>0</td>');
     expect(html).not.toContain('<img');
-    expect(html).not.toContain('class="letter"');
     expect(html).not.toContain('speech');
     const photo = 'data:image/jpeg;base64,aaaa';
     const withPhoto = weekPeopleHtml(people(tasks, ['бот', 'конвейер'], new Map([['максим', photo]]))) ?? '';
-    expect(withPhoto).toContain(PICTURE_AVATAR_CSS);
-    expect(withPhoto).toContain(`<img class="avatar" alt="" src="${photo}">`);
-    expect(withPhoto).not.toContain('class="letter"');
+    expect(withPhoto).not.toContain('<img');
   });
 
-  it('R-1218 полоски пн–пт: пусто, тускло, ярко; подпись есть только при карточках', () => {
-    const html = weekPeopleHtml(
-      people(
-        [task('Максим', 'бот', { actionDates: [DAYS[1] ?? '', DAYS[1] ?? '', DAYS[1] ?? '', DAYS[3] ?? '', DAYS[3] ?? '', DAYS[3] ?? '', DAYS[2] ?? ''] })],
-        ['бот'],
-      ),
+  it('R-1317 действия по дням: число или прочерк', () => {
+    const view = people(
+      [task('Максим', 'бот', { actionDates: [DAYS[1] ?? '', DAYS[1] ?? '', DAYS[1] ?? '', DAYS[3] ?? '', DAYS[3] ?? '', DAYS[3] ?? '', DAYS[2] ?? ''] })],
+      ['бот'],
     );
-    expect(html).toContain('class="strip empty"></div><i>пн</i>');
-    expect(html).toContain('class="strip peak"></div><i>вт</i>');
-    expect(html).toContain('class="strip dim"></div><i>ср</i>');
-    expect(html).toContain('class="strip peak"></div><i>чт</i>');
-    expect(html).toContain('class="strip empty"></div><i>пт</i>');
-    expect(html).toContain('полоска = день, когда человек двигал задачи; ярче — больше действий');
+    expect(view.cards[0]?.counts).toEqual([0, 3, 1, 3, 0]);
+    const html = weekHeaderHtml(
+      weekReportCard({
+        date: '2026-10-16',
+        monday: '2026-10-12',
+        friday: '2026-10-16',
+        columns: [0, 0, 0, 0, 0],
+        shareAtStart: emptyShare,
+        shareAtEnd: emptyShare,
+        remainderAtEnd: null,
+        projects: [],
+      }),
+      view,
+    );
+    expect(html).toContain('>3</td>');
+    expect(html).toContain('>—</td>');
     expect(html).not.toContain('сб');
     expect(html).not.toContain('вс');
   });
@@ -390,10 +386,8 @@ describe('пятничная шапка', () => {
         ['бот', 'ритм'],
       ),
     );
-    expect(html).toContain('class="num confirmed">1</span>');
-    expect(html).toContain('>2</span> <span class="muted">создано</span>');
-    expect(html).toContain('class="num blocks hot">2</span> <span class="muted">блока</span>');
-    expect(html).toContain('class="num blocks muted">0</span> <span class="muted">блоков</span>');
+    expect(html).toContain('>1</td><td class="num">2</td><td class="num">2</td>');
+    expect(html).toContain('>Блок</th>');
     expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS', blocked: true })], ['бот']).cards[0]?.blockedWord).toBe('блок');
     expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS', blocked: true }), task('Максим', 'бот', { blocked: true }), task('Максим', 'бот', { blocked: true }), task('Максим', 'бот', { blocked: true }), task('Максим', 'бот', { blocked: true })], ['бот']).cards[0]?.blockedWord).toBe('блоков');
     expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS' }), ...Array.from({ length: 11 }, () => task('Максим', 'бот', { blocked: true }))], ['бот']).cards[0]?.blockedWord).toBe('блоков');
@@ -412,14 +406,11 @@ describe('пятничная шапка', () => {
     );
     expect(view.cards.find((card) => card.name === 'Максим')?.longest).toEqual({ title: 'долгая', day: 12, warn: true });
     expect(view.cards.find((card) => card.name === 'Andrew')?.longest?.warn).toBe(false);
-    const html = weekPeopleHtml(view);
-    expect(html).toContain('дольше всех:');
-    expect(html).toContain('долгая');
-    expect(html).toContain('class="warn">12 дн.</span>');
-    expect(html).toContain('>2 дн.</span>');
+    const html = weekPeopleHtml(view) ?? '';
+    expect(html).toContain('долгая · Максим');
+    expect(html).toContain('>12</td>');
+    expect(html).not.toContain('дольше всех:');
     expect(html).not.toContain('Дольше всех в работе');
-    expect(html).not.toContain('короткая');
-    expect(html).not.toContain('дней');
   });
 
   it('R-1197 «дальше:» до трёх названий; заголовка «На следующую неделю» нет', () => {
@@ -433,12 +424,9 @@ describe('пятничная шапка', () => {
       ],
       ['первый', 'второй'],
     );
-    const maxim = view.cards.find((card) => card.name === 'Максим');
-    expect(maxim?.next).toBe('раз · три · четыре');
-    expect(maxim?.more).toBe('ещё 1');
-    const html = weekPeopleHtml(view);
-    expect(html).toContain('дальше:');
-    expect(html).toContain('ещё 1');
+    expect(view.cards.find((card) => card.name === 'Максим')).toBeUndefined();
+    const html = weekPeopleHtml(view) ?? '';
+    expect(html).not.toContain('дальше:');
     expect(html).not.toContain('На следующую неделю');
     expect(people([task('Максим', 'бот', { status: 'IN_PROGRESS', title: 'идёт' })], ['бот']).cards[0]?.next).toBeNull();
   });
@@ -454,9 +442,8 @@ describe('пятничная шапка', () => {
         ['бот', 'ритм'],
       ),
     );
-    expect(html).toContain('мешало:</span> «дизайн» · «старая»');
-    const andrew = html?.split('<article').find((part) => part.includes('Andrew'));
-    expect(andrew).not.toContain('мешало:');
+    expect(html).not.toContain('«дизайн»');
+    expect(html).not.toContain('«старая»');
   });
 
   it('R-1220 «ждал подтверждения: в среднем N ч»; меньше часа — строки нет', () => {
@@ -466,8 +453,8 @@ describe('пятничная шапка', () => {
         ['бот'],
       ),
     );
-    expect(both).toContain('мешало:</span> «дизайн»');
-    expect(both).toContain('ждал подтверждения:</span> в среднем 7 ч');
+    expect(both).toContain('«дизайн»');
+    expect(both).toContain('ждал подтверждения в среднем 7 ч');
     const short = weekPeopleHtml(people([task('Максим', 'бот', { status: 'IN_PROGRESS', wait: HOUR - 1 })], ['бот']));
     expect(short).not.toContain('ждал подтверждения');
     const lead = weekPeopleHtml(people([task('Максим', 'бот', { status: 'IN_PROGRESS', wait: 7 * HOUR, lead: true })], ['бот']));
@@ -482,10 +469,9 @@ describe('пятничная шапка', () => {
         ['живой', 'тихий', 'ещё тихий'],
       ),
     );
-    expect(html).toContain('без движения: тихий · ещё тихий');
-    const quiet = html?.slice(html.indexOf('без движения')) ?? '';
-    expect(quiet).not.toContain('потом');
-    expect(quiet).not.toContain('(');
+    const text = html ?? '';
+    expect(text).not.toContain('без движения');
+    expect(text).not.toContain('потом');
     expect(people([], ['тихий']).quiet).toBeNull();
   });
 
@@ -524,11 +510,9 @@ describe('пятничная шапка', () => {
     expect(weekRepoLine(card.repos[1]!)).toBe('sensor 0 merged 0 комм.');
     const html = weekReposHtml(card) ?? '';
     const painted = html.slice(html.indexOf('<body>'));
-    expect(html).toContain('<b>0</b> <span class="muted">merged</span>');
-    expect(html).toContain('<b>0</b> <span class="muted">комм.</span>');
+    expect(html).toContain('>Git</th>');
+    expect(html).toContain('>0</td><td class="num">0</td>');
     expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
-    expect(html).toContain('grid-template-columns:minmax(0,1fr) auto auto');
-    expect(html).not.toContain('font-size:28px');
     expect(painted).not.toContain('GitHub');
     expect(painted).not.toContain('CI');
     expect(painted).not.toContain('Нет данных');
@@ -580,7 +564,7 @@ describe('пятничная шапка', () => {
       projects: [project('Rhythm', { repository: repo }), project('ЭКГ', { repository: repo })],
     });
     expect(weekRepoLine(pair.repos[0]!)).toBe('aeon → Rhythm · ЭКГ 1 merged 3 комм.');
-    expect(weekReposHtml(pair)).toContain('class="muted"');
+    expect(weekReposHtml(pair)).toContain('aeon → Rhythm · ЭКГ');
   });
 
   it('R-1202 один репозиторий — одна строка; названия issues не копируются; числа не складываются', () => {
