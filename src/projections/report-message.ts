@@ -5,7 +5,7 @@ import type { WeekPeopleView, WeekReportCard } from './week-report-card.ts';
 
 const DASH = '—';
 const MINUS = '−';
-const DONE_MARK = '✅';
+const DONE_MARK = '🟢';
 const BLOCKED_MARK = '🔴';
 const REVIEW_MARK = '🔵';
 

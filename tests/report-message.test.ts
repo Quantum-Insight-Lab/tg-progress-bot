@@ -58,6 +58,8 @@ describe('командный отчёт таблицами сообщения', 
     expect(raw).toContain('"type":"bold"');
     expect(raw).toContain('Люди');
     expect(raw).toContain('Сделано');
+    expect(raw).toContain('🟢');
+    expect(raw).not.toContain('✅');
     expect(raw).toContain('Git');
     expect(raw).toContain('часы 17');
   });
