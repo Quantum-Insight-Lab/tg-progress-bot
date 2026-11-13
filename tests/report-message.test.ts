@@ -44,7 +44,11 @@ describe('командный отчёт таблицами сообщения', 
     const raw = JSON.stringify(blocks);
     expect(raw).toContain('"type":"table"');
     expect(raw).not.toContain('"type":"photo"');
+    expect(raw).not.toContain('"type":"paragraph"');
+    expect(raw).not.toContain('PROGRESS');
     expect(raw).not.toContain('17:52');
+    expect(blocks[0]).toMatchObject({ type: 'table', is_bordered: false });
+    expect(blocks[1]).toMatchObject({ type: 'table', is_bordered: true });
     expect(raw).toContain('Сутки');
     expect(raw).toContain('13.11');
     expect(raw).toContain('Проекты');

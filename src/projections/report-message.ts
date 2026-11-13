@@ -32,11 +32,17 @@ function table(rows: readonly unknown[][]): unknown {
   return { type: 'table', is_bordered: true, is_compact: true, cells: rows };
 }
 
-function heading(chip: string, when: string): unknown[] {
-  return [
-    { type: 'paragraph', text: [{ type: 'bold', text: 'PROGRESS' }] },
-    { type: 'paragraph', text: [{ type: 'bold', text: chip }, ` ${when}`] },
-  ];
+/** Как имя и темп на личном канвасе: одна строка без рамки, подсветка, дата справа. */
+function heading(chip: string, when: string): unknown {
+  return {
+    type: 'table',
+    is_bordered: false,
+    is_compact: true,
+    cells: [[
+      cell([{ kind: 'marked', text: chip, bold: true }], 'left'),
+      cell([{ kind: 'marked', text: when }], 'right'),
+    ]],
+  };
 }
 
 function countPieces(value: number | null, bold: boolean): CanvasPiece[] {
@@ -151,7 +157,7 @@ function pushTable(blocks: unknown[], block: unknown | null): void {
 
 /** Суточный отчёт командного топика: таблицы сообщения, не картинка. */
 export function dailyReportBlocks(card: TeamReportCard, people: DayPeopleView | null): unknown[] {
-  const blocks = [...heading(card.header.heading, card.header.date), projectsTable(card.projects, true)];
+  const blocks = [heading(card.header.heading, card.header.date), projectsTable(card.projects, true)];
   if (people !== null) {
     pushTable(blocks, peopleTable(people.rows));
     pushTable(blocks, doneTable(people.done));
@@ -203,7 +209,7 @@ function weekPeopleTable(people: WeekPeopleView | null): unknown | null {
 
 /** Недельный отчёт командного топика: таблицы сообщения, не картинка. */
 export function weeklyReportBlocks(card: WeekReportCard, people: WeekPeopleView | null): unknown[] {
-  const blocks = [...heading('Неделя', card.range), projectsTable(card.projects, false)];
+  const blocks = [heading('Неделя', card.range), projectsTable(card.projects, false)];
   pushTable(blocks, byDayTable(card, people));
   pushTable(blocks, weekPeopleTable(people));
   pushTable(blocks, attentionTable(people?.attention ?? []));
