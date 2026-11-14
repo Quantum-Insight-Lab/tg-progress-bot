@@ -927,9 +927,11 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       String(slot.updateId),
       { name, description, timezone: hour.trim() },
       deps.creation,
+      { telegramChatId: String(slot.chatId), topicId: slot.topicId },
     );
     if (reply === null || reply.startsWith('Проект «')) {
       await closeStep(slot);
+      if (reply !== null) await refreshTopicRows(slot);
       return;
     }
     await ask(slot, { kind: 'new-hour', name, description }, NEW_PROJECT_HOUR_QUESTION);

@@ -47,7 +47,9 @@ export const ADD_TASK_PROMPT = 'Напишите формулировку.';
 /** Callback кнопки. Номера задачи нет: канвас уже называет проект. */
 export const ADD_TASK_DATA = 'task:add';
 
-/** Старые канвасы ещё присылают этот callback. Новая клавиатура его не ставит. */
+/** Кнопка под канвасом: только замок, без подписи. Тот же callback, что у старых канвасов. */
+export const CANVAS_SETTINGS_MARK = '🔐';
+
 export const CANVAS_SETTINGS_DATA = 'canvas:settings';
 
 /** Кнопка под канвасом вместо «Настройки». Настройки открывает команда `/settings`. */

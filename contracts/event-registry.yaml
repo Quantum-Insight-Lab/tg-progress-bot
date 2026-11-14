@@ -335,7 +335,7 @@ events:
       created_by: string
     idempotency_key: telegram update_id
     invariants: [INV-17, INV-19, INV-22]
-    realizes: [R-299, R-531, R-534, R-535, R-536, R-537]
+    realizes: [R-299, R-531, R-534, R-535, R-536, R-537, R-1330]
     projections: [P-2, P-12]
     next: [project.chat_bound]
     owner: max
@@ -350,7 +350,7 @@ events:
       chat_id: string
     idempotency_key: telegram update_id
     invariants: [INV-20, INV-22, INV-27]
-    realizes: [R-538, R-540]
+    realizes: [R-538, R-540, R-1330]
     projections: [P-1, P-12]
     next: [project.repository_connected, chat.reports_topic_set, canvas.posted]
     owner: max
@@ -446,7 +446,7 @@ events:
       created: bool
     idempotency_key: telegram update_id
     invariants: [INV-22, INV-23]
-    realizes: [R-592, R-519, R-564, R-566, R-567, R-569, R-572, R-573]
+    realizes: [R-592, R-519, R-564, R-566, R-567, R-569, R-572, R-573, R-1330]
     projections: [P-1, P-17]
     next: [canvas.posted]
     owner: max

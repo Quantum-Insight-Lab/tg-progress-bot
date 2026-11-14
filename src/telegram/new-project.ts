@@ -52,6 +52,7 @@ export async function replyToNewProject(
   idempotencyKey: string,
   fields: NewProjectFields,
   creation: ProjectCreation,
+  place?: { telegramChatId: string; topicId: number },
 ): Promise<string | null> {
   if (!inSettingsPlace(chatType) || from === undefined || from.is_bot) return null;
   if (!isLocalHour(fields.timezone)) return NEW_PROJECT_FIELDS;
@@ -62,6 +63,7 @@ export async function replyToNewProject(
     timezone: fields.timezone,
     chat: chatType,
     idempotencyKey,
+    ...(place === undefined ? {} : { place }),
   };
   try {
     const created = await creation.create(draft);

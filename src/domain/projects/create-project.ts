@@ -42,6 +42,8 @@ export interface CreatedProject {
   project: Project;
   creatorId: string;
   creatorRole: typeof PROJECT_CREATOR_ROLE;
+  /** Топик исполнителя, записанный этим же ответом. Пусто — топик не сажали. */
+  seatedTopicId: number | null;
 }
 
 /** Порт для адаптера Telegram. Часы, id и транзакция — у реализации. */
@@ -56,6 +58,8 @@ export interface ProjectDraft {
   timezone: string;
   chat: string;
   idempotencyKey: string;
+  /** Топик уже привязанной супергруппы. Личка поле не передаёт. */
+  place?: { telegramChatId: string; topicId: number };
 }
 
 /**
@@ -118,5 +122,5 @@ export async function createProject(
   if (published.status === 'duplicate') {
     throw new DomainError(DOMAIN_ERROR.PROJECT_DUPLICATE, 'project.created уже записан');
   }
-  return { project, creatorId: creator.id, creatorRole: PROJECT_CREATOR_ROLE };
+  return { project, creatorId: creator.id, creatorRole: PROJECT_CREATOR_ROLE, seatedTopicId: null };
 }

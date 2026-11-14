@@ -44,7 +44,7 @@ async function findUser(trx: Transaction<Database>, telegramUserId: string): Pro
   };
 }
 
-function storeOf(trx: Transaction<Database>): ChatStore {
+export function chatStore(trx: Transaction<Database>): ChatStore {
   return {
     async findProject(projectId) {
       await sql`SELECT pg_advisory_xact_lock(hashtext(${`project:${projectId}`})::bigint)`.execute(trx);
@@ -126,7 +126,7 @@ export function createChatBinding(db: Kysely<Database>, logger: Logger, clock: C
     }): Promise<BindResult> {
       return db.transaction().execute(async (trx) => {
         const actor = await findUser(trx, input.telegramUserId);
-        return bindSupergroup(storeOf(trx), createEventJournal(trx, logger), clock, {
+        return bindSupergroup(chatStore(trx), createEventJournal(trx, logger), clock, {
           projectId: input.projectId,
           newChatId: randomUUID(),
           offer: input.offer,
