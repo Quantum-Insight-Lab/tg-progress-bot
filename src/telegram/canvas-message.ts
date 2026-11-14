@@ -181,7 +181,7 @@ function assertNoChecklist(message: CanvasRichMessage): void {
   }
 }
 
-/** Под сообщением канваса один ряд: «Добавить задачу», «Добавить блокер» и замок без подписи. */
+/** Под сообщением канваса один ряд: «+задача», «+блокер» и замок без подписи. */
 export function canvasAddTaskKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
     .text(ADD_TASK_LABEL, ADD_TASK_DATA)
