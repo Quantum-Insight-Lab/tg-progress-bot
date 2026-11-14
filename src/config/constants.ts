@@ -52,25 +52,25 @@ export const CANVAS_PICTURE_MAX_HEIGHT = 1440;
 /** C-21, миллисекунды между пересборками картинки канваса. */
 export const CANVAS_PICTURE_INTERVAL_MS = 120_000;
 /** C-30, кастомный эмодзи отметки «в работе». */
-export const CANVAS_MARK_IN_PROGRESS = '5373004602692117396';
+export const CANVAS_MARK_IN_PROGRESS = '5458751404258669963';
 /** C-31, кастомный эмодзи отметки блокера. */
 export const CANVAS_MARK_BLOCKED = '5373077252063929387';
 /** C-32, кастомный эмодзи отметки «на подтверждении». */
-export const CANVAS_MARK_REVIEW = '5373012252028872428';
+export const CANVAS_MARK_REVIEW = '5458594822635957160';
 /** C-33, кастомный эмодзи отметки плана. */
-export const CANVAS_MARK_PLANNED = '5373017625032961927';
+export const CANVAS_MARK_PLANNED = '5458752709928723464';
 /** C-34, кольцо второго календарного дня задачи в работе. */
-export const CANVAS_MARK_SECOND_DAY = '5375390517154587559';
+export const CANVAS_MARK_SECOND_DAY = '5458630762922291087';
 /** C-35, кольцо третьего календарного дня задачи в работе. */
-export const CANVAS_MARK_THIRD_DAY = '5373328426046371077';
+export const CANVAS_MARK_THIRD_DAY = '5458697279080803340';
 /** C-36, кольцо четвёртого календарного дня задачи в работе. */
-export const CANVAS_MARK_FOURTH_DAY = '5373010370833197686';
+export const CANVAS_MARK_FOURTH_DAY = '5458433911686212045';
 /** C-37, кольцо пятого и следующих календарных дней задачи в работе. */
-export const CANVAS_MARK_FIFTH_DAY = '5373038837876432781';
+export const CANVAS_MARK_FIFTH_DAY = '5456316316715624825';
 /** C-38, иконка «в план»: жёлтая стрелка вниз к пунктиру. */
-export const CANVAS_ACTION_PLAN = '5372811711415890436';
+export const CANVAS_ACTION_PLAN = '5458918907983208783';
 /** C-39, иконка «вернуть»: синяя стрелка назад. */
-export const CANVAS_ACTION_RETURN = '5372808588974664006';
+export const CANVAS_ACTION_RETURN = '5458788233603229228';
 /** C-40, первый час столбцов и штрихов суточного отчёта, в таймзоне чата. */
 export const REPORT_DAY_FIRST_HOUR = 9;
 /** C-41, последний час столбцов и штрихов суточного отчёта, в таймзоне чата. */
