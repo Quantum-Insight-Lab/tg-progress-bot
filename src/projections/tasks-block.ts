@@ -39,7 +39,7 @@ export const TASK_CONFIRM_LABEL = 'подтвердить';
 export const TASK_RETURN_LABEL = '↩️';
 
 /** Кнопка под задачами. Проект — тот, чей канвас нажали. */
-export const ADD_TASK_LABEL = 'Добавить задачу';
+export const ADD_TASK_LABEL = '+задача';
 
 /** Бот просит формулировку следующим сообщением. */
 export const ADD_TASK_PROMPT = 'Напишите формулировку.';
@@ -47,11 +47,13 @@ export const ADD_TASK_PROMPT = 'Напишите формулировку.';
 /** Callback кнопки. Номера задачи нет: канвас уже называет проект. */
 export const ADD_TASK_DATA = 'task:add';
 
-/** Старые канвасы ещё присылают этот callback. Новая клавиатура его не ставит. */
+/** Кнопка под канвасом: только замок, без подписи. Тот же callback, что у старых канвасов. */
+export const CANVAS_SETTINGS_MARK = '🔐';
+
 export const CANVAS_SETTINGS_DATA = 'canvas:settings';
 
 /** Кнопка под канвасом вместо «Настройки». Настройки открывает команда `/settings`. */
-export const ADD_BLOCKER_LABEL = 'Добавить блокер';
+export const ADD_BLOCKER_LABEL = '+блокер';
 
 export const ADD_BLOCKER_DATA = 'blocker:add';
 
