@@ -15,10 +15,11 @@ function piecesText(pieces: readonly CanvasPiece[]): CanvasRichText {
   return canvasPiecesText(pieces);
 }
 
-function cell(pieces: readonly CanvasPiece[], align: Align, header = false): unknown {
+function cell(pieces: readonly CanvasPiece[], align: Align, header = false, colspan?: number): unknown {
   return {
     text: piecesText(pieces),
     ...(header ? { is_header: true } : {}),
+    ...(colspan === undefined ? {} : { colspan }),
     align,
     valign: 'middle',
   };
@@ -129,6 +130,41 @@ function attentionTable(rows: readonly DayAttentionRow[]): unknown | null {
   ]);
 }
 
+const CI_SUCCESS_MARK = '🟩';
+const CI_FAILURE_MARK = '🟥';
+const CI_UNKNOWN = 'Нет данных';
+const REPO_COLUMN_SPAN = [8, 3, 2, 3, 3] as const;
+
+function ciMark(ci: ReportProjectRow['ci']): string {
+  if (ci === 'failure') return CI_FAILURE_MARK;
+  if (ci === 'success') return CI_SUCCESS_MARK;
+  return CI_UNKNOWN;
+}
+
+/** Таблица Git внизу, как на личном канвасе. Нет подключённых — таблицы нет. */
+function repoTable(rows: readonly ReportProjectRow[]): unknown | null {
+  const linked = rows.filter((row) => !row.total && !row.bare && row.repositoryId !== null);
+  if (linked.length === 0) return null;
+  const span = (column: number): number => REPO_COLUMN_SPAN[column] ?? 1;
+  const head = (text: string, align: Align, column: number): unknown => cell(plain(text), align, true, span(column));
+  return table([
+    [
+      head('Репо', 'left', 0),
+      head('PR', 'right', 1),
+      cell([], 'center', true, span(2)),
+      head('Merged', 'right', 3),
+      head('Комм.', 'right', 4),
+    ],
+    ...linked.map((row) => [
+      cell(plain(row.name, true), 'left', false, span(0)),
+      cell(plain(String(row.openPullRequests ?? 0)), 'right', false, span(1)),
+      cell(plain(ciMark(row.ci)), 'center', false, span(2)),
+      cell(plain(String(row.merged ?? 0)), 'right', false, span(3)),
+      cell(plain(String(row.commits ?? 0)), 'right', false, span(4)),
+    ]),
+  ]);
+}
+
 function pushTable(blocks: unknown[], block: unknown | null): void {
   if (block !== null) blocks.push(block);
 }
@@ -141,6 +177,7 @@ export function dailyReportBlocks(card: TeamReportCard, people: DayPeopleView | 
     pushTable(blocks, doneTable(people.done));
     pushTable(blocks, attentionTable(people.attention));
   }
+  pushTable(blocks, repoTable(card.projects));
   return blocks;
 }
 
@@ -186,5 +223,6 @@ export function weeklyReportBlocks(card: WeekReportCard, people: WeekPeopleView 
   pushTable(blocks, weekPeopleTable(people));
   pushTable(blocks, byDayTable(card, people));
   pushTable(blocks, attentionTable(people?.attention ?? []));
+  pushTable(blocks, repoTable(card.projects));
   return blocks;
 }
