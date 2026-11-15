@@ -54,7 +54,7 @@ export const CANVAS_PICTURE_INTERVAL_MS = 120_000;
 /** C-30, кастомный эмодзи отметки «в работе». */
 export const CANVAS_MARK_IN_PROGRESS = '5458751404258669963';
 /** C-31, кастомный эмодзи отметки блокера. */
-export const CANVAS_MARK_BLOCKED = '5373077252063929387';
+export const CANVAS_MARK_BLOCKED = '5461149104111397514';
 /** C-32, кастомный эмодзи отметки «на подтверждении». */
 export const CANVAS_MARK_REVIEW = '5458594822635957160';
 /** C-33, кастомный эмодзи отметки плана. */
@@ -76,9 +76,9 @@ export const REPORT_DAY_FIRST_HOUR = 9;
 /** C-41, последний час столбцов и штрихов суточного отчёта, в таймзоне чата. */
 export const REPORT_DAY_LAST_HOUR = 21;
 /** C-42, кастомный эмодзи зелёного CI. */
-export const CANVAS_CI_SUCCESS = '5408941019259511021';
+export const CANVAS_CI_SUCCESS = '5463130741892228780';
 /** C-43, кастомный эмодзи красного CI. */
-export const CANVAS_CI_FAILURE = '5409318272006921325';
+export const CANVAS_CI_FAILURE = '5463310872820625158';
 /** C-44, цифра 0 процента. Запасной знак 🔟. */
 export const CANVAS_DIGIT_ZERO = '5411372580634405073';
 /** C-45, цифра 1 процента. */
