@@ -1656,3 +1656,11 @@ atoms:
   R-1330: { kind: act, scope: R-001 }
   # §6 подписи кнопок канваса короче
   R-1331: { kind: view, scope: R-001 }
+  # §3 ветка pull request и имя ветки по умолчанию
+  R-1332: { kind: entity, scope: R-001 }
+  R-1333: { kind: entity, scope: R-001 }
+  # §6 таблицы проектов без issues
+  R-1334: { kind: view, scope: R-001 }
+  R-1335: { kind: view, scope: R-001 }
+  R-1336: { kind: view, scope: R-001 }
+  R-1337: { kind: view, scope: R-001 }

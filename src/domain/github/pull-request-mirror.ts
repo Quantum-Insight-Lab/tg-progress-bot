@@ -21,6 +21,8 @@ export interface PullRequestMirrorFact {
   updatedAt: string;
   mergedAt: string | null;
   mergedByLogin: string | null;
+  /** Пусто — эту доставку в ветку не записываем и уже известную не стираем. */
+  baseBranch?: string | null;
 }
 
 /**
@@ -44,6 +46,7 @@ export async function savePullRequestMirror(
     updatedAt: fact.updatedAt,
     mergedAt: fact.mergedAt,
     mergedByLogin: fact.mergedByLogin,
+    baseBranch: fact.baseBranch ?? existing?.baseBranch ?? null,
   });
   await store.save(pullRequest);
   const stored = await store.find(pullRequest.repositoryId, pullRequest.pullRequestNumber);

@@ -2,7 +2,6 @@ import { CANVAS_PICTURE_WIDTH } from '../config/constants.ts';
 import { PICTURE_FONTS, PICTURE_ROOT_FONT } from './canvas-picture.ts';
 import {
   type ReportProjectRow,
-  type ReportRemainderCell,
   type TeamReportCard,
   type TeamReportRepo,
 } from '../projections/team-report-card.ts';
@@ -71,22 +70,10 @@ function headerPage(body: string): string {
   </style></head><body>${body}</body></html>`;
 }
 
-const REMAINDER_MINUS = '−';
 const CELL_DASH = '—';
 
 function countCellHtml(value: number | null): string {
   return value === null ? CELL_DASH : String(value);
-}
-
-/** «Ост.»: остаток и сдвиг. Нулевой сдвиг печатается только когда `printZero`. */
-export function remainderHtml(cell: ReportRemainderCell, printZero: boolean): string {
-  if (cell.dash) return CELL_DASH;
-  if (cell.unknown) return 'Нет данных';
-  const remaining = String(cell.remaining ?? 0);
-  const shift = cell.shift ?? 0;
-  if (shift > 0) return `<span class="grow">${remaining} +${String(shift)}</span>`;
-  if (shift < 0) return `${remaining} ${REMAINDER_MINUS}${String(-shift)}`;
-  return printZero ? `${remaining} 0` : remaining;
 }
 
 function projectNameHtml(row: ReportProjectRow): string {
@@ -94,21 +81,22 @@ function projectNameHtml(row: ReportProjectRow): string {
   return `${escapeHtml(row.name)}<br><span class="bare">без репо</span>`;
 }
 
-function projectsTableHtml(rows: readonly ReportProjectRow[], printZero: boolean): string {
+function projectsTableHtml(rows: readonly ReportProjectRow[]): string {
   const body = rows
     .map((row) => {
       const total = row.total ? ' class="total"' : '';
-      return `<tr${total} data-row><td>${projectNameHtml(row)}</td><td class="num">${countCellHtml(row.opened)}</td><td class="num">${countCellHtml(row.closed)}</td><td class="num">${remainderHtml(row.remainder, printZero)}</td></tr>`;
+      const movement = row.movement ?? CELL_DASH;
+      return `<tr${total} data-row><td>${projectNameHtml(row)}</td><td class="num">${countCellHtml(row.merged)}</td><td class="num">${countCellHtml(row.commits)}</td><td class="num">${escapeHtml(movement)}</td></tr>`;
     })
     .join('');
-  return `<table class="sheet"><thead><tr><th>Проекты</th><th class="num">Нов.</th><th class="num">Закр.</th><th class="num">Ост.</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="sheet"><thead><tr><th>Проект</th><th class="num">Merged</th><th class="num">Комм.</th><th class="num">Движение</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 /** Тёмная шапка суток: «PROGRESS», плашка «Сутки», таблица проектов. */
 export function headerHtml(card: TeamReportCard): string {
   const clock = card.header.clock === null ? '' : `<div class="clock">${escapeHtml(card.header.clock)}</div>`;
   return headerPage(
-    `<div class="progress">PROGRESS</div><div class="top" data-row><span class="chip">${escapeHtml(card.header.heading)}</span><span class="when">${escapeHtml(card.header.date)}</span></div>${projectsTableHtml(card.projects, true)}${clock}`,
+    `<div class="progress">PROGRESS</div><div class="top" data-row><span class="chip">${escapeHtml(card.header.heading)}</span><span class="when">${escapeHtml(card.header.date)}</span></div>${projectsTableHtml(card.projects)}${clock}`,
   );
 }
 
@@ -136,26 +124,23 @@ function dayCell(count: number): string {
 }
 
 function byDayHtml(card: WeekReportCard, people: WeekPeopleView | null): string {
-  const issueRow = card.columns.some((count) => count > 0);
   const persons = people?.cards ?? [];
-  if (!issueRow && persons.length === 0) return '';
+  if (persons.length === 0) return '';
   const head = card.labels.map((label) => `<th class="num">${escapeHtml(label)}</th>`).join('');
-  const issues = card.columns.map((count) => `<td class="num">${dayCell(count)}</td>`).join('');
   const rows = persons
     .map((person) => {
       const cells = person.counts.map((count) => `<td class="num">${dayCell(count)}</td>`).join('');
       return `<tr data-row><td>${escapeHtml(person.name)}</td>${cells}</tr>`;
     })
     .join('');
-  const first = issueRow ? `<tr data-row><td>Issues закрыто</td>${issues}</tr>` : '';
-  return `<table class="sheet"><thead><tr><th>По дням</th>${head}</tr></thead><tbody>${first}${rows}</tbody></table>`;
+  return `<table class="sheet"><thead><tr><th>По дням</th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 /** Шапка недели: «PROGRESS», плашка «Неделя», таблица проектов и «По дням». */
 export function weekHeaderHtml(card: WeekReportCard, people: WeekPeopleView | null = null): string {
   const clock = card.clock === null ? '' : `<div class="clock">${escapeHtml(card.clock)}</div>`;
   return headerPage(
-    `<div class="progress">PROGRESS</div><div class="top" data-row><span class="chip">Неделя</span><span class="when">${escapeHtml(card.range)}</span></div>${projectsTableHtml(card.projects, false)}${byDayHtml(card, people)}${clock}`,
+    `<div class="progress">PROGRESS</div><div class="top" data-row><span class="chip">Неделя</span><span class="when">${escapeHtml(card.range)}</span></div>${projectsTableHtml(card.projects)}${byDayHtml(card, people)}${clock}`,
   );
 }
 

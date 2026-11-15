@@ -13,17 +13,19 @@ const card: TeamReportCard = {
       name: 'Все проекты',
       bare: false,
       total: true,
-      opened: 1,
-      closed: 0,
-      remainder: { remaining: 4, shift: 1, dash: false, unknown: false },
+      repositoryId: null,
+      merged: 3,
+      commits: 6,
+      movement: null,
     },
     {
       name: 'progress-bot',
       bare: true,
       total: false,
-      opened: null,
-      closed: null,
-      remainder: { remaining: null, shift: null, dash: true, unknown: false },
+      repositoryId: null,
+      merged: null,
+      commits: null,
+      movement: null,
     },
   ],
   bars: [],
@@ -53,10 +55,10 @@ describe('командный отчёт таблицами сообщения', 
     expect(blocks[1]).toMatchObject({ type: 'table', is_bordered: true });
     expect(raw).toContain('Сутки');
     expect(raw).toContain('13.11');
-    expect(raw).toContain('Проекты');
-    expect(raw).toContain('Нов.');
+    expect(raw).toContain('Проект');
+    expect(raw).toContain('Merged');
+    expect(raw).toContain('Движение');
     expect(raw).toContain('без репо');
-    expect(raw).toContain('4 +1');
     expect(raw).toContain('"type":"bold"');
     expect(raw).toContain('Люди');
     expect(raw).toContain('Сделано');
@@ -65,11 +67,12 @@ describe('командный отчёт таблицами сообщения', 
     const sent = JSON.stringify(statusRingBlocks({ blocks }));
     expect(sent).toContain(CANVAS_MARK_REVIEW);
     expect(sent).toContain('custom_emoji');
-    expect(raw).toContain('Git');
+    expect(raw).not.toContain('Git');
+    expect(raw).not.toContain('Нов.');
     expect(raw).toContain('часы 17');
   });
 
-  it('R-1328 неделя — таблицы сообщения, нулевой сдвиг рядом с остатком не печатается', () => {
+  it('R-1336 R-1337 неделя — люди перед днями, в днях только люди', () => {
     const week: WeekReportCard = {
       range: '9–13.11',
       clock: '17:52',
@@ -79,9 +82,10 @@ describe('командный отчёт таблицами сообщения', 
           name: 'Все проекты',
           bare: false,
           total: true,
-          opened: 0,
-          closed: 0,
-          remainder: { remaining: 0, shift: 0, dash: false, unknown: false },
+          repositoryId: null,
+          merged: 0,
+          commits: 0,
+          movement: null,
         },
       ],
       labels: ['пн', 'вт', 'ср', 'чт', 'пт'],
@@ -90,12 +94,36 @@ describe('командный отчёт таблицами сообщения', 
       withoutRepo: null,
       repos: [],
     };
-    const raw = JSON.stringify(weeklyReportBlocks(week, null));
-    expect(raw).toContain('Неделя');
-    expect(raw).toContain('По дням');
-    expect(raw).toContain('Issues закрыто');
-    expect(raw).not.toContain('"type":"photo"');
-    expect(raw).not.toContain('0 0');
+    const weekPeople = {
+      cards: [{
+        avatar: null,
+        name: 'Максим',
+        projects: '',
+        tempo: '1,0',
+        strips: ['empty', 'empty', 'empty', 'empty', 'dim'] as const,
+        labels: ['пн', 'вт', 'ср', 'чт', 'пт'] as const,
+        confirmed: 0,
+        created: 0,
+        blocked: 0,
+        counts: [0, 0, 0, 0, 1],
+        hours: null,
+        blockedWord: 'блок',
+        longest: null,
+        blockedReasons: [],
+        waitHours: null,
+        next: null,
+        more: null,
+      }],
+      legend: null,
+      quiet: null,
+      attention: [],
+    };
+    const blocks = weeklyReportBlocks(week, weekPeople);
+    const raw = JSON.stringify(blocks);
+    expect(raw.indexOf('Люди')).toBeLessThan(raw.indexOf('По дням'));
+    expect(raw).not.toContain('Issues закрыто');
+    expect(raw).toContain('Максим');
+    expect(raw).not.toContain('Git');
     expect(raw).not.toContain('17:52');
   });
 });

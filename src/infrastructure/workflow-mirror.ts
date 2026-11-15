@@ -12,6 +12,13 @@ function storeOf(trx: Transaction<Database>): WorkflowMirrorStore {
         .where('id', '=', repositoryId)
         .execute();
     },
+    async setDefaultBranch(repositoryId, branch) {
+      await trx
+        .updateTable('repositories')
+        .set({ default_branch: branch })
+        .where('id', '=', repositoryId)
+        .execute();
+    },
     async setPullRequestCi(repositoryId, pullRequestNumber, status) {
       await trx
         .updateTable('pull_requests')
@@ -31,6 +38,7 @@ export async function mirrorGithubWorkflow(
   await saveWorkflowMirror(storeOf(trx), {
     repositoryId: payload.repository_id,
     isDefaultBranch: payload.is_default_branch,
+    branch: payload.branch,
     conclusion: payload.conclusion,
     pullRequestNumbers: payload.pull_request_numbers,
   });

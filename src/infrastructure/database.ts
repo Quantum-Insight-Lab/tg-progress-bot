@@ -119,8 +119,10 @@ export interface RepositoriesTable {
   default_branch_ci: ColumnType<
     'success' | 'failure' | 'cancelled' | 'other' | null,
     'success' | 'failure' | 'cancelled' | 'other' | null | undefined,
-    'success' | 'failure' | 'cancelled' | 'other' | null
+    'success' | 'failure' | 'cancelled' |     'other' | null
   >;
+  /** Пусто, пока CI не назвал ветку по умолчанию. */
+  default_branch: string | null;
 }
 
 /**
@@ -186,6 +188,8 @@ export interface PullRequestsTable {
   updated_at: Date;
   merged_at: Date | null;
   merged_by_login: string | null;
+  /** Пусто, пока доставка или сверка не назвали ветку. */
+  base_branch: string | null;
 }
 
 /**

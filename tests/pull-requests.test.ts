@@ -50,6 +50,7 @@ const openPullRequest: PullRequest = {
   updatedAt,
   mergedAt: null,
   mergedByLogin: null,
+  baseBranch: null,
 };
 
 const mergedPullRequest: PullRequest = {
@@ -63,6 +64,7 @@ const mergedPullRequest: PullRequest = {
   updatedAt,
   mergedAt: updatedAt,
   mergedByLogin: 'meg',
+  baseBranch: 'main',
 };
 
 const WRITE_CALLS = [
@@ -103,6 +105,7 @@ function pullRequestDelivery(patch: Partial<PullRequestDelivery> = {}): PullRequ
     updatedAt,
     mergedAt: null,
     mergedByLogin: null,
+    baseBranch: null,
     senderLogin: 'meg',
     ...patch,
   };
@@ -213,6 +216,7 @@ describe('E-14 pull request — таблица pull_requests', () => {
     opened.push(handle);
     expect(await columnNames(handle.db)).toEqual([
       'author_login',
+      'base_branch',
       'ci_status',
       'id',
       'merged_at',

@@ -101,6 +101,7 @@ function parsePull(value: unknown): { pullRequest: Omit<RemotePullRequestInput, 
       mergedAt,
       mergedByLogin: value.merged_by === null || value.merged_by === undefined ? null : login(value.merged_by),
       headBranch: head === null ? '' : (text(head.ref) ?? ''),
+      baseBranch: isRecord(value.base) ? (text(value.base.ref) ?? '') : '',
     },
   };
 }

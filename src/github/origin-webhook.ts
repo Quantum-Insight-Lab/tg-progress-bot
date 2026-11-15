@@ -145,6 +145,7 @@ function pullRequestDelivery(eventType: string, body: Record<string, unknown>, d
     updatedAt,
     mergedAt: merged ? text(pullRequest.mergedAt) || null : null,
     mergedByLogin: merged ? handleOf(pullRequest.mergedBy) || null : null,
+    baseBranch: text(pullRequest.baseBranch) || (isRecord(pullRequest.base) ? text(pullRequest.base.ref) : '') || null,
     senderLogin: authorLogin,
   };
 }

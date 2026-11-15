@@ -94,7 +94,7 @@ export const EVENT_VERSIONS = {
   'chat.schedule_cleared': 1,
   'access.denied': 1,
   'github.issue_changed': 1,
-  'github.pull_request_changed': 1,
+  'github.pull_request_changed': 2,
   'github.commits_pushed': 1,
   'github.workflow_completed': 1,
   'github.milestone_changed': 1,
@@ -337,6 +337,7 @@ export interface GithubPullRequestChangedPayload {
   updated_at: string;
   merged_at: string | null;
   merged_by_login: string | null;
+  base_branch: string | null;
 }
 
 export interface GithubCommitsPushedPayload {
@@ -748,6 +749,7 @@ export const GithubPullRequestChangedPayloadSchema = z.strictObject({
   updated_at: z.string(),
   merged_at: z.union([z.string(), z.null()]),
   merged_by_login: z.union([z.string(), z.null()]),
+  base_branch: z.union([z.string(), z.null()]),
 });
 
 export const GithubCommitsPushedPayloadSchema = z.strictObject({

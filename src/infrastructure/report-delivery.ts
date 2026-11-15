@@ -41,6 +41,7 @@ import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } fro
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
+import { movementText } from './repository-movement.ts';
 import { isTeamWeekReport, projectCalendarDate, projectClock, projectDaysBetween, weekDayDates } from '../domain/shared/project-time.ts';
 import {
   TASK_STATUS_BLOCKED,
@@ -487,6 +488,7 @@ async function repositoriesOf(
   repositoryIds: readonly string[],
   periodStart: string,
   periodEnd: string,
+  now: Date,
 ): Promise<Map<string, ReportRepositoryFacts>> {
   const repos = new Map<string, ReportRepositoryFacts>();
   if (repositoryIds.length === 0) return repos;
@@ -521,6 +523,7 @@ async function repositoriesOf(
       ci: ciOf(row.default_branch_ci),
       commits: commitCount.get(row.id) ?? 0,
       mergedPullRequests: mergedCount.get(row.id) ?? 0,
+      movement: await movementText(db, row.id, now),
     });
   }
   return repos;
@@ -814,7 +817,7 @@ async function projectFacts(
   const leads = week || dailyTeam ? await leadKeys(db, keptIds) : new Set<string>();
   const members = dailyTeam || week ? await memberRows(db, keptIds) : [];
   const repositoryIds = [...new Set(keptRows.map((row) => row.repository_id).filter((id): id is string => id !== null))];
-  const repositories = await repositoriesOf(db, repositoryIds, section.periodStart, section.periodEnd);
+  const repositories = await repositoriesOf(db, repositoryIds, section.periodStart, section.periodEnd, now);
   const periodStart = new Date(section.periodStart);
   const periodEnd = new Date(section.periodEnd);
   const backlogs = await backlogsByRepository(db, repositoryIds, periodStart, periodEnd);

@@ -29,6 +29,7 @@ function storeOf(trx: Transaction<Database>): PullRequestMirrorStore {
         updatedAt: iso(row.updated_at),
         mergedAt: row.merged_at === null ? null : iso(row.merged_at),
         mergedByLogin: row.merged_by_login,
+        baseBranch: row.base_branch,
       });
     },
     async save(pullRequest: PullRequest) {
@@ -45,6 +46,7 @@ function storeOf(trx: Transaction<Database>): PullRequestMirrorStore {
           updated_at: new Date(pullRequest.updatedAt),
           merged_at: pullRequest.mergedAt === null ? null : new Date(pullRequest.mergedAt),
           merged_by_login: pullRequest.mergedByLogin,
+          base_branch: pullRequest.baseBranch,
         })
         .onConflict((conflict) =>
           conflict.columns(['repository_id', 'pull_request_number']).doUpdateSet({
@@ -54,6 +56,7 @@ function storeOf(trx: Transaction<Database>): PullRequestMirrorStore {
             updated_at: new Date(pullRequest.updatedAt),
             merged_at: pullRequest.mergedAt === null ? null : new Date(pullRequest.mergedAt),
             merged_by_login: pullRequest.mergedByLogin,
+            ...(pullRequest.baseBranch === null ? {} : { base_branch: pullRequest.baseBranch }),
           }),
         )
         .execute();
@@ -77,5 +80,6 @@ export async function mirrorGithubPullRequest(
     updatedAt: payload.updated_at,
     mergedAt: payload.merged_at,
     mergedByLogin: payload.merged_by_login,
+    baseBranch: payload.base_branch,
   });
 }

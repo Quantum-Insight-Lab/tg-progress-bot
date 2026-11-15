@@ -142,6 +142,8 @@ export interface ReportRepositoryFacts {
   ci: 'success' | 'failure' | 'cancelled' | 'other' | null;
   commits: number;
   mergedPullRequests: number;
+  /** Текст «Движение». Пусто — прочерк. */
+  movement: string | null;
 }
 
 /** Доля на одну границу суток. Пустой `ratio` — числа нет, это не ноль. */

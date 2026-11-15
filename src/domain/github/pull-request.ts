@@ -37,6 +37,8 @@ export interface PullRequest {
   updatedAt: string;
   mergedAt: string | null;
   mergedByLogin: string | null;
+  /** Ветка, в которую вливается pull request. Пусто — доставка её не назвала. */
+  baseBranch: string | null;
 }
 
 function blank(value: string): boolean {
@@ -89,6 +91,13 @@ function optionalTimestamp(value: string | null, code: DomainErrorCode, message:
   return timestamp(trimmed, code, message);
 }
 
+function optionalBranch(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const branch = value.trim();
+  if (branch.length === 0) return null;
+  return branch;
+}
+
 function optionalLogin(value: string | null): string | null {
   if (value === null) return null;
   const login = value.trim();
@@ -128,6 +137,7 @@ export function pullRequestFields(input: {
   updatedAt: string;
   mergedAt: string | null;
   mergedByLogin: string | null;
+  baseBranch?: string | null;
 }): Omit<PullRequest, 'id'> {
   const title = input.title.trim();
   if (title.length === 0) {
@@ -145,6 +155,7 @@ export function pullRequestFields(input: {
     updatedAt: timestamp(input.updatedAt, DOMAIN_ERROR.PULL_REQUEST_UPDATED_AT, 'Дата pull request — метка времени'),
     mergedAt: merged.mergedAt,
     mergedByLogin: merged.mergedByLogin,
+    baseBranch: optionalBranch(input.baseBranch),
   };
 }
 
@@ -160,6 +171,7 @@ export function definePullRequest(input: {
   updatedAt: string;
   mergedAt: string | null;
   mergedByLogin: string | null;
+  baseBranch?: string | null;
 }): PullRequest {
   if (blank(input.id)) {
     throw new DomainError(DOMAIN_ERROR.PULL_REQUEST_ID_BLANK, 'У pull request есть id');

@@ -49,6 +49,7 @@ const pullRequestFact: GithubFact = {
     updated_at: at,
     merged_at: null,
     merged_by_login: null,
+    base_branch: null,
   },
 };
 
