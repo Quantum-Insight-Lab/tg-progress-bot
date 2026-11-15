@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ORIGIN_FIVE_MINUTES_SECONDS } from '../config/constants.ts';
+import { acceptedMirrorRepositoryId } from '../domain/shared/repository-id.ts';
 import { workflowConclusion } from '../domain/github/ci-status.ts';
 import { recordGithubDelivery, type GithubDelivery, type PullRequestDelivery, type PushCommitDelivery, type PushDelivery, type WorkflowDelivery } from '../domain/github/delivery.ts';
 import type { Clock } from '../domain/shared/clock.ts';
@@ -43,6 +44,8 @@ export interface OriginWebhookRequest {
   applyPullRequest?: (payload: PayloadByType['github.pull_request_changed']) => Promise<void>;
   applyWorkflow?: (payload: PayloadByType['github.workflow_completed']) => Promise<void>;
   applyCommits?: (payload: PayloadByType['github.commits_pushed']) => Promise<void>;
+  /** Имя ветки по умолчанию из тела доставки. Пишется сразу, check run по ней идти не обязан. */
+  rememberDefaultBranch?: (repositoryId: string, branch: string) => Promise<void>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -150,24 +153,47 @@ function pullRequestDelivery(eventType: string, body: Record<string, unknown>, d
   };
 }
 
-/** Ветка check run. В теле Origin её нет: её несёт заголовок вывода, который записала сборка. */
+/** Заголовок сборки «Build #41 failed». Это не имя ветки. */
+const BUILD_RUN_TITLE = /^Build #\d+\b/u;
+
+function namedBranch(value: string): string {
+  return BUILD_RUN_TITLE.test(value) ? '' : value;
+}
+
+/**
+ * Ветка check run.
+ * Сначала поле ветки, иначе заголовок вывода, если сборка положила туда имя.
+ * «Build #…» веткой не считается.
+ */
 function checkBranch(run: Record<string, unknown>): { branch: string; markedDefault: boolean } {
-  const named = text(run.headBranch).length > 0 ? text(run.headBranch) : text(run.branch);
+  const head = text(run.headBranch);
+  const named = namedBranch(head.length > 0 ? head : text(run.branch));
   const output = isRecord(run.output) ? run.output : null;
-  const title = output === null ? '' : text(output.title);
+  const title = namedBranch(output === null ? '' : text(output.title));
   const summary = output === null ? '' : text(output.summary);
   return { branch: named.length > 0 ? named : title, markedDefault: summary === 'default' };
+}
+
+/** Имя ветки по умолчанию в теле доставки. Пустое и «Build #…» не имя. */
+export function originDefaultBranch(payload: unknown): { repositoryId: string; branch: string } | null {
+  if (!isRecord(payload) || !isRecord(payload.repository)) return null;
+  const repositoryId = text(payload.repository.id);
+  const branch = namedBranch(text(payload.repository.defaultBranch));
+  if (repositoryId.length === 0 || branch.length === 0 || !acceptedMirrorRepositoryId(repositoryId)) return null;
+  return { repositoryId, branch };
 }
 
 function workflowDelivery(body: Record<string, unknown>, deliveryId: string): WorkflowDelivery | null {
   const run = isRecord(body.checkRun) ? body.checkRun : isRecord(body.check_run) ? body.check_run : null;
   if (run === null) return null;
   const conclusion = workflowConclusion(text(run.conclusion).length === 0 ? null : text(run.conclusion));
-  const { branch, markedDefault } = checkBranch(run);
+  const checked = checkBranch(run);
   const repositoryId = repositoryIdOf(body);
-  if (conclusion === null || branch.length === 0 || repositoryId.length === 0) return null;
+  if (conclusion === null || repositoryId.length === 0) return null;
   const repository = isRecord(body.repository) ? body.repository : null;
-  const defaultBranch = repository === null ? '' : text(repository.defaultBranch);
+  const defaultBranch = repository === null ? '' : namedBranch(text(repository.defaultBranch));
+  const branch = checked.branch.length > 0 ? checked.branch : checked.markedDefault ? defaultBranch : '';
+  if (branch.length === 0) return null;
   const numbers: number[] = [];
   const listed = Array.isArray(run.pullRequests) ? run.pullRequests : [];
   for (const item of listed) {
@@ -179,7 +205,7 @@ function workflowDelivery(body: Record<string, unknown>, deliveryId: string): Wo
     deliveryId,
     repositoryId,
     branch,
-    isDefaultBranch: markedDefault || (defaultBranch.length > 0 && branch === defaultBranch),
+    isDefaultBranch: checked.markedDefault || (defaultBranch.length > 0 && branch === defaultBranch),
     conclusion,
     pullRequestNumbers: numbers,
     senderLogin: null,
@@ -292,6 +318,10 @@ export async function acceptOriginWebhook(input: OriginWebhookRequest): Promise<
     input.logger.info(STEP_DELIVERY, { deliveryId: input.id, eventType: EVENT_PING, repositoryId: null, outcome: 'skipped' });
     return STATUS_OK;
   }
+  const named = originDefaultBranch(parsed.payload);
+  if (named !== null && input.rememberDefaultBranch !== undefined) {
+    await input.rememberDefaultBranch(named.repositoryId, named.branch);
+  }
   const fact = originFact(parsed.eventType, parsed.payload, input.id);
   const result = await recordGithubDelivery(input.journal, input.clock, fact);
   if (input.applyPullRequest !== undefined && result.status === 'applied' && result.eventType === EVENT_TYPES.GITHUB_PULL_REQUEST_CHANGED) {
@@ -323,6 +353,7 @@ export interface OriginWebhookHttpDeps {
       applyPullRequest: (payload: PayloadByType['github.pull_request_changed']) => Promise<void>,
       applyWorkflow: (payload: PayloadByType['github.workflow_completed']) => Promise<void>,
       applyCommits: (payload: PayloadByType['github.commits_pushed']) => Promise<void>,
+      rememberDefaultBranch: (repositoryId: string, branch: string) => Promise<void>,
     ) => Promise<number>,
   ) => Promise<number>;
 }
@@ -331,7 +362,7 @@ export interface OriginWebhookHttpDeps {
 export async function acceptOriginWebhookHttp(req: IncomingMessage, res: ServerResponse, deps: OriginWebhookHttpDeps): Promise<void> {
   const body = await readBody(req);
   const keys = await deps.keys();
-  const status = await deps.isolate((journal, applyPullRequest, applyWorkflow, applyCommits) =>
+  const status = await deps.isolate((journal, applyPullRequest, applyWorkflow, applyCommits, rememberDefaultBranch) =>
     acceptOriginWebhook({
       id: header(req, 'webhook-id'),
       timestamp: header(req, 'webhook-timestamp'),
@@ -345,6 +376,7 @@ export async function acceptOriginWebhookHttp(req: IncomingMessage, res: ServerR
       applyPullRequest,
       applyWorkflow,
       applyCommits,
+      rememberDefaultBranch,
     }),
   );
   if (!res.writableEnded) {

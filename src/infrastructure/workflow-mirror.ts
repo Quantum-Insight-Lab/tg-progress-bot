@@ -1,5 +1,6 @@
 import type { Transaction } from 'kysely';
 import { saveWorkflowMirror, type WorkflowMirrorStore } from '../domain/github/workflow-mirror.ts';
+import { githubRepositoryId } from '../domain/github/repository.ts';
 import type { PayloadByType } from '../events/index.ts';
 import type { Database } from './database.ts';
 
@@ -28,6 +29,17 @@ function storeOf(trx: Transaction<Database>): WorkflowMirrorStore {
         .execute();
     },
   };
+}
+
+/** Имя ветки по умолчанию из тела доставки. Строку репозитория не создаёт. */
+export async function rememberRepositoryDefaultBranch(
+  trx: Transaction<Database>,
+  repositoryId: string,
+  branch: string,
+): Promise<void> {
+  const name = branch.trim();
+  if (name.length === 0) return;
+  await storeOf(trx).setDefaultBranch(githubRepositoryId(repositoryId), name);
 }
 
 /** Кладёт факт `github.workflow_completed` в зеркало репозитория. Новых строк не создаёт. */

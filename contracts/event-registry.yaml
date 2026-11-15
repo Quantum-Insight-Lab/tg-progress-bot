@@ -587,7 +587,7 @@ events:
       pull_request_numbers: int[]
     idempotency_key: GitHub delivery id
     invariants: [INV-12, INV-21, INV-22]
-    realizes: [R-348, R-072, R-271, R-1333]
+    realizes: [R-348, R-072, R-271, R-1333, R-1339]
     projections: [P-8, P-9, P-14]
     owner: max
 
