@@ -515,7 +515,15 @@ async function repositoriesOf(
     GROUP BY repository_id
   `.execute(db);
   const commitCount = new Map(commits.rows.map((row) => [row.repository_id, Number(row.n)]));
+  const open = await sql<{ repository_id: string; n: number }>`
+    SELECT repository_id, CAST(count(*) AS int) AS n
+    FROM pull_requests
+    WHERE state = 'open'
+      AND repository_id IN (${sql.join(repositoryIds.map((id) => sql`${id}`))})
+    GROUP BY repository_id
+  `.execute(db);
   const mergedCount = new Map(merged.rows.map((row) => [row.repository_id, Number(row.n)]));
+  const openCount = new Map(open.rows.map((row) => [row.repository_id, Number(row.n)]));
   for (const row of rows.rows) {
     repos.set(row.id, {
       repositoryId: row.id,
@@ -523,6 +531,7 @@ async function repositoriesOf(
       ci: ciOf(row.default_branch_ci),
       commits: commitCount.get(row.id) ?? 0,
       mergedPullRequests: mergedCount.get(row.id) ?? 0,
+      openPullRequests: openCount.get(row.id) ?? 0,
       movement: await movementText(db, row.id, now),
     });
   }

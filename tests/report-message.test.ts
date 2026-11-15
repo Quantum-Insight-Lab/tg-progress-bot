@@ -70,6 +70,62 @@ describe('командный отчёт таблицами сообщения', 
     expect(raw).not.toContain('Git');
     expect(raw).not.toContain('Нов.');
     expect(raw).toContain('часы 17');
+    expect(raw).not.toContain('Репо');
+  });
+
+  it('R-1346 сутки и неделя заканчиваются таблицей Git', () => {
+    const linked = {
+      name: 'progress-bot',
+      bare: false,
+      total: false,
+      repositoryId: 'bot',
+      merged: 2,
+      commits: 4,
+      movement: '3 ч',
+      openPullRequests: 1,
+      ci: 'failure' as const,
+    };
+    const daily = dailyReportBlocks({ ...card, projects: [...card.projects, linked] }, people);
+    const git = daily[daily.length - 1];
+    const raw = JSON.stringify(git);
+    expect(raw).toContain('"text":"Репо"');
+    expect(raw).toContain('"text":"PR"');
+    expect(raw).toContain('Merged');
+    expect(raw).toContain('Комм.');
+    expect(raw).not.toContain('Движение');
+    expect(raw).not.toContain('3 ч');
+    expect(raw).toContain('🟥');
+    expect(raw).toContain('1');
+    expect(raw).toContain('2');
+    expect(raw).toContain('4');
+    expect(raw).not.toContain('без репо');
+    const quiet = {
+      name: 'lab',
+      bare: false,
+      total: false,
+      repositoryId: 'lab',
+      merged: 0,
+      commits: 0,
+      movement: null,
+      openPullRequests: 0,
+      ci: null,
+    };
+    const week: WeekReportCard = {
+      range: '9–13.11',
+      clock: null,
+      share: null,
+      projects: [quiet],
+      labels: ['пн', 'вт', 'ср', 'чт', 'пт'],
+      columns: [0, 0, 0, 0, 0],
+      bars: [],
+      withoutRepo: null,
+      repos: [],
+    };
+    const blocks = weeklyReportBlocks(week, null);
+    const last = JSON.stringify(blocks[blocks.length - 1]);
+    expect(last).toContain('Нет данных');
+    expect(last).toContain('"text":"0"');
+    expect(blocks.length).toBe(3);
   });
 
   it('R-1336 R-1337 неделя — люди перед днями, в днях только люди', () => {

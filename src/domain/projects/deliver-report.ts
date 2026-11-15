@@ -142,6 +142,8 @@ export interface ReportRepositoryFacts {
   ci: 'success' | 'failure' | 'cancelled' | 'other' | null;
   commits: number;
   mergedPullRequests: number;
+  /** Открытые pull request. Нет числа — ноль. */
+  openPullRequests?: number;
   /** Текст «Движение». Пусто — прочерк. */
   movement: string | null;
 }

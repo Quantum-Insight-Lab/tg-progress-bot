@@ -9,6 +9,8 @@ export interface TeamReportRepository {
   ci: 'success' | 'failure' | 'cancelled' | 'other' | null;
   commits: number;
   mergedPullRequests: number;
+  /** Открытые pull request. Нет числа — ноль. */
+  openPullRequests?: number;
   /** Текст «Движение» на момент отчёта. Пусто — прочерк. */
   movement?: string | null;
 }
@@ -100,6 +102,10 @@ export interface ReportProjectRow {
   commits: number | null;
   /** Текст «Движение». Пусто — прочерк. */
   movement: string | null;
+  /** Открытые pull request. Нет числа — ноль. */
+  openPullRequests?: number;
+  /** CI основной ветки. Нет — «Нет данных». */
+  ci?: 'success' | 'failure' | 'cancelled' | 'other' | null;
 }
 
 /** Карточка суточного отчёта командного топика. */
@@ -171,6 +177,8 @@ function projectRow(project: TeamReportProject): ReportProjectRow {
     merged: repo.mergedPullRequests,
     commits: repo.commits,
     movement: repo.movement ?? null,
+    openPullRequests: repo.openPullRequests ?? 0,
+    ci: repo.ci,
   };
 }
 
@@ -249,6 +257,7 @@ function agrees(left: TeamReportRepository, right: TeamReportRepository): boolea
     left.ci === right.ci &&
     left.commits === right.commits &&
     left.mergedPullRequests === right.mergedPullRequests &&
+    left.openPullRequests === right.openPullRequests &&
     left.movement === right.movement
   );
 }
