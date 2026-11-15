@@ -58,7 +58,7 @@ export const CANVAS_MARK_BLOCKED = '5373077252063929387';
 /** C-32, кастомный эмодзи отметки «на подтверждении». */
 export const CANVAS_MARK_REVIEW = '5458594822635957160';
 /** C-33, кастомный эмодзи отметки плана. */
-export const CANVAS_MARK_PLANNED = '5458752709928723464';
+export const CANVAS_MARK_PLANNED = '5463195046142584447';
 /** C-34, кольцо второго календарного дня задачи в работе. */
 export const CANVAS_MARK_SECOND_DAY = '5458630762922291087';
 /** C-35, кольцо третьего календарного дня задачи в работе. */
