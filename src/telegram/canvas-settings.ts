@@ -11,7 +11,7 @@ import type { ScheduleActions } from '../domain/projects/schedule.ts';
 import type { ProjectSettings } from '../domain/projects/settings.ts';
 import type { Database } from '../infrastructure/database.ts';
 import { CANVAS_SETTINGS_DATA } from '../projections/tasks-block.ts';
-import { renderSettingsCard, SETTINGS_CARD_BACK, settingsCardAction, settingsCardFooter, type SettingsCardView } from '../projections/settings-card.ts';
+import { renderSettingsCard, SETTINGS_CARD_BACK, SETTINGS_CARD_REFRESH, settingsCardAction, settingsCardFooter, type SettingsCardView } from '../projections/settings-card.ts';
 import { offsetLabel, isLocalHour } from '../domain/shared/utc-offset.ts';
 import { openProjectRepositoryStep, bindRepositoryCardRefresh } from './connect-repository.ts';
 import {
@@ -679,6 +679,8 @@ export interface CanvasSettingsDeps {
   canvas?: CanvasNotice;
   /** Текст шага логина. Без него остаётся вопрос про логин GitHub. */
   loginQuestion?: string;
+  /** «🔄»: правит канвасы группы на месте. Нет — кнопка молчит. */
+  refreshCanvases?: (input: { telegramChatId: string }) => Promise<void>;
 }
 
 interface Slot {
@@ -1283,7 +1285,11 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         await showCard(slot);
         return;
       }
-      if (data === SETTINGS_CARD_BACK || data === 'sc:refresh') {
+      if (data === SETTINGS_CARD_REFRESH) {
+        await deps.refreshCanvases?.({ telegramChatId: String(slot.chatId) });
+        return;
+      }
+      if (data === SETTINGS_CARD_BACK) {
         const key = cardKey(slot.chatId, slot.topicId);
         const tracked = cardIds.get(key);
         const pressed = ctx.callbackQuery.message?.message_id;

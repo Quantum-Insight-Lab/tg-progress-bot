@@ -34,6 +34,7 @@ export interface SettingsCardView {
 }
 
 export const SETTINGS_CARD_BACK = 'sc:close';
+export const SETTINGS_CARD_REFRESH = 'sc:refresh';
 export const SETTINGS_CARD_ADD = 'canvas:settings:project';
 
 function text(value: string): CanvasPiece {
@@ -61,11 +62,12 @@ export function settingsCardAction(messageId: number | undefined): 'edit' | 'sen
   return messageId === undefined ? 'send' : 'edit';
 }
 
-/** Под карточкой «Назад» стирает её. «Добавить задачу» сюда не входит. */
+/** Под карточкой три кнопки. «←» стирает её. «Добавить задачу» сюда не входит. */
 export function settingsCardFooter(): readonly { label: string; callbackData: string }[] {
   return [
-    { label: 'Назад', callbackData: SETTINGS_CARD_BACK },
-    { label: 'Добавить проект', callbackData: SETTINGS_CARD_ADD },
+    { label: '←', callbackData: SETTINGS_CARD_BACK },
+    { label: '🔄', callbackData: SETTINGS_CARD_REFRESH },
+    { label: '+проект', callbackData: SETTINGS_CARD_ADD },
   ];
 }
 
