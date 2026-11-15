@@ -97,6 +97,7 @@ import { attachTaskCommand, CANVAS_FULL_REPLY, canvasRedrawFailure } from './tel
 import { attachRebuild } from './telegram/rebuild.ts';
 import { bindRejectionNote } from './telegram/rejection.ts';
 import { rebuildTodayCanvas } from './infrastructure/rebuild-canvas.ts';
+import { refreshGroupCanvases } from './infrastructure/refresh-group-canvases.ts';
 import { observeTelegramFailure, stabilityActions } from './infrastructure/stability.ts';
 import { recordCommandRejection } from './domain/shared/observe.ts';
 import { attachTaskMark } from './telegram/task-mark.ts';
@@ -464,6 +465,12 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       githubLogin,
       canvas: topicCanvas,
       ...(originAccount ? { loginQuestion: SETTINGS_ORIGIN_LOGIN_QUESTION } : {}),
+      refreshCanvases(input) {
+        return refreshGroupCanvases(database, logger, config.clock, {
+          telegramChatId: input.telegramChatId,
+          edit: (home, messageId) => deliverCanvas.edit({ ...home, refreshPictures: false }, messageId),
+        });
+      },
     });
     attachProjectRepository(bot, projectRepository, installation);
     attachInstallationRepositories(bot, installation);
