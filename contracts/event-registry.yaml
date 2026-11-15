@@ -533,7 +533,8 @@ events:
     owner: max
 
   - type: github.pull_request_changed
-    version: 1
+    # Версия 2 добавляет ветку, в которую вливается pull request. Строки версии 1 остаются без неё.
+    version: 2
     context: github
     actor: github
     subject: PullRequest
@@ -546,9 +547,10 @@ events:
       updated_at: timestamp
       merged_at: timestamp | null
       merged_by_login: string | null
+      base_branch: string | null
     idempotency_key: GitHub delivery id
     invariants: [INV-12, INV-13, INV-21, INV-22]
-    realizes: [R-346, R-070, R-338, R-339]
+    realizes: [R-346, R-070, R-338, R-339, R-1332]
     projections: [P-8, P-9, P-14]
     next: [repo.pr_stalled, divergence.detected]
     owner: max
@@ -585,7 +587,7 @@ events:
       pull_request_numbers: int[]
     idempotency_key: GitHub delivery id
     invariants: [INV-12, INV-21, INV-22]
-    realizes: [R-348, R-072, R-271]
+    realizes: [R-348, R-072, R-271, R-1333]
     projections: [P-8, P-9, P-14]
     owner: max
 

@@ -373,6 +373,7 @@ describe('команда /task в топике исполнителя', () => {
         updated_at: at,
         merged_at: null,
         merged_by_login: null,
+        base_branch: null,
       },
       actor: { id: 'github', role: 'github' },
       subject: { entity: 'PullRequest', id: '3' },

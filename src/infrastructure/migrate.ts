@@ -123,7 +123,7 @@ export function readPullRequestsMigration(root = process.cwd()): string {
 
 /** CI зеркала: `repositories.default_branch_ci` и поля состояния pull request. */
 export function readCiMirrorMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '022_ci_mirror.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '022_ci_mirror.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '040_branch_names.sql'), 'utf8')}`;
 }
 
 /** Таблица commits: хвост коммитов и природный ключ. Проекта и задачи в строке нет. */

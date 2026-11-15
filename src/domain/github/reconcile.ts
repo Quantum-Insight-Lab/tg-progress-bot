@@ -55,6 +55,8 @@ export interface ReconcilePullRequestInput {
 /** Pull request из GitHub: ветка нужна, чтобы дописать пропущенный CI уже лежащей строки. */
 export interface RemotePullRequestInput extends ReconcilePullRequestInput {
   headBranch: string;
+  /** Ветка, в которую вливается pull request. Пусто — снимок её не назвал. */
+  baseBranch: string;
 }
 
 /** Коммит в снимке. Хвост отбирает сверка, не таблица. */

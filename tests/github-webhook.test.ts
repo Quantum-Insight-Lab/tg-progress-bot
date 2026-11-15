@@ -174,6 +174,7 @@ function pullDelivery(
     updatedAt,
     mergedAt: null,
     mergedByLogin: null,
+    baseBranch: null,
     senderLogin: 'editor',
     ...patch,
   };

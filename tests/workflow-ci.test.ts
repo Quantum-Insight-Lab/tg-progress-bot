@@ -93,6 +93,7 @@ function pullRequestDelivery(patch: Partial<PullRequestDelivery> = {}): PullRequ
     updatedAt,
     mergedAt: null,
     mergedByLogin: null,
+    baseBranch: null,
     senderLogin: 'meg',
     ...patch,
   };

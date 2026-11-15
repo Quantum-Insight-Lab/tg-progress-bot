@@ -189,6 +189,7 @@ function parsePullRequest(deliveryId: string, body: Record<string, unknown>): Pu
     return null;
   }
   const mergedAt = body.pull_request.merged_at;
+  const base = isRecord(body.pull_request.base) ? text(body.pull_request.base.ref) : null;
   return {
     kind: 'pull_request',
     deliveryId,
@@ -201,6 +202,7 @@ function parsePullRequest(deliveryId: string, body: Record<string, unknown>): Pu
     updatedAt,
     mergedAt: mergedAt === null || mergedAt === undefined ? null : text(mergedAt),
     mergedByLogin: login(body.pull_request.merged_by),
+    baseBranch: base,
     senderLogin: isRecord(body.sender) ? login(body.sender) : null,
   };
 }

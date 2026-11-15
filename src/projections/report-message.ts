@@ -1,11 +1,10 @@
 import { canvasPiecesText, type CanvasPiece, type CanvasRichText } from './canvas-message.ts';
 import { TASK_REVIEW_MARK } from './tasks-block.ts';
 import type { DayAttentionRow, DayDoneRow, DayPeopleView, DayPersonRow } from './day-people.ts';
-import type { ReportProjectRow, ReportRemainderCell, TeamReportCard, TeamReportRepo } from './team-report-card.ts';
+import type { ReportProjectRow, TeamReportCard } from './team-report-card.ts';
 import type { WeekPeopleView, WeekReportCard } from './week-report-card.ts';
 
 const DASH = '—';
-const MINUS = '−';
 const DONE_MARK = TASK_REVIEW_MARK;
 const BLOCKED_MARK = '🔴';
 const REVIEW_MARK = '🔵';
@@ -46,18 +45,8 @@ function heading(chip: string, when: string): unknown {
   };
 }
 
-function countPieces(value: number | null, bold: boolean): CanvasPiece[] {
-  return plain(value === null ? DASH : String(value), bold);
-}
-
-function remainderPieces(row: ReportRemainderCell, printZero: boolean, total: boolean): CanvasPiece[] {
-  if (row.dash) return plain(DASH, total);
-  if (row.unknown) return plain('Нет данных', total);
-  const remaining = String(row.remaining ?? 0);
-  const shift = row.shift ?? 0;
-  if (shift > 0) return plain(`${remaining} +${String(shift)}`, true);
-  if (shift < 0) return plain(`${remaining} ${MINUS}${String(-shift)}`, total);
-  return plain(printZero ? `${remaining} 0` : remaining, total);
+function countPieces(value: number | null): CanvasPiece[] {
+  return plain(value === null ? DASH : String(value));
 }
 
 function projectName(row: ReportProjectRow): CanvasPiece[] {
@@ -66,33 +55,21 @@ function projectName(row: ReportProjectRow): CanvasPiece[] {
   return [{ kind: 'text', text: row.name }, { kind: 'text', text: '\n' }, { kind: 'italic', text: 'без репо' }];
 }
 
-function projectsTable(rows: readonly ReportProjectRow[], printZero: boolean): unknown {
+function projectsTable(rows: readonly ReportProjectRow[]): unknown {
   const body = rows.map((row) => [
     cell(projectName(row), 'left'),
-    cell(countPieces(row.opened, row.total), 'right'),
-    cell(countPieces(row.closed, row.total), 'right'),
-    cell(remainderPieces(row.remainder, printZero, row.total), 'right'),
+    cell(countPieces(row.merged), 'right'),
+    cell(countPieces(row.commits), 'right'),
+    cell(plain(row.movement ?? DASH), 'right'),
   ]);
   return table([
-    [cell(plain('Проекты'), 'left', true), cell(plain('Нов.'), 'right', true), cell(plain('Закр.'), 'right', true), cell(plain('Ост.'), 'right', true)],
+    [
+      cell(plain('Проект'), 'left', true),
+      cell(plain('Merged'), 'right', true),
+      cell(plain('Комм.'), 'right', true),
+      cell(plain('Движение'), 'right', true),
+    ],
     ...body,
-  ]);
-}
-
-function gitName(repo: TeamReportRepo): string {
-  if (repo.projects === null) return repo.short;
-  return `${repo.short} → ${repo.projects}`;
-}
-
-function gitTable(repos: readonly TeamReportRepo[]): unknown | null {
-  if (repos.length === 0) return null;
-  return table([
-    [cell(plain('Git'), 'left', true), cell(plain('Merged'), 'right', true), cell(plain('Комм.'), 'right', true)],
-    ...repos.map((repo) => [
-      cell(plain(gitName(repo)), 'left'),
-      cell(plain(String(repo.merged)), 'right'),
-      cell(plain(String(repo.commits)), 'right'),
-    ]),
   ]);
 }
 
@@ -158,13 +135,12 @@ function pushTable(blocks: unknown[], block: unknown | null): void {
 
 /** Суточный отчёт командного топика: таблицы сообщения, не картинка. */
 export function dailyReportBlocks(card: TeamReportCard, people: DayPeopleView | null): unknown[] {
-  const blocks = [heading(card.header.heading, card.header.date), projectsTable(card.projects, true)];
+  const blocks = [heading(card.header.heading, card.header.date), projectsTable(card.projects)];
   if (people !== null) {
     pushTable(blocks, peopleTable(people.rows));
     pushTable(blocks, doneTable(people.done));
     pushTable(blocks, attentionTable(people.attention));
   }
-  pushTable(blocks, gitTable(card.repos));
   return blocks;
 }
 
@@ -174,16 +150,12 @@ function dayCell(count: number): string {
 
 function byDayTable(card: WeekReportCard, people: WeekPeopleView | null): unknown | null {
   const persons = people?.cards ?? [];
-  const issueRow = card.columns.some((count) => count > 0);
-  if (!issueRow && persons.length === 0) return null;
+  if (persons.length === 0) return null;
   const head = [cell(plain('По дням'), 'left', true), ...card.labels.map((label) => cell(plain(label), 'right', true))];
-  const rows: unknown[][] = [];
-  if (issueRow) {
-    rows.push([cell(plain('Issues закрыто'), 'left'), ...card.columns.map((count) => cell(plain(dayCell(count)), 'right'))]);
-  }
-  for (const person of persons) {
-    rows.push([cell(plain(person.name, true), 'left'), ...person.counts.map((count) => cell(plain(dayCell(count)), 'right'))]);
-  }
+  const rows = persons.map((person) => [
+    cell(plain(person.name, true), 'left'),
+    ...person.counts.map((count) => cell(plain(dayCell(count)), 'right')),
+  ]);
   return table([head, ...rows]);
 }
 
@@ -210,10 +182,9 @@ function weekPeopleTable(people: WeekPeopleView | null): unknown | null {
 
 /** Недельный отчёт командного топика: таблицы сообщения, не картинка. */
 export function weeklyReportBlocks(card: WeekReportCard, people: WeekPeopleView | null): unknown[] {
-  const blocks = [heading('Неделя', card.range), projectsTable(card.projects, false)];
-  pushTable(blocks, byDayTable(card, people));
+  const blocks = [heading('Неделя', card.range), projectsTable(card.projects)];
   pushTable(blocks, weekPeopleTable(people));
+  pushTable(blocks, byDayTable(card, people));
   pushTable(blocks, attentionTable(people?.attention ?? []));
-  pushTable(blocks, gitTable(card.repos));
   return blocks;
 }

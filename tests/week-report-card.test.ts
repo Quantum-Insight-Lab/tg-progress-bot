@@ -172,15 +172,8 @@ describe('пятничная шапка', () => {
         projects: [],
       }),
     );
-    expect(html).toContain('пн');
-    expect(html).toContain('вт');
-    expect(html).toContain('ср');
-    expect(html).toContain('чт');
-    expect(html).toContain('пт');
-    expect(html).toContain('Issues закрыто');
-    expect(html).toContain('>По дням</th>');
-    expect(html).toContain('>1</td>');
-    expect(html).toContain('>—</td>');
+    expect(html).not.toContain('Issues закрыто');
+    expect(html).not.toContain('>По дням</th>');
     expect(html).not.toContain('сб');
     expect(html).not.toContain('вс');
   });
@@ -220,9 +213,9 @@ describe('пятничная шапка', () => {
         projects: [grew, flat, unknown],
       }),
     );
-    expect(html).toContain('45 −2');
-    expect(html).toContain('>0</td>');
-    expect(html).toContain('Нет данных');
+    expect(html).toContain('>Merged</th>');
+    expect(html).toContain('>Движение</th>');
+    expect(html).not.toContain('45 −2');
     expect(html).not.toContain('>0%<');
   });
 

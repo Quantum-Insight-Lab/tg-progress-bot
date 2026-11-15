@@ -34,6 +34,7 @@ import { loadGithubCanvasLine } from './github-canvas.ts';
 import { loadBacklogTailShift } from './progress-snapshot.ts';
 import { loadProjectRepositoryReadings } from './repository-share.ts';
 import { loadCanvasPerson, type CanvasPerson } from './person-canvas.ts';
+import { movementText } from './repository-movement.ts';
 import { heardSinceCanvasDay } from './topic-speech.ts';
 
 /** Задача на канвасе этого исполнителя: первая строка абзаца и приоритет для второй. */
@@ -61,6 +62,8 @@ export interface CanvasTopicProject {
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
   /** Сдвиг открытых issues за окно. Пусто — прочерк, не ноль. */
   tailShift: number | null;
+  /** Текст «Движение». Пусто — прочерк. */
+  movement: string | null;
 }
 
 export interface CanvasHome {
@@ -436,6 +439,7 @@ async function topicPaint(
         repositoryId === undefined
           ? null
           : await loadBacklogTailShift(db, row.project_id, canvasDate, repositoryShare),
+      movement: repositoryId === undefined || repositoryId === null ? null : await movementText(db, repositoryId, now),
       tasks: facts.tasks,
       plan: facts.plan,
       reasons: facts.blockers.reasons.flatMap((item) => {

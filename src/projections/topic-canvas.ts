@@ -27,6 +27,8 @@ export interface TopicProjectView {
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
   /** Сдвиг открытых issues за окно. Пусто — прочерк. */
   tailShift: number | null;
+  /** Текст «Движение». Пусто — прочерк. */
+  movement?: string | null;
 }
 
 /** Шапка таблицы плашек. Двоеточия нет. */
@@ -46,9 +48,7 @@ export interface AttentionReason {
 
 const HEADER_DASH = '—';
 
-const PROJECTS_COLUMN_SPAN = [8, 3, 3, 2, 3] as const;
-
-const TAIL_MINUS = '−';
+const PROJECTS_COLUMN_SPAN = [8, 4, 3, 4] as const;
 
 const CI_SUCCESS_MARK = '🟩';
 const CI_FAILURE_MARK = '🟥';
@@ -76,26 +76,16 @@ export function topicTempoLine(tempo: number): string {
   return `темп ${String(tempo)}`;
 }
 
-function shareReady(project: TopicProjectView): boolean {
-  return project.share !== null && project.share.ratio !== null;
-}
-
 function projectCaption(project: TopicProjectView): string | null {
   if (project.github === null) return 'без репо';
   return null;
 }
 
-function remainingPieces(project: TopicProjectView): CanvasPiece[] {
-  if (project.github === null) return [{ kind: 'text', text: HEADER_DASH }];
-  if (!shareReady(project) || project.share === null) return [{ kind: 'text', text: GITHUB_LINE_NO_DATA }];
-  return [{ kind: 'text', text: String(project.share.remaining) }];
-}
-
-function tailPieces(project: TopicProjectView): CanvasPiece[] {
-  if (project.github === null || project.tailShift === null) return [{ kind: 'text', text: HEADER_DASH }];
-  if (project.tailShift > 0) return [{ kind: 'bold', text: `+${String(project.tailShift)}` }];
-  if (project.tailShift < 0) return [{ kind: 'text', text: `${TAIL_MINUS}${String(-project.tailShift)}` }];
-  return [{ kind: 'text', text: '0' }];
+function movementCell(project: TopicProjectView): string {
+  if (project.github === null) return HEADER_DASH;
+  const text = project.movement?.trim() ?? '';
+  if (text.length === 0) return HEADER_DASH;
+  return text;
 }
 
 function ciCell(project: TopicProjectView): string {
@@ -128,19 +118,17 @@ function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][
           ];
     return [
       tableCell(pieces, 'left', false, span(0)),
-      tableCell(remainingPieces(project), 'right', false, span(1)),
-      tableCell(tailPieces(project), 'right', false, span(2)),
-      tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(3)),
-      tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(4)),
+      tableCell([{ kind: 'text', text: movementCell(project) }], 'right', false, span(1)),
+      tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(2)),
+      tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(3)),
     ];
   });
   return [
     [
-      head('Проекты', 'left', 0),
-      head('Ост.', 'right', 1),
-      head('7 дн.', 'right', 2),
-      head('', 'center', 3),
-      head('PR', 'right', 4),
+      head('Проект', 'left', 0),
+      head('Движение', 'right', 1),
+      head('CI', 'center', 2),
+      head('PR', 'right', 3),
     ],
     ...body,
   ];

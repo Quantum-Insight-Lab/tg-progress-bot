@@ -9,6 +9,8 @@ export interface TeamReportRepository {
   ci: 'success' | 'failure' | 'cancelled' | 'other' | null;
   commits: number;
   mergedPullRequests: number;
+  /** Текст «Движение» на момент отчёта. Пусто — прочерк. */
+  movement?: string | null;
 }
 
 /** Проект карточки. Факты уже посчитаны. */
@@ -85,27 +87,19 @@ export interface TeamReportRepo {
   commits: number;
 }
 
-/** Клетка «Ост.»: остаток и сдвиг новых минус закрытых. */
-export interface ReportRemainderCell {
-  /** null — «Нет данных» или прочерк, смотря по `dash`. */
-  remaining: number | null;
-  shift: number | null;
-  /** Прочерк во всех трёх клетках. */
-  dash: boolean;
-  /** «Нет данных» в «Ост.», прочерки в «Нов.» и «Закр.». */
-  unknown: boolean;
-}
-
-/** Строка таблицы «Проекты». */
+/** Строка таблицы «Проекты» отчёта. */
 export interface ReportProjectRow {
   name: string;
   /** Вторая строка «без репо». */
   bare: boolean;
   /** Строка «Все проекты». */
   total: boolean;
-  opened: number | null;
-  closed: number | null;
-  remainder: ReportRemainderCell;
+  /** Пусто у строки без репозитория и у суммы. */
+  repositoryId: string | null;
+  merged: number | null;
+  commits: number | null;
+  /** Текст «Движение». Пусто — прочерк. */
+  movement: string | null;
 }
 
 /** Карточка суточного отчёта командного топика. */
@@ -163,74 +157,44 @@ function dayMonth(iso: string): string {
   return `${String(Number(day))}.${String(Number(month))}`;
 }
 
-function flowCounts(project: TeamReportProject): { opened: number; closed: number } {
-  return {
-    opened: project.backlog.flowOpened ?? project.backlog.openedNew?.length ?? 0,
-    closed: project.backlog.flowClosed ?? project.backlog.closed.length,
-  };
-}
-
 function projectRow(project: TeamReportProject): ReportProjectRow {
   const name = projectName(project.name);
-  if (project.repository === null) {
-    return {
-      name,
-      bare: true,
-      total: false,
-      opened: null,
-      closed: null,
-      remainder: { remaining: null, shift: null, dash: true, unknown: false },
-    };
+  const repo = project.repository;
+  if (repo === null) {
+    return { name, bare: true, total: false, repositoryId: null, merged: null, commits: null, movement: null };
   }
-  if (project.backlog.remainderAtEnd === null) {
-    return {
-      name,
-      bare: false,
-      total: false,
-      opened: null,
-      closed: null,
-      remainder: { remaining: null, shift: null, dash: false, unknown: true },
-    };
-  }
-  const flow = flowCounts(project);
   return {
     name,
     bare: false,
     total: false,
-    opened: flow.opened,
-    closed: flow.closed,
-    remainder: { remaining: project.backlog.remainderAtEnd.remaining, shift: flow.opened - flow.closed, dash: false, unknown: false },
+    repositoryId: repo.repositoryId,
+    merged: repo.mergedPullRequests,
+    commits: repo.commits,
+    movement: repo.movement ?? null,
   };
 }
 
 function totalRow(rows: readonly ReportProjectRow[]): ReportProjectRow {
-  const known = rows.filter((row) => !row.bare && !row.remainder.unknown);
-  if (known.length === 0) {
-    const repo = rows.some((row) => !row.bare);
-    return {
-      name: 'Все проекты',
-      bare: false,
-      total: true,
-      opened: repo ? null : 0,
-      closed: repo ? null : 0,
-      remainder: { remaining: null, shift: null, dash: !repo, unknown: repo },
-    };
-  }
-  let opened = 0;
-  let closed = 0;
-  let remaining = 0;
-  for (const row of known) {
-    opened += row.opened ?? 0;
-    closed += row.closed ?? 0;
-    remaining += row.remainder.remaining ?? 0;
+  const seen = new Set<string>();
+  let merged = 0;
+  let commits = 0;
+  let any = false;
+  for (const row of rows) {
+    if (row.bare || row.repositoryId === null) continue;
+    if (seen.has(row.repositoryId)) continue;
+    seen.add(row.repositoryId);
+    any = true;
+    merged += row.merged ?? 0;
+    commits += row.commits ?? 0;
   }
   return {
     name: 'Все проекты',
     bare: false,
     total: true,
-    opened,
-    closed,
-    remainder: { remaining, shift: opened - closed, dash: false, unknown: false },
+    repositoryId: null,
+    merged: any ? merged : 0,
+    commits: any ? commits : 0,
+    movement: null,
   };
 }
 
@@ -280,7 +244,13 @@ function shortName(slug: string): string {
 }
 
 function agrees(left: TeamReportRepository, right: TeamReportRepository): boolean {
-  return left.slug === right.slug && left.ci === right.ci && left.commits === right.commits && left.mergedPullRequests === right.mergedPullRequests;
+  return (
+    left.slug === right.slug &&
+    left.ci === right.ci &&
+    left.commits === right.commits &&
+    left.mergedPullRequests === right.mergedPullRequests &&
+    left.movement === right.movement
+  );
 }
 
 function ciOf(ci: TeamReportRepository['ci']): TeamReportRepo['ci'] {
