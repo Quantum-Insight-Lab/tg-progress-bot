@@ -36,6 +36,14 @@ export interface TeamReportProject {
   /** Непустые причины блокеров. Красный CI и тихие PR сюда не входят. */
   reasons: readonly { text: string }[];
   repository: TeamReportRepository | null;
+  /** Текущие задачи `DONE`. Нет числа — ноль. */
+  done?: number;
+  /** `IN_PROGRESS`, `BLOCKED` и `REVIEW`. Нет числа — ноль. */
+  inWork?: number;
+  /** Текущие задачи `PLANNED`. Нет числа — ноль. */
+  planned?: number;
+  /** Текст «Актив.». Пусто — прочерк. */
+  activity?: string | null;
 }
 
 /** Факты суточного отчёта, из которых печатается карточка командного топика. */
@@ -106,6 +114,10 @@ export interface ReportProjectRow {
   openPullRequests?: number;
   /** CI основной ветки. Нет — «Нет данных». */
   ci?: 'success' | 'failure' | 'cancelled' | 'other' | null;
+  done?: number;
+  inWork?: number;
+  planned?: number;
+  activity?: string | null;
 }
 
 /** Карточка суточного отчёта командного топика. */
@@ -166,8 +178,14 @@ function dayMonth(iso: string): string {
 function projectRow(project: TeamReportProject): ReportProjectRow {
   const name = projectName(project.name);
   const repo = project.repository;
+  const board = {
+    done: project.done ?? 0,
+    inWork: project.inWork ?? 0,
+    planned: project.planned ?? 0,
+    activity: project.activity ?? null,
+  };
   if (repo === null) {
-    return { name, bare: true, total: false, repositoryId: null, merged: null, commits: null, movement: null };
+    return { name, bare: true, total: false, repositoryId: null, merged: null, commits: null, movement: null, ...board };
   }
   return {
     name,
@@ -179,6 +197,7 @@ function projectRow(project: TeamReportProject): ReportProjectRow {
     movement: repo.movement ?? null,
     openPullRequests: repo.openPullRequests ?? 0,
     ci: repo.ci,
+    ...board,
   };
 }
 

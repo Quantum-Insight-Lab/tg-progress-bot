@@ -56,9 +56,43 @@ describe('командный отчёт таблицами сообщения', 
     expect(raw).toContain('Сутки');
     expect(raw).toContain('13.11');
     expect(raw).toContain('Проект');
-    expect(raw).toContain('Merged');
-    expect(raw).toContain('Движение');
-    expect(raw).toContain('без репо');
+    expect(raw).toContain('Сделано');
+    expect(raw).toContain('В раб.');
+    expect(raw).toContain('План');
+    expect(raw).toContain('Актив.');
+    expect(raw).not.toContain('Все проекты');
+    expect(raw).not.toContain('без репо');
+    expect(raw).not.toContain('Движение');
+    expect(raw).not.toContain('Merged');
+    const counted = dailyReportBlocks(
+      {
+        ...card,
+        projects: [
+          {
+            name: 'progress-bot',
+            bare: false,
+            total: false,
+            repositoryId: 'bot',
+            merged: 0,
+            commits: 0,
+            movement: null,
+            done: 2,
+            inWork: 3,
+            planned: 1,
+            activity: '4 ч',
+          },
+        ],
+      },
+      null,
+    );
+    const top = JSON.stringify(counted[1]);
+    expect(top).toContain('Сделано');
+    expect(top).toContain('4 ч');
+    expect(top).toContain('"text":"2"');
+    expect(top).toContain('"text":"3"');
+    expect(top).toContain('"text":"1"');
+    expect(top).not.toContain('Все проекты');
+    expect(top).not.toContain('без репо');
     expect(raw).toContain('"type":"bold"');
     expect(raw).toContain('Люди');
     expect(raw).toContain('Сделано');

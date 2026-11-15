@@ -79,6 +79,19 @@ export function standsInTasksBlock(status: TaskStatus): boolean {
   return oneOf(status, TASKS_BLOCK_STATUSES) !== undefined;
 }
 
+/** Счётчики верхней таблицы командного отчёта. Снятые задачи в них не входят. */
+export function commandProjectCounts(statuses: readonly string[]): { done: number; inWork: number; planned: number } {
+  let done = 0;
+  let inWork = 0;
+  let planned = 0;
+  for (const status of statuses) {
+    if (status === TASK_STATUS_DONE) done += 1;
+    else if (status === TASK_STATUS_PLANNED) planned += 1;
+    else if (status === TASK_STATUS_IN_PROGRESS || status === TASK_STATUS_BLOCKED || status === TASK_STATUS_REVIEW) inWork += 1;
+  }
+  return { done, inWork, planned };
+}
+
 /**
  * На следующий день переносятся незакрытые: `IN_PROGRESS`, `BLOCKED`, `REVIEW`, `PLANNED`.
  * `CANCELLED` и `DONE` не переносятся.
