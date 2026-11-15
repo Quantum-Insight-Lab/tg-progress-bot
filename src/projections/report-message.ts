@@ -46,8 +46,19 @@ function heading(chip: string, when: string): unknown {
   };
 }
 
+function projectLine(row: ReportProjectRow): unknown[] {
+  return [
+    cell(plain(row.name, row.total), 'left'),
+    cell(plain(String(row.done ?? 0)), 'right'),
+    cell(plain(String(row.inWork ?? 0)), 'right'),
+    cell(plain(String(row.planned ?? 0)), 'right'),
+    cell(plain(row.activity ?? DASH), 'right'),
+  ];
+}
+
 function projectsTable(rows: readonly ReportProjectRow[]): unknown | null {
   const body = rows.filter((row) => !row.total);
+  const total = rows.find((row) => row.total);
   if (body.length === 0) return null;
   return table([
     [
@@ -57,13 +68,8 @@ function projectsTable(rows: readonly ReportProjectRow[]): unknown | null {
       cell(plain('План'), 'right', true),
       cell(plain('Актив.'), 'right', true),
     ],
-    ...body.map((row) => [
-      cell(plain(row.name), 'left'),
-      cell(plain(String(row.done ?? 0)), 'right'),
-      cell(plain(String(row.inWork ?? 0)), 'right'),
-      cell(plain(String(row.planned ?? 0)), 'right'),
-      cell(plain(row.activity ?? DASH), 'right'),
-    ]),
+    ...body.map(projectLine),
+    ...(total === undefined ? [] : [projectLine(total)]),
   ]);
 }
 

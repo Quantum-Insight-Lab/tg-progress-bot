@@ -1678,3 +1678,4 @@ atoms:
   R-1345: { kind: view, scope: R-001 }
   R-1346: { kind: view, scope: R-001 }
   R-1347: { kind: view, scope: R-001 }
+  R-1348: { kind: view, scope: R-001 }

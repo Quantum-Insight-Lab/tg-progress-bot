@@ -205,8 +205,15 @@ function totalRow(rows: readonly ReportProjectRow[]): ReportProjectRow {
   const seen = new Set<string>();
   let merged = 0;
   let commits = 0;
+  let done = 0;
+  let inWork = 0;
+  let planned = 0;
   let any = false;
   for (const row of rows) {
+    if (row.total) continue;
+    done += row.done ?? 0;
+    inWork += row.inWork ?? 0;
+    planned += row.planned ?? 0;
     if (row.bare || row.repositoryId === null) continue;
     if (seen.has(row.repositoryId)) continue;
     seen.add(row.repositoryId);
@@ -222,6 +229,10 @@ function totalRow(rows: readonly ReportProjectRow[]): ReportProjectRow {
     merged: any ? merged : 0,
     commits: any ? commits : 0,
     movement: null,
+    done,
+    inWork,
+    planned,
+    activity: null,
   };
 }
 
