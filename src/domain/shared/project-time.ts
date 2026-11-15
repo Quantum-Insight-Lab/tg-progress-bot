@@ -249,18 +249,27 @@ export function weekDayDates(anchor: string): readonly string[] {
 }
 
 /**
+ * Рабочие сутки между двумя календарными датами.
+ * Суббота и воскресенье не входят. День начала не считается. Отрицательное — вторая дата раньше.
+ */
+export function workingDatesBetween(earlier: string, later: string): number {
+  const span = calendarDaysBetween(earlier, later);
+  if (span <= 0) return span;
+  let counted = 0;
+  for (let step = 1; step <= span; step += 1) {
+    if (!skippedWeekday(calendarDateAfter(earlier, step))) counted += 1;
+  }
+  return counted;
+}
+
+/**
  * Рабочие сутки между двумя моментами в таймзоне проекта.
  * Суббота и воскресенье не входят. Отрицательное — второй момент раньше, как у календарного счёта.
  */
 export function workingDaysBetween(earlier: Date, later: Date, timezone: string): number {
   const span = projectDaysBetween(earlier, later, timezone);
   if (span <= 0) return span;
-  const start = projectCalendarDate(earlier, timezone);
-  let counted = 0;
-  for (let step = 1; step <= span; step += 1) {
-    if (!skippedWeekday(calendarDateAfter(start, step))) counted += 1;
-  }
-  return counted;
+  return workingDatesBetween(projectCalendarDate(earlier, timezone), projectCalendarDate(later, timezone));
 }
 
 /**

@@ -25,7 +25,7 @@ import { countsTowardTempo, tempoEventTypes } from './action-tempo.ts';
 import { zonedDayStart } from './zoned-day.ts';
 import { tasksBlock } from '../domain/tasks/github-link.ts';
 import { orderPlan, taskPriority, taskStatus, tasksStandingInBlock } from '../domain/tasks/status.ts';
-import { taskCanvasDay } from '../domain/tasks/task-day.ts';
+import { taskRingDay } from '../domain/tasks/task-day.ts';
 import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { loadCanvasBlockers, type CanvasBlockers } from './canvas-blockers.ts';
@@ -186,7 +186,7 @@ function taskLine(
     number: task.number,
     title: task.title,
     status: task.status,
-    day: taskCanvasDay(projectCalendarDate(instant(task.createdAt), timezone), canvasDate),
+    day: taskRingDay(projectCalendarDate(instant(task.createdAt), timezone), canvasDate),
     priority: task.priority,
     projectId,
   };
