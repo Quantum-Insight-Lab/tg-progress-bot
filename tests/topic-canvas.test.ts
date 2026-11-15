@@ -122,7 +122,7 @@ describe('канвас топика', () => {
     expect(text).not.toMatch(/\d+ ПРОЕКТ/);
     expect(text).not.toContain('ПРОЕКТ:');
     expect(text).not.toContain('2026-');
-    expect(text).toContain('Движение');
+    expect(text).not.toContain('Движение');
     expect(text).not.toContain('осталось 2');
     expect(text).not.toContain('Комм.');
     expect(text).not.toContain('Сделано');
@@ -220,9 +220,25 @@ describe('канвас топика', () => {
 
   it('R-1116 неизвестный CI — «Нет данных», без цветной точки', () => {
     const html = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
-    expect(html).toContain('Движение');
-    expect(html).toContain('CI');
+    expect(html).not.toContain('Движение');
     expect(html).toContain('🟥');
+    const unknown = textOf(
+      topicCanvasRows(
+        [
+          project({
+            projectName: 'lab',
+            tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
+            github: { owner: 'org', name: 'lab', ci: null, openPullRequests: 0, commitsOnDay: 0, milestone: null },
+          }),
+        ],
+        0,
+        true,
+        'Максим',
+      ),
+    );
+    expect(unknown).toContain('Нет данных');
+    expect(unknown).not.toContain('🟩');
+    expect(unknown).not.toContain('🟥');
     expect(html).not.toContain('Ост.');
     expect(html).not.toContain('80%');
     expect(html).not.toContain('CI основной ветки красный');
@@ -263,8 +279,8 @@ describe('канвас топика', () => {
     expect(yellow).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
     expect(yellow).not.toContain('conveyor: В репозитории');
     expect(boardHtml([empty], 0, 'Максим', null)).not.toContain('репозитории есть движение');
-    expect(yellow).toContain('без репо');
-    expect(yellow).toContain('—');
+    expect(yellow).not.toContain('без репо');
+    expect(yellow).not.toContain('Движение');
     expect(yellow).not.toContain('репозиторий не подключён');
     const busy = project({
       projectName: 'progress-bot',
@@ -366,7 +382,7 @@ describe('канвас топика', () => {
     const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(pictured).toContain('«PR #138 без движения, CI красный»');
     expect(pictured).toContain('«В репозитории есть движение, в задачах за сутки тишина»');
-    expect(pictured).toContain('Движение');
+    expect(pictured).not.toContain('Движение');
     expect(pictured).not.toContain('Ост.');
     expect(pictured).not.toContain('GitHub');
     expect(pictured).not.toContain('M8');
@@ -439,7 +455,7 @@ describe('канвас топика', () => {
         [
           { text: '⚙️', align: 'center', valign: 'middle' },
           { text: { type: 'bold', text: 'conveyor' }, align: 'left', valign: 'middle' },
-          { text: '', align: 'center', valign: 'middle' },
+          { text: '🟩', align: 'center', valign: 'middle' },
         ],
         [
           {
@@ -495,7 +511,7 @@ describe('канвас топика', () => {
         [
           { text: '', align: 'center', valign: 'middle' },
           { text: { type: 'bold', text: 'sensor' }, align: 'left', valign: 'middle' },
-          { text: '', align: 'center', valign: 'middle' },
+          { text: '—', align: 'center', valign: 'middle' },
         ],
         [
           {
@@ -535,35 +551,43 @@ describe('канвас топика', () => {
     expect(rings).toContain('⚙️');
   });
 
-  it('R-1334 движение вместо остатка и хвоста', () => {
+  it('R-1340 таблица проектов уходит, CI стоит в строке проекта', () => {
     const grown = project({
       projectName: 'conveyor',
       movement: '2 дн.',
+      tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
       github: { owner: 'org', name: 'conveyor', ci: 'failure', openPullRequests: 1, commitsOnDay: 4, milestone: null },
     });
-    const bare = project({ projectName: 'fast-money-med', github: null, movement: '2 дн.' });
+    const bare = project({
+      projectName: 'fast-money-med',
+      github: null,
+      movement: '2 дн.',
+      tasks: [{ number: 2, title: 'Ждать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: beta }],
+    });
     const prepared = prepareTopicCanvas(topicCanvasRows([grown, bare], 0, false, 'Максим'));
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const raw = JSON.stringify(canvasDeliveryBlocks(prepared.message).blocks);
-    expect(raw).toContain('Движение');
-    expect(raw).toContain('2 дн.');
-    expect(raw).toContain('без репо');
+    expect(raw).not.toContain('Движение');
+    expect(raw).not.toContain('2 дн.');
+    expect(raw).not.toContain('без репо');
+    expect(raw).not.toContain('"text":"Проект"');
+    expect(raw).not.toContain('"text":"PR"');
+    expect(raw).toContain('🟥');
+    expect(raw).toContain('—');
     expect(raw).not.toContain('Ост.');
     expect(raw).not.toContain('7 дн.');
-    expect(raw).not.toContain('+6');
   });
 
   it('R-1249 подвал — таблица вместо картинки GitHub', () => {
     const prepared = prepareTopicCanvas(topicCanvasRows(projects, 0, true, 'Максим'));
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
-    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Движение'));
+    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Задачи'));
     const raw = JSON.stringify(delivered);
     expect(table).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
-    expect(raw).toContain('Проект');
-    expect(raw).toContain('Движение');
-    expect(raw).toContain('CI');
-    expect(raw).toContain('PR');
+    expect(raw).not.toContain('"text":"Проект"');
+    expect(raw).not.toContain('Движение');
+    expect(raw).not.toContain('"text":"PR"');
     expect(raw).not.toContain('Ост.');
     expect(raw).not.toContain('7 дн.');
     expect(raw).not.toContain('Комм.');

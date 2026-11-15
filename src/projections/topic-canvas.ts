@@ -48,8 +48,6 @@ export interface AttentionReason {
 
 const HEADER_DASH = '—';
 
-const PROJECTS_COLUMN_SPAN = [8, 4, 3, 4] as const;
-
 const CI_SUCCESS_MARK = '🟩';
 const CI_FAILURE_MARK = '🟥';
 
@@ -76,62 +74,11 @@ export function topicTempoLine(tempo: number): string {
   return `темп ${String(tempo)}`;
 }
 
-function projectCaption(project: TopicProjectView): string | null {
-  if (project.github === null) return 'без репо';
-  return null;
-}
-
-function movementCell(project: TopicProjectView): string {
-  if (project.github === null) return HEADER_DASH;
-  const text = project.movement?.trim() ?? '';
-  if (text.length === 0) return HEADER_DASH;
-  return text;
-}
-
 function ciCell(project: TopicProjectView): string {
   if (project.github === null) return HEADER_DASH;
   if (project.github.ci === 'failure' || project.defaultBranchCiRed) return CI_FAILURE_MARK;
   if (project.github.ci === 'success') return CI_SUCCESS_MARK;
   return GITHUB_LINE_NO_DATA;
-}
-
-function countCell(project: TopicProjectView, value: number): string {
-  if (project.github === null) return HEADER_DASH;
-  return String(value);
-}
-
-function projectsTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
-  if (projects.length === 0) return null;
-  const span = (column: number): number => PROJECTS_COLUMN_SPAN[column] ?? 1;
-  const head = (text: string, align: 'left' | 'center' | 'right', column: number): TasksTableCell =>
-    tableCell([{ kind: 'text', text }], align, true, span(column));
-  const body = projects.map((project) => {
-    const caption = projectCaption(project);
-    const name = project.projectName.trim();
-    const pieces: CanvasPiece[] =
-      caption === null
-        ? [{ kind: 'bold', text: name }]
-        : [
-            { kind: 'bold', text: name },
-            { kind: 'text', text: '\n' },
-            { kind: 'italic', text: caption },
-          ];
-    return [
-      tableCell(pieces, 'left', false, span(0)),
-      tableCell([{ kind: 'text', text: movementCell(project) }], 'right', false, span(1)),
-      tableCell([{ kind: 'text', text: ciCell(project) }], 'center', false, span(2)),
-      tableCell([{ kind: 'text', text: countCell(project, project.github?.openPullRequests ?? 0) }], 'right', false, span(3)),
-    ];
-  });
-  return [
-    [
-      head('Проект', 'left', 0),
-      head('Движение', 'right', 1),
-      head('CI', 'center', 2),
-      head('PR', 'right', 3),
-    ],
-    ...body,
-  ];
 }
 
 function ownerTable(owner: string, tempo: number): TasksTableCell[][] {
@@ -213,7 +160,7 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
     body.push([
       tableCell(emoji.length === 0 ? [] : [{ kind: 'text', text: emoji }], 'center'),
       tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left'),
-      tableCell([], 'center'),
+      tableCell([{ kind: 'text', text: ciCell(project) }], 'center'),
     ]);
     for (const task of project.tasks) {
       body.push([
@@ -244,13 +191,11 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
 
 /**
  * Канвас топика: шапка таблицей, «Внимание», задачи.
- * Картинки шапки нет. Нижней таблицы GitHub нет.
+ * Таблицы проектов нет. Картинки шапки нет. Нижней таблицы GitHub нет.
  * Подписи «осталось N из M» нет. Milestone в таблице нет.
  */
 export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, _pictures: boolean, owner: string): TopicCanvasRow[] {
   const rows: TopicCanvasRow[] = [{ kind: 'owner-table', rows: ownerTable(owner, tempo) }];
-  const header = projectsTable(projects);
-  if (header !== null) rows.push({ kind: 'projects-table', rows: header });
   const attention = attentionTable(projects);
   if (attention !== null) rows.push({ kind: 'attention-table', rows: attention });
   const taskRows = tasksTable(projects);
