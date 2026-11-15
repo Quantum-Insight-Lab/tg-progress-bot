@@ -217,13 +217,14 @@ function gitCount(project: TopicProjectView, value: number): string | null {
   return String(value);
 }
 
-/** Внизу канваса. Нет проектов — таблицы нет. Без репозитория четыре клетки пустые. */
+/** Внизу канваса. Проект без репозитория строки не занимает. Нет таких проектов — таблицы нет. */
 function gitTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
-  if (projects.length === 0) return null;
+  const linked = projects.filter((project) => project.github !== null);
+  if (linked.length === 0) return null;
   const span = (column: number): number => GIT_COLUMN_SPAN[column] ?? 1;
   const head = (text: string, align: 'left' | 'right', column: number): TasksTableCell =>
     tableCell([{ kind: 'text', text }], align, true, span(column));
-  const body = projects.map((project) => [
+  const body = linked.map((project) => [
     tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left', false, span(0)),
     textCell(gitCount(project, project.github?.openPullRequests ?? 0), 'right', false, span(1)),
     textCell(gitMovement(project), 'right', false, span(2)),
@@ -232,7 +233,7 @@ function gitTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | n
   ]);
   return [
     [
-      head('Проект', 'left', 0),
+      head('Репо', 'left', 0),
       head('PR', 'right', 1),
       head('Движение', 'right', 2),
       head('Merged', 'right', 3),
