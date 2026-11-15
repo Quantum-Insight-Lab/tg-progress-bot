@@ -211,6 +211,14 @@ export interface ReportProjectFacts {
   reasons: readonly { text: string }[];
   divergence: boolean;
   repository: ReportRepositoryFacts | null;
+  /** Текущие задачи `DONE`. */
+  done?: number;
+  /** `IN_PROGRESS`, `BLOCKED` и `REVIEW`. */
+  inWork?: number;
+  /** Текущие задачи `PLANNED`. */
+  planned?: number;
+  /** Текст «Актив.». Пусто — прочерк. */
+  activity?: string | null;
 }
 
 /** Факты одного текста. Проекция печатает их и ничего не пересчитывает. */

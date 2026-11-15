@@ -46,31 +46,24 @@ function heading(chip: string, when: string): unknown {
   };
 }
 
-function countPieces(value: number | null): CanvasPiece[] {
-  return plain(value === null ? DASH : String(value));
-}
-
-function projectName(row: ReportProjectRow): CanvasPiece[] {
-  if (row.total) return plain(row.name, true);
-  if (!row.bare) return plain(row.name);
-  return [{ kind: 'text', text: row.name }, { kind: 'text', text: '\n' }, { kind: 'italic', text: 'без репо' }];
-}
-
-function projectsTable(rows: readonly ReportProjectRow[]): unknown {
-  const body = rows.map((row) => [
-    cell(projectName(row), 'left'),
-    cell(countPieces(row.merged), 'right'),
-    cell(countPieces(row.commits), 'right'),
-    cell(plain(row.movement ?? DASH), 'right'),
-  ]);
+function projectsTable(rows: readonly ReportProjectRow[]): unknown | null {
+  const body = rows.filter((row) => !row.total);
+  if (body.length === 0) return null;
   return table([
     [
       cell(plain('Проект'), 'left', true),
-      cell(plain('Merged'), 'right', true),
-      cell(plain('Комм.'), 'right', true),
-      cell(plain('Движение'), 'right', true),
+      cell(plain('Сделано'), 'right', true),
+      cell(plain('В раб.'), 'right', true),
+      cell(plain('План'), 'right', true),
+      cell(plain('Актив.'), 'right', true),
     ],
-    ...body,
+    ...body.map((row) => [
+      cell(plain(row.name), 'left'),
+      cell(plain(String(row.done ?? 0)), 'right'),
+      cell(plain(String(row.inWork ?? 0)), 'right'),
+      cell(plain(String(row.planned ?? 0)), 'right'),
+      cell(plain(row.activity ?? DASH), 'right'),
+    ]),
   ]);
 }
 
@@ -171,7 +164,8 @@ function pushTable(blocks: unknown[], block: unknown | null): void {
 
 /** Суточный отчёт командного топика: таблицы сообщения, не картинка. */
 export function dailyReportBlocks(card: TeamReportCard, people: DayPeopleView | null): unknown[] {
-  const blocks = [heading(card.header.heading, card.header.date), projectsTable(card.projects)];
+  const blocks = [heading(card.header.heading, card.header.date)];
+  pushTable(blocks, projectsTable(card.projects));
   if (people !== null) {
     pushTable(blocks, peopleTable(people.rows));
     pushTable(blocks, doneTable(people.done));
@@ -219,7 +213,8 @@ function weekPeopleTable(people: WeekPeopleView | null): unknown | null {
 
 /** Недельный отчёт командного топика: таблицы сообщения, не картинка. */
 export function weeklyReportBlocks(card: WeekReportCard, people: WeekPeopleView | null): unknown[] {
-  const blocks = [heading('Неделя', card.range), projectsTable(card.projects)];
+  const blocks = [heading('Неделя', card.range)];
+  pushTable(blocks, projectsTable(card.projects));
   pushTable(blocks, weekPeopleTable(people));
   pushTable(blocks, byDayTable(card, people));
   pushTable(blocks, attentionTable(people?.attention ?? []));

@@ -41,6 +41,9 @@ import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } fro
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
+import { movementAge } from '../domain/github/movement.ts';
+import { commandProjectCounts } from '../domain/tasks/status.ts';
+import { movementLabel } from '../projections/movement-label.ts';
 import { movementText } from './repository-movement.ts';
 import { isTeamWeekReport, projectCalendarDate, projectClock, projectDaysBetween, weekDayDates } from '../domain/shared/project-time.ts';
 import {
@@ -119,6 +122,21 @@ const COUNTER_EVENTS = [
   EVENT_TYPES.BLOCKER_DETECTED,
   EVENT_TYPES.BLOCKER_DISMISSED,
 ];
+
+function activityOf(tasks: readonly TaskRow[], events: readonly TaskEvent[], now: Date): string | null {
+  const ids = new Set(tasks.map((task) => task.id));
+  let latest: Date | null = null;
+  for (const event of events) {
+    if (!ids.has(event.taskId)) continue;
+    if (latest === null || event.at.getTime() > latest.getTime()) latest = event.at;
+  }
+  for (const task of tasks) {
+    const created = instantOf(task.created_at);
+    if (latest === null || created.getTime() > latest.getTime()) latest = created;
+  }
+  if (latest === null) return null;
+  return movementLabel(movementAge(latest.toISOString(), now));
+}
 
 function asText(value: unknown, label: string): string {
   if (typeof value === 'string') return value;
@@ -885,6 +903,8 @@ async function projectFacts(
       reasons: current.reasons.map((reason) => ({ text: reason.text })),
       divergence: divergence.has(ref.id),
       repository: repositoryId === null ? null : (repositories.get(repositoryId) ?? null),
+      ...commandProjectCounts(ownTasks.map((task) => task.status)),
+      activity: activityOf(ownTasks, events, now),
     };
   });
   const dailyTasks = dailyTeam
