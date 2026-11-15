@@ -65,6 +65,7 @@ export function canvasDeliveryBlocks(message: CanvasRichMessage): { blocks: unkn
   if (message.projectsTable !== undefined && message.projectsTable.length > 0) blocks.push(tasksRichTable(message.projectsTable));
   if (message.attentionTable !== undefined && message.attentionTable.length > 0) blocks.push(tasksRichTable(message.attentionTable));
   if (message.tasksTable !== undefined && message.tasksTable.length > 0) blocks.push(tasksRichTable(message.tasksTable));
+  if (message.gitTable !== undefined && message.gitTable.length > 0) blocks.push(tasksRichTable(message.gitTable));
   if (message.table !== undefined && message.table.length > 0) {
     if (blocks.length > 0) blocks.push({ type: 'divider' });
     blocks.push(richTable(message.table));

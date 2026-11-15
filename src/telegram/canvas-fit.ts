@@ -88,6 +88,7 @@ const TOPIC_KIND: Record<TopicCanvasRow['kind'], CanvasFitKind> = {
   'attention-table': CANVAS_FIT_BLOCKERS,
   'owner-table': CANVAS_FIT_KEEP,
   'projects-table': CANVAS_FIT_KEEP,
+  'git-table': CANVAS_FIT_KEEP,
 };
 
 function topicRowChars(row: TopicCanvasRow): number {
@@ -117,6 +118,7 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
   let attentionTable: CanvasTasksCell[][] | undefined;
   let ownerTable: CanvasTasksCell[][] | undefined;
   let projectsTable: CanvasTasksCell[][] | undefined;
+  let gitTable: CanvasTasksCell[][] | undefined;
   for (const index of fit.kept) {
     const row = rows[index];
     if (row === undefined) continue;
@@ -136,6 +138,7 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
       if (row.kind === 'attention-table') attentionTable = cells;
       else if (row.kind === 'owner-table') ownerTable = cells;
       else if (row.kind === 'projects-table') projectsTable = cells;
+      else if (row.kind === 'git-table') gitTable = cells;
       else tasksTable = cells;
       continue;
     }
@@ -146,6 +149,7 @@ export function prepareTopicCanvas(rows: readonly TopicCanvasRow[]): PreparedCan
   if (projectsTable !== undefined) message.projectsTable = projectsTable;
   if (attentionTable !== undefined) message.attentionTable = attentionTable;
   if (tasksTable !== undefined) message.tasksTable = tasksTable;
+  if (gitTable !== undefined) message.gitTable = gitTable;
   if (table !== undefined) message.table = table;
   return { status: 'ready', shrunk: fit.shrunk, message };
 }
