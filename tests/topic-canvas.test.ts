@@ -122,7 +122,7 @@ describe('канвас топика', () => {
     expect(text).not.toMatch(/\d+ ПРОЕКТ/);
     expect(text).not.toContain('ПРОЕКТ:');
     expect(text).not.toContain('2026-');
-    expect(text).toContain('Движение');
+    expect(text).not.toContain('Движение');
     expect(text).not.toContain('осталось 2');
     expect(text).toContain('Комм.');
     expect(text).not.toContain('Сделано');
@@ -220,7 +220,7 @@ describe('канвас топика', () => {
 
   it('R-1116 неизвестный CI — «Нет данных», без цветной точки', () => {
     const html = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
-    expect(html).toContain('Движение');
+    expect(html).not.toContain('Движение');
     expect(html).toContain('🟥');
     const unknown = textOf(
       topicCanvasRows(
@@ -382,7 +382,7 @@ describe('канвас топика', () => {
     const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(pictured).toContain('«PR #138 без движения, CI красный»');
     expect(pictured).toContain('«В репозитории есть движение, в задачах за сутки тишина»');
-    expect(pictured).toContain('Движение');
+    expect(pictured).not.toContain('Движение');
     expect(pictured).not.toContain('Ост.');
     expect(pictured).not.toContain('GitHub');
     expect(pictured).not.toContain('M8');
@@ -455,7 +455,7 @@ describe('канвас топика', () => {
         [
           { text: '⚙️', align: 'center', valign: 'middle' },
           { text: { type: 'bold', text: 'conveyor' }, align: 'left', valign: 'middle' },
-          { text: '🟩', align: 'center', valign: 'middle' },
+          { text: '', align: 'center', valign: 'middle' },
         ],
         [
           {
@@ -572,10 +572,12 @@ describe('канвас топика', () => {
     const git = blocks.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Merged'));
     const tasksRaw = JSON.stringify(tasks);
     const gitRaw = JSON.stringify(git);
-    expect(tasksRaw).toContain('🟥');
+    expect(tasksRaw).not.toContain('🟥');
     expect(tasksRaw).not.toContain('—');
     expect(tasksRaw).not.toContain('Движение');
-    expect(gitRaw).toContain('2 дн.');
+    expect(gitRaw).toContain('🟥');
+    expect(gitRaw).not.toContain('Движение');
+    expect(gitRaw).not.toContain('2 дн.');
     expect(gitRaw).toContain('"text":"PR"');
     expect(gitRaw).toContain('Merged');
     expect(gitRaw).toContain('Комм.');
@@ -595,7 +597,7 @@ describe('канвас топика', () => {
     expect(table).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
     expect(raw).toContain('"text":"Репо"');
     expect(raw).not.toContain('"text":"Проект"');
-    expect(raw).toContain('Движение');
+    expect(raw).not.toContain('Движение');
     expect(raw).toContain('"text":"PR"');
     expect(raw).toContain('Merged');
     expect(raw).toContain('Комм.');

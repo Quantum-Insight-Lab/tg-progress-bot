@@ -46,8 +46,6 @@ export interface AttentionReason {
   taskTitle: string;
 }
 
-const HEADER_DASH = '—';
-
 const CI_SUCCESS_MARK = '🟩';
 const CI_FAILURE_MARK = '🟥';
 
@@ -174,7 +172,7 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
     body.push([
       tableCell(emoji.length === 0 ? [] : [{ kind: 'text', text: emoji }], 'center'),
       tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left'),
-      textCell(ciCell(project), 'center'),
+      tableCell([], 'center'),
     ]);
     for (const task of project.tasks) {
       body.push([
@@ -203,14 +201,7 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
   ];
 }
 
-const GIT_COLUMN_SPAN = [8, 3, 4, 3, 3] as const;
-
-function gitMovement(project: TopicProjectView): string | null {
-  if (project.github === null) return null;
-  const text = project.movement?.trim() ?? '';
-  if (text.length === 0) return HEADER_DASH;
-  return text;
-}
+const GIT_COLUMN_SPAN = [8, 3, 2, 3, 3] as const;
 
 function gitCount(project: TopicProjectView, value: number): string | null {
   if (project.github === null) return null;
@@ -227,7 +218,7 @@ function gitTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | n
   const body = linked.map((project) => [
     tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left', false, span(0)),
     textCell(gitCount(project, project.github?.openPullRequests ?? 0), 'right', false, span(1)),
-    textCell(gitMovement(project), 'right', false, span(2)),
+    textCell(ciCell(project), 'center', false, span(2)),
     textCell(gitCount(project, project.github?.mergedOnDay ?? 0), 'right', false, span(3)),
     textCell(gitCount(project, project.github?.commitsOnDay ?? 0), 'right', false, span(4)),
   ]);
@@ -235,7 +226,7 @@ function gitTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | n
     [
       head('Репо', 'left', 0),
       head('PR', 'right', 1),
-      head('Движение', 'right', 2),
+      tableCell([], 'center', true, span(2)),
       head('Merged', 'right', 3),
       head('Комм.', 'right', 4),
     ],
