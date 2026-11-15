@@ -51,7 +51,17 @@ const HEADER_DASH = '—';
 const CI_SUCCESS_MARK = '🟩';
 const CI_FAILURE_MARK = '🟥';
 
-export type TopicCanvasKind = 'board' | 'blockers' | 'tasks' | 'github' | 'github-table' | 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table';
+export type TopicCanvasKind =
+  | 'board'
+  | 'blockers'
+  | 'tasks'
+  | 'github'
+  | 'github-table'
+  | 'tasks-table'
+  | 'attention-table'
+  | 'owner-table'
+  | 'projects-table'
+  | 'git-table';
 
 export interface TasksTableCell {
   pieces: readonly CanvasPiece[];
@@ -61,9 +71,9 @@ export interface TasksTableCell {
 }
 
 export type TopicCanvasRow =
-  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table' | 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table'> }
+  | { paragraph: CanvasParagraph; kind: Exclude<TopicCanvasKind, 'github-table' | 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table' | 'git-table'> }
   | { kind: 'github-table'; cells: readonly (readonly string[])[] }
-  | { kind: 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table'; rows: readonly (readonly TasksTableCell[])[] };
+  | { kind: 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table' | 'git-table'; rows: readonly (readonly TasksTableCell[])[] };
 
 /** Жёлтая строка: сигнал 3.3 или на канвасе нет ни одной задачи проекта. */
 export function topicDivergenceShown(project: { divergence: boolean; tasks: readonly unknown[]; plan: readonly unknown[] }): boolean {
@@ -74,8 +84,8 @@ export function topicTempoLine(tempo: number): string {
   return `темп ${String(tempo)}`;
 }
 
-function ciCell(project: TopicProjectView): string {
-  if (project.github === null) return HEADER_DASH;
+function ciCell(project: TopicProjectView): string | null {
+  if (project.github === null) return null;
   if (project.github.ci === 'failure' || project.defaultBranchCiRed) return CI_FAILURE_MARK;
   if (project.github.ci === 'success') return CI_SUCCESS_MARK;
   return GITHUB_LINE_NO_DATA;
@@ -92,6 +102,10 @@ function ownerTable(owner: string, tempo: number): TasksTableCell[][] {
 
 function tableCell(pieces: readonly CanvasPiece[], align: 'left' | 'center' | 'right', header = false, colspan?: number): TasksTableCell {
   return { pieces, align, header, ...(colspan === undefined ? {} : { colspan }) };
+}
+
+function textCell(text: string | null, align: 'left' | 'center' | 'right', header = false, colspan?: number): TasksTableCell {
+  return tableCell(text === null ? [] : [{ kind: 'text', text }], align, header, colspan);
 }
 
 const ATTENTION_DOT_SPAN = 1;
@@ -160,7 +174,7 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
     body.push([
       tableCell(emoji.length === 0 ? [] : [{ kind: 'text', text: emoji }], 'center'),
       tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left'),
-      tableCell([{ kind: 'text', text: ciCell(project) }], 'center'),
+      textCell(ciCell(project), 'center'),
     ]);
     for (const task of project.tasks) {
       body.push([
@@ -189,9 +203,48 @@ function tasksTable(projects: readonly TopicProjectView[]): TasksTableCell[][] |
   ];
 }
 
+const GIT_COLUMN_SPAN = [8, 3, 4, 3, 3] as const;
+
+function gitMovement(project: TopicProjectView): string | null {
+  if (project.github === null) return null;
+  const text = project.movement?.trim() ?? '';
+  if (text.length === 0) return HEADER_DASH;
+  return text;
+}
+
+function gitCount(project: TopicProjectView, value: number): string | null {
+  if (project.github === null) return null;
+  return String(value);
+}
+
+/** Внизу канваса. Нет проектов — таблицы нет. Без репозитория четыре клетки пустые. */
+function gitTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
+  if (projects.length === 0) return null;
+  const span = (column: number): number => GIT_COLUMN_SPAN[column] ?? 1;
+  const head = (text: string, align: 'left' | 'right', column: number): TasksTableCell =>
+    tableCell([{ kind: 'text', text }], align, true, span(column));
+  const body = projects.map((project) => [
+    tableCell([{ kind: 'bold', text: project.projectName.trim() }], 'left', false, span(0)),
+    textCell(gitCount(project, project.github?.openPullRequests ?? 0), 'right', false, span(1)),
+    textCell(gitMovement(project), 'right', false, span(2)),
+    textCell(gitCount(project, project.github?.mergedOnDay ?? 0), 'right', false, span(3)),
+    textCell(gitCount(project, project.github?.commitsOnDay ?? 0), 'right', false, span(4)),
+  ]);
+  return [
+    [
+      head('Проект', 'left', 0),
+      head('PR', 'right', 1),
+      head('Движение', 'right', 2),
+      head('Merged', 'right', 3),
+      head('Комм.', 'right', 4),
+    ],
+    ...body,
+  ];
+}
+
 /**
- * Канвас топика: шапка таблицей, «Внимание», задачи.
- * Таблицы проектов нет. Картинки шапки нет. Нижней таблицы GitHub нет.
+ * Канвас топика: шапка таблицей, «Внимание», задачи, внизу Git.
+ * Таблицы проектов нет. Картинки шапки нет.
  * Подписи «осталось N из M» нет. Milestone в таблице нет.
  */
 export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, _pictures: boolean, owner: string): TopicCanvasRow[] {
@@ -200,5 +253,7 @@ export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: nu
   if (attention !== null) rows.push({ kind: 'attention-table', rows: attention });
   const taskRows = tasksTable(projects);
   if (taskRows !== null) rows.push({ kind: 'tasks-table', rows: taskRows });
+  const git = gitTable(projects);
+  if (git !== null) rows.push({ kind: 'git-table', rows: git });
   return rows;
 }

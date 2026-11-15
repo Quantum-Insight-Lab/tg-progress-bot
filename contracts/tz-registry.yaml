@@ -1670,3 +1670,6 @@ atoms:
   R-1339: { kind: entity, scope: R-001 }
   # §6 личный канвас без таблицы проектов
   R-1340: { kind: view, scope: R-001 }
+  # §6 личный канвас: пустой CI и таблица Git
+  R-1341: { kind: view, scope: R-001 }
+  R-1342: { kind: view, scope: R-001 }

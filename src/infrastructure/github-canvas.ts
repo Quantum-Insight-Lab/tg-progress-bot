@@ -63,12 +63,20 @@ async function repositoryOf(db: Kysely<Database>, projectId: string): Promise<st
 
 async function pullRequestsOf(db: Kysely<Database>, repositoryId: string): Promise<GithubCanvasPullRequest[]> {
   if (!(await tablePresent(db, 'pull_requests'))) return [];
+  const mergedColumn = await columnPresent(db, 'pull_requests', 'merged_at');
+  if (!mergedColumn) {
+    const rows = await db.selectFrom('pull_requests').select(['state']).where('repository_id', '=', repositoryId).execute();
+    return rows.map((row) => ({ state: row.state }));
+  }
   const rows = await db
     .selectFrom('pull_requests')
-    .select(['state'])
+    .select(['state', 'merged_at'])
     .where('repository_id', '=', repositoryId)
     .execute();
-  return rows.map((row) => ({ state: row.state }));
+  return rows.map((row) => ({
+    state: row.state,
+    mergedAt: row.merged_at === null ? null : instant(row.merged_at),
+  }));
 }
 
 async function commitsOf(db: Kysely<Database>, repositoryId: string): Promise<GithubCanvasCommit[]> {

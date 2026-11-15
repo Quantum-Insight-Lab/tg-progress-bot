@@ -91,6 +91,7 @@ export interface CanvasRichMessage {
   attentionTable?: readonly (readonly CanvasTasksCell[])[];
   ownerTable?: readonly (readonly CanvasTasksCell[])[];
   projectsTable?: readonly (readonly CanvasTasksCell[])[];
+  gitTable?: readonly (readonly CanvasTasksCell[])[];
 }
 
 /** Галочка `- [ ]` в rich message — рисунок: у неё нет `callback_data`. */

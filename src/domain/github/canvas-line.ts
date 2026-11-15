@@ -2,7 +2,7 @@ import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { calendarDaysBetween, projectCalendarDate } from '../shared/project-time.ts';
 import { type CiStatus } from './ci-status.ts';
 import { MILESTONE_STATE_OPEN, milestoneDueOn } from './milestone.ts';
-import { PULL_REQUEST_STATE_OPEN } from './pull-request.ts';
+import { PULL_REQUEST_STATE_MERGED, PULL_REQUEST_STATE_OPEN } from './pull-request.ts';
 
 /**
  * Строка GitHub канваса (P-9).
@@ -27,12 +27,15 @@ export interface GithubCanvasLine {
   ci: CiStatus | null;
   openPullRequests: number;
   commitsOnDay: number;
+  /** Смерженные pull request за сутки канваса. */
+  mergedOnDay: number;
   milestone: GithubCanvasMilestoneLine | null;
 }
 
-/** Pull request зеркала. В счёт идёт только открытый, название в строку не входит. */
+/** Pull request зеркала. В «PR» идёт только открытый. В «Merged» — смерженный в сутки канваса. */
 export interface GithubCanvasPullRequest {
   state: string;
+  mergedAt?: Date | null;
 }
 
 /**
@@ -49,6 +52,21 @@ export interface GithubCanvasMilestone {
   title: string;
   state: string;
   dueOn: string | null;
+}
+
+function countMergedOnDay(
+  pullRequests: readonly GithubCanvasPullRequest[],
+  canvasDate: string,
+  timezone: string,
+): number {
+  let count = 0;
+  for (const pullRequest of pullRequests) {
+    if (pullRequest.state !== PULL_REQUEST_STATE_MERGED) continue;
+    const at = pullRequest.mergedAt;
+    if (at === null || at === undefined) continue;
+    if (projectCalendarDate(at, timezone) === canvasDate) count += 1;
+  }
+  return count;
 }
 
 function countOpenPullRequests(pullRequests: readonly GithubCanvasPullRequest[]): number {
@@ -119,6 +137,7 @@ export function githubCanvasLine(input: {
     ci: input.ci,
     openPullRequests: countOpenPullRequests(input.pullRequests),
     commitsOnDay: countCommitsOnDay(input.commits, input.canvasDate, input.timezone),
+    mergedOnDay: countMergedOnDay(input.pullRequests, input.canvasDate, input.timezone),
     milestone: nearestOpenMilestone(input.milestones),
   };
 }
