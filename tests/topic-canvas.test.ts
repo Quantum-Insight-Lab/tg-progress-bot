@@ -280,7 +280,7 @@ describe('канвас топика', () => {
     expect(yellow).not.toContain('conveyor: В репозитории');
     expect(boardHtml([empty], 0, 'Максим', null)).not.toContain('репозитории есть движение');
     expect(yellow).not.toContain('без репо');
-    expect(yellow).toContain('Движение');
+    expect(yellow).not.toContain('Движение');
     expect(yellow).not.toContain('репозиторий не подключён');
     const busy = project({
       projectName: 'progress-bot',
@@ -579,7 +579,8 @@ describe('канвас топика', () => {
     expect(gitRaw).toContain('"text":"PR"');
     expect(gitRaw).toContain('Merged');
     expect(gitRaw).toContain('Комм.');
-    expect(gitRaw).toContain(JSON.stringify({ type: 'bold', text: 'fast-money-med' }));
+    expect(gitRaw).not.toContain('fast-money-med');
+    expect(tasksRaw).toContain('fast-money-med');
     expect(gitRaw).not.toContain('без репо');
     expect(JSON.stringify(blocks)).not.toContain('Ост.');
     expect(JSON.stringify(blocks)).not.toContain('7 дн.');
@@ -592,7 +593,8 @@ describe('канвас топика', () => {
     const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Задачи'));
     const raw = JSON.stringify(delivered);
     expect(table).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
-    expect(raw).toContain('"text":"Проект"');
+    expect(raw).toContain('"text":"Репо"');
+    expect(raw).not.toContain('"text":"Проект"');
     expect(raw).toContain('Движение');
     expect(raw).toContain('"text":"PR"');
     expect(raw).toContain('Merged');
