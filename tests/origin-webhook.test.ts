@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { Kysely, PGliteDialect } from 'kysely';
 import { afterAll, describe, expect, it } from 'vitest';
-import { acceptOriginWebhook, originFact, verifyOriginWebhookSignature } from '../src/github/origin-webhook.ts';
+import { acceptOriginWebhook, originDefaultBranch, originFact, verifyOriginWebhookSignature } from '../src/github/origin-webhook.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
 import { matchesCurrentGithubLogin } from '../src/domain/shared/github-login-match.ts';
 import type { Database } from '../src/infrastructure/database.ts';
@@ -328,5 +328,44 @@ describe('приём webhook Origin', () => {
     expect(JSON.stringify(warned[0])).not.toContain(body.toString('utf8'));
     expect(delivered.map((line) => line.outcome)).toEqual(['skipped']);
     expect(delivered[0]?.deliveryId).toBe('whd_ok');
+  });
+
+  it('R-1339 заголовок Build # не ветка, имя из репозитория пишется сразу', async () => {
+    const body = {
+      repository: { id: 'r_01m721f0nqfws8ntabfhyvstp4', defaultBranch: 'main' },
+      checkRun: { conclusion: 'failure', output: { title: 'Build #41 failed', summary: 'Build #41 failed' } },
+    };
+    expect(originFact('repository.check_run.completed', body, 'whd_build').kind).toBe('other');
+    expect(originDefaultBranch(body)).toEqual({ repositoryId: 'r_01m721f0nqfws8ntabfhyvstp4', branch: 'main' });
+    const kept = originFact(
+      'repository.check_run.completed',
+      {
+        repository: { id: 'repo_abc', defaultBranch: 'main' },
+        checkRun: { conclusion: 'success', output: { title: 'main', summary: 'default' } },
+      },
+      'whd_main',
+    );
+    expect(kept).toMatchObject({ kind: 'workflow', branch: 'main', isDefaultBranch: true });
+    const handle = await openJournal();
+    handles.push(handle);
+    const raw = envelope('repository.check_run.completed', body);
+    const remembered: { repositoryId: string; branch: string }[] = [];
+    await acceptOriginWebhook({
+      id: 'whd_name',
+      timestamp: String(stamp),
+      signature: signature('whd_name', raw),
+      eventType: 'repository.check_run.completed',
+      body: raw,
+      keys: [jwk],
+      journal: handle.journal,
+      clock,
+      logger: silentLogger,
+      rememberDefaultBranch: async (repositoryId, branch) => {
+        remembered.push({ repositoryId, branch });
+      },
+    });
+    expect(remembered).toEqual([{ repositoryId: 'r_01m721f0nqfws8ntabfhyvstp4', branch: 'main' }]);
+    const rows = await handle.db.selectFrom('events').select(['event_type']).execute();
+    expect(rows).toEqual([]);
   });
 });
