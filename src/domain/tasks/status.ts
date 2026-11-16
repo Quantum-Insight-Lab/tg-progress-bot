@@ -79,6 +79,27 @@ export function standsInTasksBlock(status: TaskStatus): boolean {
   return oneOf(status, TASKS_BLOCK_STATUSES) !== undefined;
 }
 
+/**
+ * «Сделано» окна карточки: задача сейчас `DONE`, и подтверждение попало в окно.
+ * Подтверждение вне окна в это число не входит. Возвращённая задача уже не `DONE`.
+ */
+export function doneInPeriod(
+  tasks: readonly { id: string; status: string }[],
+  confirmedAt: readonly { taskId: string; at: Date }[],
+  periodStart: Date,
+  periodEnd: Date,
+): number {
+  const start = periodStart.getTime();
+  const end = periodEnd.getTime();
+  let done = 0;
+  for (const task of tasks) {
+    if (task.status !== TASK_STATUS_DONE) continue;
+    const hit = confirmedAt.some((mark) => mark.taskId === task.id && mark.at.getTime() >= start && mark.at.getTime() <= end);
+    if (hit) done += 1;
+  }
+  return done;
+}
+
 /** Счётчики верхней таблицы командного отчёта. Снятые задачи в них не входят. */
 export function commandProjectCounts(statuses: readonly string[]): { done: number; inWork: number; planned: number } {
   let done = 0;
