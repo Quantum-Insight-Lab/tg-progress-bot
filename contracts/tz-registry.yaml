@@ -1696,3 +1696,5 @@ atoms:
   R-1356: { kind: view, scope: R-001 }
   R-1357: { kind: view, scope: R-001 }
   R-1358: { kind: view, scope: R-001 }
+  # §3 имя ветки по умолчанию из pull request, пока поля репозитория нет
+  R-1359: { kind: entity, scope: R-001 }
