@@ -100,13 +100,14 @@ function peopleTable(rows: readonly DayPersonRow[]): unknown | null {
 }
 
 /**
- * Имя со следующей строки.
- * Перенос — отдельный узел, как у часов в «Люди»: иначе он слипается с названиями,
- * Telegram не растит клетку и от жирного имени остаются вершины букв.
+ * Имя жирным со следующей строки.
+ * Перенос внутри жирного узла, вместе с именем. Отдельный узел «\n» телефон растягивает,
+ * десктоп нет: клетка кончается на названиях, и имени не видно. У «Внимание» вторая
+ * строка в том же тексте, и её видно на обоих.
  */
 function doneTitles(titles: string, name: string): unknown {
   return {
-    text: [titles, '\n', { type: 'bold', text: name }],
+    text: [titles, { type: 'bold', text: `\n${name}` }],
     align: 'left',
     valign: 'middle',
   };

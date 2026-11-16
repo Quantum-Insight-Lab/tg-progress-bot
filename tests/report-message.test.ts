@@ -119,7 +119,7 @@ describe('командный отчёт таблицами сообщения', 
     expect(raw).not.toContain('Нов.');
     expect(raw).toContain('часы 17');
     expect(raw).not.toContain('Репо');
-    expect(raw).toContain('["выпустить обновление","\\n",{"type":"bold","text":"Максим"}]');
+    expect(raw).toContain('["выпустить обновление",{"type":"bold","text":"\\nМаксим"}]');
     expect(raw).not.toContain('выпустить обновление\\n');
   });
 
