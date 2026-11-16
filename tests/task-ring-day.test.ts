@@ -25,4 +25,22 @@ describe('кольцо в работе', () => {
     expect(raw).not.toContain(CANVAS_MARK_THIRD_DAY);
     expect(raw).not.toContain(CANVAS_MARK_IN_PROGRESS);
   });
+
+  it('R-1353 дни в плане кольцо не красят', () => {
+    const monday = '2026-11-16';
+    const nextMonday = '2026-11-23';
+    const parked = [
+      { on: monday, planned: true },
+      { on: nextMonday, planned: false },
+    ];
+    expect(taskRingDay(monday, nextMonday)).toBe(6);
+    expect(taskRingDay(monday, nextMonday, parked)).toBe(1);
+    expect(
+      taskRingDay(monday, '2026-11-20', [
+        { on: '2026-11-18', planned: true },
+        { on: '2026-11-20', planned: false },
+      ]),
+    ).toBe(3);
+    expect(taskRingDay('2026-11-13', '2026-11-16')).toBe(2);
+  });
 });

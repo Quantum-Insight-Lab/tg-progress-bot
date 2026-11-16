@@ -25,7 +25,7 @@ import { countsTowardTempo, tempoEventTypes } from './action-tempo.ts';
 import { zonedDayStart } from './zoned-day.ts';
 import { tasksBlock } from '../domain/tasks/github-link.ts';
 import { orderPlan, taskPriority, taskStatus, tasksStandingInBlock } from '../domain/tasks/status.ts';
-import { taskRingDay } from '../domain/tasks/task-day.ts';
+import { taskRingDay, type RingPlanMark } from '../domain/tasks/task-day.ts';
 import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { loadCanvasBlockers, type CanvasBlockers } from './canvas-blockers.ts';
@@ -177,19 +177,55 @@ interface AssigneeTaskRow {
 }
 
 function taskLine(
-  task: { number: number; title: string; status: string; priority: string; createdAt: string },
+  task: { id: string; number: number; title: string; status: string; priority: string; createdAt: string },
   canvasDate: string,
   timezone: string,
   projectId: string,
+  marks: readonly RingPlanMark[],
 ): CanvasTaskLine {
   return {
     number: task.number,
     title: task.title,
     status: task.status,
-    day: taskRingDay(projectCalendarDate(instant(task.createdAt), timezone), canvasDate),
+    day: taskRingDay(projectCalendarDate(instant(task.createdAt), timezone), canvasDate, marks),
     priority: task.priority,
     projectId,
   };
+}
+
+async function ringPlanMarks(
+  db: Kysely<Database> | Transaction<Database>,
+  taskIds: readonly string[],
+  timezone: string,
+): Promise<Map<string, RingPlanMark[]>> {
+  const marks = new Map<string, RingPlanMark[]>();
+  if (taskIds.length === 0) return marks;
+  const found = await sql<{ task_id: string; event_type: string; created_at: Date | string }>`
+    SELECT payload->>'task_id' AS task_id, event_type, created_at
+    FROM events
+    WHERE payload->>'task_id' IN (${sql.join(taskIds.map((id) => sql`${id}`))})
+      AND event_type IN (
+        ${EVENT_TYPES.TASK_PLANNED},
+        ${EVENT_TYPES.TASK_RESUMED},
+        ${EVENT_TYPES.TASK_CHECKED},
+        ${EVENT_TYPES.TASK_UNCHECKED},
+        ${EVENT_TYPES.TASK_RETURNED},
+        ${EVENT_TYPES.TASK_CONFIRMED},
+        ${EVENT_TYPES.TASK_CANCELLED},
+        ${EVENT_TYPES.BLOCKER_DETECTED},
+        ${EVENT_TYPES.BLOCKER_DISMISSED}
+      )
+    ORDER BY created_at, id
+  `.execute(db);
+  for (const row of found.rows) {
+    const list = marks.get(row.task_id) ?? [];
+    list.push({
+      on: projectCalendarDate(instant(row.created_at), timezone),
+      planned: row.event_type === EVENT_TYPES.TASK_PLANNED,
+    });
+    marks.set(row.task_id, list);
+  }
+  return marks;
 }
 
 /**
@@ -220,6 +256,11 @@ async function assigneeCanvasLines(
       AND assignee_id = ${assigneeId}::uuid
     ORDER BY number
   `.execute(db);
+  const planMarks = await ringPlanMarks(
+    db,
+    found.rows.map((row) => row.id),
+    timezone,
+  );
   const visible = tasksBlock(
     found.rows.map((row) => ({
       source: 'task' as const,
@@ -238,8 +279,8 @@ async function assigneeCanvasLines(
     })),
   );
   return {
-    tasks: tasksStandingInBlock(visible).map((task) => taskLine(task, canvasDate, timezone, projectId)),
-    plan: orderPlan(visible).map((task) => taskLine(task, canvasDate, timezone, projectId)),
+    tasks: tasksStandingInBlock(visible).map((task) => taskLine(task, canvasDate, timezone, projectId, planMarks.get(task.id) ?? [])),
+    plan: orderPlan(visible).map((task) => taskLine(task, canvasDate, timezone, projectId, planMarks.get(task.id) ?? [])),
   };
 }
 
