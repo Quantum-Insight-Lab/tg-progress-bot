@@ -110,4 +110,33 @@ describe('обновление канвасов с карточки настро
     });
     expect(edited).toEqual([]);
   });
+
+  it('R-1360 «🔄» правит и живую карточку командного отчёта этой группы', async () => {
+    handle = await openDb();
+    await seed(handle.db);
+    const reports: string[] = [];
+    await refreshGroupCanvases(handle.db, logger, clock, {
+      telegramChatId: '-100',
+      edit() {
+        return Promise.resolve(undefined);
+      },
+      redrawReport(id) {
+        reports.push(id);
+        return Promise.resolve();
+      },
+    });
+    expect(reports).toEqual([chatId]);
+    const missed: string[] = [];
+    await refreshGroupCanvases(handle.db, logger, clock, {
+      telegramChatId: '-404',
+      edit() {
+        return Promise.resolve(undefined);
+      },
+      redrawReport(id) {
+        missed.push(id);
+        return Promise.resolve();
+      },
+    });
+    expect(missed).toEqual([]);
+  });
 });

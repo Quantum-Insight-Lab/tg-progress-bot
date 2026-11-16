@@ -469,6 +469,17 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         return refreshGroupCanvases(database, logger, config.clock, {
           telegramChatId: input.telegramChatId,
           edit: (home, messageId) => deliverCanvas.edit({ ...home, refreshPictures: false }, messageId),
+          redrawReport: (chatId) =>
+            redrawOpenTeamReport(
+              database,
+              logger,
+              config.clock.now(),
+              chatId,
+              randomUUID(),
+              null,
+              renderReportDocuments,
+              reportEditor,
+            ),
         });
       },
     });
