@@ -27,6 +27,8 @@ export interface TaskFirstLine {
   priority: string;
   /** Проект строки. В callback, чтобы номер не перепутал соседний проект того же топика. */
   projectId?: string;
+  /** `REVIEW` дольше порога. Строка «Внимание» есть только тогда. */
+  reviewStale?: boolean;
 }
 
 /** «в план» — запасной знак иконки. Слова на канвасе нет. */

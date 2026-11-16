@@ -46,14 +46,16 @@ import { closeBlocker, defineBlocker, isOpenBlocker, type Blocker } from '../dom
 import {
   declareBlockerReason,
   pressNoBlocker,
+  recordPrivateNoBlocker,
   type BlockerAnswerStore,
   type BlockerAnswering,
   type BlockerReasonReply,
   type BlockerReasonResult,
   type NoBlockerPress,
   type NoBlockerResult,
+  type PrivateNoBlockerPress,
 } from '../domain/tasks/blocker-answer.ts';
-import { publishTaskBlocker } from '../domain/tasks/add-blocker.ts';
+import { publishOpenBlockerReason, publishTaskBlocker } from '../domain/tasks/add-blocker.ts';
 import { blockerDetectedKey, publishBlockerDetected, type BlockerDetectStore } from '../domain/tasks/detect-blocker.ts';
 import { projectCalendarDate } from '../domain/shared/project-time.ts';
 import { taskCanvasDay } from '../domain/tasks/task-day.ts';
@@ -735,13 +737,37 @@ export async function commitAddedBlocker(
     }
     const open = await trx
       .selectFrom('blockers')
-      .select('id')
+      .select(['id', 'task_id', 'reason', 'asked_at', 'resolved_at'])
       .where('task_id', '=', row.id)
       .where('resolved_at', 'is', null)
       .executeTakeFirst();
     const task = taskFromRow(row);
     if (open !== undefined) {
-      return { applied: false, eventId: open.id, projectId: task.projectId, assigneeId: task.assigneeId };
+      if (open.reason !== null) {
+        return { applied: false, eventId: open.id, projectId: task.projectId, assigneeId: task.assigneeId };
+      }
+      const now = clock.now();
+      const filled = await publishOpenBlockerReason(createEventJournal(trx, logger), {
+        blocker: blockerFromRow(open),
+        reason: input.reason,
+        actorId: task.assigneeId,
+        declaredKey: input.declaredKey,
+        occurredAt: now,
+      });
+      if (!filled.applied || filled.blocker.reason === null) {
+        return { applied: false, eventId: filled.eventId, projectId: task.projectId, assigneeId: task.assigneeId };
+      }
+      const updated = await trx
+        .updateTable('blockers')
+        .set({ reason: filled.blocker.reason })
+        .where('id', '=', filled.blocker.id)
+        .where('resolved_at', 'is', null)
+        .where('reason', 'is', null)
+        .executeTakeFirst();
+      if (updated.numUpdatedRows === 0n) {
+        throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
+      }
+      return { applied: true, eventId: filled.eventId, projectId: task.projectId, assigneeId: task.assigneeId };
     }
     const now = clock.now();
     const createdAt = row.created_at instanceof Date ? row.created_at : new Date(row.created_at);
@@ -768,6 +794,9 @@ export function createBlockerAnswerActions(db: Kysely<Database>, logger: Logger,
     },
     dismiss(input: NoBlockerPress): Promise<NoBlockerResult> {
       return db.transaction().execute((trx) => pressNoBlocker(answerStore(trx), createEventJournal(trx, logger), clock, input));
+    },
+    recordPrivate(input: PrivateNoBlockerPress): Promise<BlockerReasonResult> {
+      return db.transaction().execute((trx) => recordPrivateNoBlocker(answerStore(trx), createEventJournal(trx, logger), clock, input));
     },
   };
 }

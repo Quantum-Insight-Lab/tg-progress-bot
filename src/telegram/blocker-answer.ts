@@ -1,7 +1,7 @@
 import type { Bot } from 'grammy';
 import type { BlockerAnswering, BlockerReasonResult, NoBlockerResult } from '../domain/tasks/blocker-answer.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
-import { blockerQuestionReply, parseNoBlockerData } from '../projections/blocker-question.ts';
+import { blockerQuestionReply, parseNoBlockerData, PRIVATE_NO_BLOCKER_LABEL, privateNoBlockerPress } from '../projections/blocker-question.ts';
 import { callbackMessageId, releaseCanvasPress, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
 
@@ -73,7 +73,7 @@ export async function replyToBlockerReason(
 }
 
 /**
- * «Нет блокера» возвращает задачу в `IN_PROGRESS`.
+ * «Нет блокера» в топике возвращает задачу в `IN_PROGRESS`.
  * Чужой человек и повтор того же callback задачу не меняют.
  */
 export async function replyToNoBlocker(
@@ -92,6 +92,32 @@ export async function replyToNoBlocker(
       topicId: place.topicId ?? null,
       ...(place.messageId === undefined ? {} : { messageId: place.messageId }),
       taskNumber,
+      idempotencyKey,
+    });
+  } catch (error) {
+    traceRefusal(error);
+    if (!(error instanceof DomainError)) throw error;
+    if (refusal(error)) return null;
+    throw error;
+  }
+}
+
+/**
+ * «Не блокер» в личке пишет эту фразу причиной.
+ * Задача остаётся в `BLOCKED`, блокер не закрывается.
+ */
+export async function replyToPrivateNoBlocker(
+  place: TaskCommandPlace,
+  from: TelegramAccount | undefined,
+  idempotencyKey: string,
+  actions: BlockerAnswering,
+): Promise<BlockerReasonResult | null> {
+  if (from === undefined || from.is_bot || place.messageId === undefined) return null;
+  try {
+    return await actions.recordPrivate({
+      telegramUserId: String(from.id),
+      messageId: place.messageId,
+      reason: PRIVATE_NO_BLOCKER_LABEL,
       idempotencyKey,
     });
   } catch (error) {
@@ -164,26 +190,52 @@ export function attachBlockerAnswer(
 
   bot.callbackQuery(/^task:noblock:/, async (ctx) => {
     traceHandler('blocker-answer');
-    const taskNumber = parseNoBlockerData(ctx.callbackQuery.data);
+    const data = ctx.callbackQuery.data;
+    const privatePress = privateNoBlockerPress(data) || ctx.chat?.type === 'private';
+    const taskNumber = privatePress ? 0 : parseNoBlockerData(data);
     const from = ctx.from;
     const message = ctx.callbackQuery.message;
     const topicId = message !== undefined && 'message_thread_id' in message ? message.message_thread_id : undefined;
     const messageId = callbackMessageId(message);
+    const place = {
+      type: ctx.chat?.type,
+      id: ctx.chat === undefined ? undefined : String(ctx.chat.id),
+      topicId,
+      ...(messageId === undefined ? {} : { messageId }),
+    };
     let released = false;
     try {
-      if (taskNumber === null || from.is_bot) return;
-      const dismissed = await replyToNoBlocker(
-        {
-          type: ctx.chat?.type,
-          id: ctx.chat === undefined ? undefined : String(ctx.chat.id),
-          topicId,
-          ...(messageId === undefined ? {} : { messageId }),
-        },
-        from,
-        ctx.callbackQuery.id,
-        taskNumber,
-        actions,
-      );
+      if (from.is_bot) return;
+      if (privatePress) {
+        const recorded = await replyToPrivateNoBlocker(place, from, ctx.callbackQuery.id, actions);
+        await releaseCanvasPress(
+          async () => {
+            released = true;
+            await ctx.answerCallbackQuery();
+          },
+          recorded !== null && recorded.applied && canvas !== undefined
+            ? () =>
+                canvas.redraw({
+                  projectId: recorded.task.projectId,
+                  assigneeId: recorded.task.assigneeId,
+                  causationId: recorded.eventId,
+                  cause: String(ctx.update.update_id),
+                  refreshPictures: true,
+                })
+            : null,
+        );
+        if (recorded !== null && recorded.applied && followUp !== undefined) {
+          await followUp.answered({
+            assigneeId: recorded.task.assigneeId,
+            projectId: recorded.task.projectId,
+            taskNumber: recorded.task.number,
+            reason: recorded.blocker.reason,
+          });
+        }
+        return;
+      }
+      if (taskNumber === null) return;
+      const dismissed = await replyToNoBlocker(place, from, ctx.callbackQuery.id, taskNumber, actions);
       await releaseCanvasPress(
         async () => {
           released = true;

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { publishTaskBlocker } from '../src/domain/tasks/add-blocker.ts';
+import { publishOpenBlockerReason, publishTaskBlocker } from '../src/domain/tasks/add-blocker.ts';
 import type { BlockerDetectStore } from '../src/domain/tasks/detect-blocker.ts';
 import { TASK_STATUS_BLOCKED, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED, TASK_STATUS_REVIEW, TASK_STATUSES } from '../src/domain/tasks/status.ts';
+import { defineBlocker } from '../src/domain/tasks/blocker.ts';
 import { defineTask, type Task } from '../src/domain/tasks/task.ts';
-import { blockerCanBeAdded, BLOCKER_ADD_STATUSES, TASK_TRANSITION_BLOCK, transitionTask } from '../src/domain/tasks/transition.ts';
+import { blockerCanBeAdded, BLOCKER_ADD_STATUSES, listedForAddedBlocker, TASK_TRANSITION_BLOCK, transitionTask } from '../src/domain/tasks/transition.ts';
 import { DOMAIN_ERROR, DomainError } from '../src/domain/shared/errors.ts';
 import { EVENT_TYPES } from '../src/events/index.ts';
 import type { EventJournal, EventRow } from '../src/events/journal.ts';
@@ -90,6 +91,10 @@ describe('добавить блокер', () => {
       );
     }
     expect(() => transitionTask(TASK_STATUS_REVIEW, TASK_TRANSITION_BLOCK)).toThrow(DomainError);
+    expect(listedForAddedBlocker(TASK_STATUS_BLOCKED, null)).toBe(true);
+    expect(listedForAddedBlocker(TASK_STATUS_BLOCKED, 'уже сказано')).toBe(false);
+    expect(listedForAddedBlocker(TASK_STATUS_BLOCKED, undefined)).toBe(false);
+    expect(listedForAddedBlocker(TASK_STATUS_REVIEW, null)).toBe(false);
   });
 
   it('INV-11 R-1325 причина пишется вместе с блокером, повтор за сутки второй блокер не ставит', async () => {
@@ -145,5 +150,47 @@ describe('добавить блокер', () => {
     expect(parseBlockerTaskData(blockerTaskData(chosen))).toBe(chosen);
     expect(parseBlockerProjectData('tp:1')).toBeNull();
     expect(blockerTaskLabel(12, 'Собрать отчёт')).toBe('12 Собрать отчёт');
+  });
+
+  it('R-1325 причина на застой без текста не ставит второй блокер и статус не меняет', async () => {
+    const events = new Map<string, EventRow>();
+    const journal: EventJournal = {
+      refuse() {
+        return undefined;
+      },
+      async append(row) {
+        const prior = events.get(row.idempotencyKey);
+        if (prior !== undefined) return { inserted: false, row: prior };
+        events.set(row.idempotencyKey, row);
+        return { inserted: true, row };
+      },
+    };
+    const open = defineBlocker({
+      id: blockerId,
+      taskId,
+      reason: null,
+      askedAt: at.toISOString(),
+      resolvedAt: null,
+    });
+    const filled = await publishOpenBlockerReason(journal, {
+      blocker: open,
+      reason: '  нет макета  ',
+      actorId: assigneeId,
+      declaredKey: 'declared',
+      occurredAt: at,
+    });
+    expect(filled.applied).toBe(true);
+    expect(filled.blocker.reason).toBe('нет макета');
+    expect(filled.blocker.resolvedAt).toBeNull();
+    expect([...events.values()].map((row) => row.eventType)).toEqual([EVENT_TYPES.BLOCKER_DECLARED]);
+    const again = await publishOpenBlockerReason(journal, {
+      blocker: filled.blocker,
+      reason: 'другая',
+      actorId: assigneeId,
+      declaredKey: 'declared-2',
+      occurredAt: at,
+    });
+    expect(again.applied).toBe(false);
+    expect(events.size).toBe(1);
   });
 });

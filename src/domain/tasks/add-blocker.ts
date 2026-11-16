@@ -1,6 +1,6 @@
 import { EVENT_TYPES, emit, type EventJournal } from '../../events/index.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { defineBlocker } from './blocker.ts';
+import { defineBlocker, withBlockerReason, type Blocker } from './blocker.ts';
 import { TASK_ACTOR_ROLE, TASK_SOURCE } from './create-task.ts';
 import {
   BLOCKER_ACTOR_ID,
@@ -87,4 +87,43 @@ export async function publishTaskBlocker(
   const saved = await store.saveStatus(next, move.from);
   if (!saved) throw new DomainError(DOMAIN_ERROR.TASK_TRANSITION, 'переход статуса не разрешён');
   return { applied: true, eventId: declared.row.id };
+}
+
+/**
+ * «+блокер» на задачу, которую застой уже перевёл в `BLOCKED` без причины.
+ * Статус не меняется. Второй блокер не пишется. Причина уже есть — событие не пишется.
+ */
+export async function publishOpenBlockerReason(
+  journal: EventJournal,
+  input: {
+    blocker: Blocker;
+    reason: string;
+    actorId: string;
+    declaredKey: string;
+    occurredAt: Date;
+  },
+): Promise<{ applied: boolean; eventId: string; blocker: Blocker }> {
+  const actorId = input.actorId.trim();
+  if (actorId.length === 0) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_ACTOR, 'блокер ставит исполнитель задачи');
+  }
+  if (input.blocker.reason !== null) {
+    return { applied: false, eventId: input.blocker.id, blocker: input.blocker };
+  }
+  const next = withBlockerReason(input.blocker, input.reason);
+  const reason = next.reason;
+  if (reason === null) throw new DomainError(DOMAIN_ERROR.BLOCKER_REASON, 'Причина — ответ исполнителя');
+  const declared = await emit(journal, {
+    type: EVENT_TYPES.BLOCKER_DECLARED,
+    source: TASK_SOURCE,
+    idempotencyKey: input.declaredKey,
+    payload: { blocker_id: next.id, reason },
+    actor: { id: actorId, role: TASK_ACTOR_ROLE },
+    subject: { entity: BLOCKER_SUBJECT, id: next.id },
+    occurredAt: input.occurredAt,
+    causationId: null,
+    correlationId: null,
+  });
+  if (declared.status === 'duplicate') return { applied: false, eventId: declared.row.id, blocker: input.blocker };
+  return { applied: true, eventId: declared.row.id, blocker: next };
 }

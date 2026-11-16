@@ -19,12 +19,6 @@ function zoneOffsetMs(instant: Date, timezone: string): number {
   return Date.UTC(year, month - 1, day, hour, minute, 0) - instant.getTime();
 }
 
-/** Календарный день перед `date` в той же таймзоне. */
-export function previousLocalDate(date: string, timezone: string): string {
-  const start = zonedDayStart(date, timezone);
-  return projectCalendarDate(new Date(start.getTime() - 1), timezone);
-}
-
 /** Начало календарных суток `YYYY-MM-DD` в таймзоне. */
 export function zonedDayStart(date: string, timezone: string): Date {
   const match = CALENDAR_DAY.exec(date.trim());

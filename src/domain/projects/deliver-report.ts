@@ -207,7 +207,6 @@ export interface ReportProjectFacts {
   backlog: ReportBacklogFacts;
   now: readonly ReportNowFact[];
   next: readonly ReportNextFact[];
-  planned: readonly { title: string; assigneeName: string | null }[];
   reasons: readonly { text: string }[];
   divergence: boolean;
   repository: ReportRepositoryFacts | null;

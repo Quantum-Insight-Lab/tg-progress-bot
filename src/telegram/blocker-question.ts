@@ -1,12 +1,15 @@
 import { InlineKeyboard, type Api } from 'grammy';
-import { blockerQuestionText, noBlockerButton, privateBlockerQuestionText } from '../projections/blocker-question.ts';
+import { blockerQuestionText, noBlockerButton, privateBlockerQuestionText, privateNoBlockerButton } from '../projections/blocker-question.ts';
 
-/** Вопрос в личку: тот же текст, без кнопки и без топика. */
+/** Вопрос в личку: тот же текст и кнопка «Не блокер». Топика у сообщения нет. */
 export async function sendPrivateBlockerQuestion(
   api: Pick<Api, 'sendMessage'>,
   input: { telegramUserId: string; title: string; day: number; projectName: string },
 ): Promise<number> {
+  const button = privateNoBlockerButton();
+  const keyboard = new InlineKeyboard().text(button.label, button.callbackData);
   const sent = await api.sendMessage(input.telegramUserId, privateBlockerQuestionText(input.title, input.day, input.projectName), {
+    reply_markup: keyboard,
     disable_notification: true,
   });
   return sent.message_id;

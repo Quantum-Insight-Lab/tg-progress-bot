@@ -48,6 +48,17 @@ export function blockerCanBeAdded(status: TaskStatus): boolean {
   return false;
 }
 
+/**
+ * Задача в списке «+блокер».
+ * `IN_PROGRESS` и `PLANNED` — новый блокер.
+ * `BLOCKED` без причины — текст становится причиной уже открытого блокера.
+ * `openReason` пуст, когда открытого блокера нет.
+ */
+export function listedForAddedBlocker(status: TaskStatus, openReason: string | null | undefined): boolean {
+  if (blockerCanBeAdded(status)) return true;
+  return status === TASK_STATUS_BLOCKED && openReason === null;
+}
+
 /** «Нет блокера»: задача возвращается из `BLOCKED` в `IN_PROGRESS`. */
 export const TASK_TRANSITION_NO_BLOCKER = 'noblock';
 

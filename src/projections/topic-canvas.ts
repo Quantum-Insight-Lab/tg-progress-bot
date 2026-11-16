@@ -37,8 +37,17 @@ export const ATTENTION_HEADING = 'Внимание';
 /** Точка причины и «PR без движения». Не кольцо статуса и не кнопка. */
 export const ATTENTION_DOT_BAD = '🔴';
 
-/** Точка жёлтой строки расхождения. */
+/** Точка жёлтой строки расхождения и пустого канваса. */
 export const ATTENTION_DOT_WARN = '🟡';
+
+/** Точка долгого ожидания подтверждения. */
+export const ATTENTION_DOT_REVIEW = '🔵';
+
+/** Первая строка задачи в `REVIEW` дольше порога. */
+export const REVIEW_WAIT_LINE = 'ждёт подтверждения';
+
+/** Первая строка проекта без задач и без плана. Это не текст расхождения. */
+export const EMPTY_CANVAS_LINE = 'На канвасе нет ни задач, ни плана';
 
 /** Причина блокера на канвасе: текст ответа и название задачи. */
 export interface AttentionReason {
@@ -73,9 +82,14 @@ export type TopicCanvasRow =
   | { kind: 'github-table'; cells: readonly (readonly string[])[] }
   | { kind: 'tasks-table' | 'attention-table' | 'owner-table' | 'projects-table' | 'git-table'; rows: readonly (readonly TasksTableCell[])[] };
 
-/** Жёлтая строка: сигнал 3.3 или на канвасе нет ни одной задачи проекта. */
-export function topicDivergenceShown(project: { divergence: boolean; tasks: readonly unknown[]; plan: readonly unknown[] }): boolean {
-  return project.divergence || (project.tasks.length === 0 && project.plan.length === 0);
+/** Жёлтая строка расхождения: сигнал за сутки канваса. Пустой список задач её не зажигает. */
+export function topicDivergenceShown(project: { divergence: boolean }): boolean {
+  return project.divergence;
+}
+
+/** Проект на канвасе без задач и без плана. Своя строка, не текст расхождения. */
+export function topicCanvasEmpty(project: { tasks: readonly unknown[]; plan: readonly unknown[] }): boolean {
+  return project.tasks.length === 0 && project.plan.length === 0;
 }
 
 export function topicTempoLine(tempo: number): string {
@@ -146,8 +160,18 @@ function attentionTable(projects: readonly TopicProjectView[]): TasksTableCell[]
     }
   }
   for (const project of projects) {
+    for (const task of project.tasks) {
+      if (task.status !== 'REVIEW' || task.reviewStale !== true) continue;
+      push(ATTENTION_DOT_REVIEW, [{ kind: 'text', text: quoted(REVIEW_WAIT_LINE) }], project.projectName, task.title);
+    }
+  }
+  for (const project of projects) {
     if (!topicDivergenceShown(project)) continue;
     push(ATTENTION_DOT_WARN, [{ kind: 'text', text: quoted(DIVERGENCE_LINE) }], project.projectName);
+  }
+  for (const project of projects) {
+    if (!topicCanvasEmpty(project)) continue;
+    push(ATTENTION_DOT_WARN, [{ kind: 'text', text: quoted(EMPTY_CANVAS_LINE) }], project.projectName);
   }
   if (body.length === 0) return null;
   return [

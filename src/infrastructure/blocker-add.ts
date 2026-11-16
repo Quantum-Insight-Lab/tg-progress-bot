@@ -1,5 +1,6 @@
 import type { Kysely } from 'kysely';
-import { TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED } from '../domain/tasks/status.ts';
+import { TASK_STATUS_BLOCKED, TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED, taskStatus } from '../domain/tasks/status.ts';
+import { listedForAddedBlocker } from '../domain/tasks/transition.ts';
 import type { Database } from './database.ts';
 
 /** Проект топика, к которому можно приписать блокер. */
@@ -8,7 +9,7 @@ export interface BlockerProjectChoice {
   name: string;
 }
 
-/** Задача в работе или в плане. Уже закрытая и уже блокированная сюда не входят. */
+/** Задача в работе, в плане или в `BLOCKED` без причины. Закрытая и блокер с причиной сюда не входят. */
 export interface BlockerTaskChoice {
   taskId: string;
   number: number;
@@ -72,11 +73,31 @@ export async function blockerTaskChoices(
   const rows = await db
     .selectFrom('tasks')
     .innerJoin('users', 'users.id', 'tasks.assignee_id')
-    .select(['tasks.id', 'tasks.number', 'tasks.title'])
+    .select(['tasks.id', 'tasks.number', 'tasks.title', 'tasks.status'])
     .where('tasks.project_id', '=', projectId)
     .where('users.telegram_user_id', '=', assigneeTelegramUserId)
-    .where('tasks.status', 'in', [TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED])
+    .where('tasks.status', 'in', [TASK_STATUS_IN_PROGRESS, TASK_STATUS_PLANNED, TASK_STATUS_BLOCKED])
     .orderBy('tasks.number')
     .execute();
-  return rows.map((row) => ({ taskId: row.id, number: row.number, title: row.title }));
+  const blocked = rows.filter((row) => row.status === TASK_STATUS_BLOCKED).map((row) => row.id);
+  const openReason = new Map<string, string | null>();
+  if (blocked.length > 0) {
+    const blockers = await db
+      .selectFrom('blockers')
+      .select(['task_id', 'reason'])
+      .where('task_id', 'in', blocked)
+      .where('resolved_at', 'is', null)
+      .execute();
+    for (const blocker of blockers) {
+      const prior = openReason.get(blocker.task_id);
+      if (prior === undefined || prior === null) openReason.set(blocker.task_id, blocker.reason);
+      if (blocker.reason !== null) openReason.set(blocker.task_id, blocker.reason);
+    }
+  }
+  return rows.flatMap((row) => {
+    const status = taskStatus(row.status);
+    const reason = status === TASK_STATUS_BLOCKED ? (openReason.has(row.id) ? (openReason.get(row.id) ?? null) : undefined) : null;
+    if (!listedForAddedBlocker(status, reason)) return [];
+    return [{ taskId: row.id, number: row.number, title: row.title }];
+  });
 }

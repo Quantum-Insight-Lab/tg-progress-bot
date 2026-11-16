@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_PICTURE_WIDTH } from '../src/config/constants.ts';
+import { CANVAS_PICTURE_WIDTH, STALE_DAYS } from '../src/config/constants.ts';
 import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { weekHeaderHtml, weekPeopleHtml, weekReposHtml } from '../src/infrastructure/report-card-picture.ts';
 import { scheduledReport, scheduledReportExpected, scheduledReportKey } from '../src/domain/projects/deliver-report.ts';
@@ -393,12 +393,14 @@ describe('пятничная шапка', () => {
       [
         task('Максим', 'бот', { status: 'IN_PROGRESS', title: 'короткая', day: 1 }),
         task('Максим', 'бот', { status: 'BLOCKED', title: 'долгая', day: 12 }),
-        task('Andrew', 'ритм', { status: 'IN_PROGRESS', title: 'средняя', day: 2 }),
+        task('Andrew', 'ритм', { status: 'IN_PROGRESS', title: 'средняя', day: STALE_DAYS }),
+        task('Борис', 'ритм', { status: 'IN_PROGRESS', title: 'свежая', day: STALE_DAYS - 1 }),
       ],
       ['бот', 'ритм'],
     );
     expect(view.cards.find((card) => card.name === 'Максим')?.longest).toEqual({ title: 'долгая', day: 12, warn: true });
-    expect(view.cards.find((card) => card.name === 'Andrew')?.longest?.warn).toBe(false);
+    expect(view.cards.find((card) => card.name === 'Andrew')?.longest?.warn).toBe(true);
+    expect(view.cards.find((card) => card.name === 'Борис')?.longest?.warn).toBe(false);
     const html = weekPeopleHtml(view) ?? '';
     expect(html).toContain('долгая · Максим');
     expect(html).toContain('>12</td>');

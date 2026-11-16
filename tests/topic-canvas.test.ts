@@ -22,6 +22,9 @@ import { canvasDeliveryBlocks } from '../src/telegram/canvas-message.ts';
 import { prepareTopicCanvas } from '../src/telegram/canvas-fit.ts';
 import {
   ATTENTION_HEADING,
+  EMPTY_CANVAS_LINE,
+  REVIEW_WAIT_LINE,
+  topicCanvasEmpty,
   topicCanvasRows,
   topicDivergenceShown,
   topicTempoLine,
@@ -216,6 +219,35 @@ describe('канвас топика', () => {
     expect(tables.some((table) => table.includes('"text":"GitHub"'))).toBe(false);
     expect(JSON.stringify(blocks)).not.toContain('"type":"details"');
     expect(textOf(topicCanvasRows([project({ projectName: 'conveyor', tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }] })], 1, true, 'Максим'))).not.toContain(ATTENTION_HEADING);
+    const waiting = textOf(
+      topicCanvasRows(
+        [
+          project({
+            projectName: 'conveyor',
+            tasks: [{ number: 2, title: 'На проверке', status: TASK_STATUS_REVIEW, day: 4, priority: 'normal', projectId: alpha, reviewStale: true }],
+          }),
+        ],
+        1,
+        true,
+        'Максим',
+      ),
+    );
+    expect(waiting).toContain(`«${REVIEW_WAIT_LINE}»\nНа проверке · conveyor`);
+    const freshReview = textOf(
+      topicCanvasRows(
+        [
+          project({
+            projectName: 'conveyor',
+            tasks: [{ number: 2, title: 'На проверке', status: TASK_STATUS_REVIEW, day: 1, priority: 'normal', projectId: alpha }],
+          }),
+        ],
+        1,
+        true,
+        'Максим',
+      ),
+    );
+    expect(freshReview).not.toContain(REVIEW_WAIT_LINE);
+    expect(freshReview).not.toContain(ATTENTION_HEADING);
   });
 
   it('R-1116 неизвестный CI — «Нет данных», без цветной точки', () => {
@@ -272,11 +304,13 @@ describe('канвас топика', () => {
     expect(board).toContain('dashed');
   });
 
-  it('R-1120 без задач на канвасе жёлтая строка пишется, событие сигнала не нужно', () => {
+  it('R-1120 без задач и плана своя жёлтая строка, событие сигнала не нужно', () => {
     const empty = project({ projectName: 'conveyor', share: null, github: null });
-    expect(topicDivergenceShown(empty)).toBe(true);
+    expect(topicDivergenceShown(empty)).toBe(false);
+    expect(topicCanvasEmpty(empty)).toBe(true);
     const yellow = textOf(topicCanvasRows([empty], 0, true, 'Максим'));
-    expect(yellow).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
+    expect(yellow).toContain(`«${EMPTY_CANVAS_LINE}»\nconveyor`);
+    expect(yellow).not.toContain('репозитории есть движение');
     expect(yellow).not.toContain('conveyor: В репозитории');
     expect(boardHtml([empty], 0, 'Максим', null)).not.toContain('репозитории есть движение');
     expect(yellow).not.toContain('без репо');
@@ -300,7 +334,8 @@ describe('канвас топика', () => {
     );
     const text = textOf(rows);
     expect(text).toContain('progress-bot');
-    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
+    expect(text).toContain(`«${EMPTY_CANVAS_LINE}»\nconveyor`);
+    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nsensor');
     expect(text).not.toContain('⬇️');
     const prepared = prepareTopicCanvas(rows);
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
