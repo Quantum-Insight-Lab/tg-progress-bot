@@ -45,8 +45,11 @@ export interface OriginWebhookRequest {
   applyPullRequest?: (payload: PayloadByType['github.pull_request_changed']) => Promise<void>;
   applyWorkflow?: (payload: PayloadByType['github.workflow_completed']) => Promise<void>;
   applyCommits?: (payload: PayloadByType['github.commits_pushed']) => Promise<void>;
-  /** Имя ветки по умолчанию из тела доставки. Пишется сразу, check run по ней идти не обязан. */
-  rememberDefaultBranch?: (repositoryId: string, branch: string) => Promise<void>;
+  /**
+   * Имя ветки по умолчанию.
+   * Без третьего аргумента пишется сразу. С `true` — только пока своего имени нет.
+   */
+  rememberDefaultBranch?: (repositoryId: string, branch: string, onlyIfEmpty?: boolean) => Promise<void>;
   /** Push в ветку: запомнить SHA, если это уже известная ветка по умолчанию. */
   rememberDefaultBranchTip?: (repositoryId: string, branch: string, sha: string) => Promise<void>;
   /** Имя основной ветки, если SHA — её верхушка. */
@@ -234,6 +237,17 @@ export function originDefaultBranch(payload: unknown): { repositoryId: string; b
   return { repositoryId, branch };
 }
 
+/** Ветка, в которую вливается pull request этой доставки. «Build #…» не имя. */
+export function originPullRequestBase(payload: unknown): { repositoryId: string; branch: string } | null {
+  if (!isRecord(payload)) return null;
+  const pullRequest = isRecord(payload.pullRequest) ? payload.pullRequest : null;
+  if (pullRequest === null) return null;
+  const repositoryId = repositoryIdOf(payload);
+  const branch = namedBranch(text(pullRequest.baseBranch) || (isRecord(pullRequest.base) ? text(pullRequest.base.ref) : ''));
+  if (repositoryId.length === 0 || branch.length === 0 || !acceptedMirrorRepositoryId(repositoryId)) return null;
+  return { repositoryId, branch };
+}
+
 function workflowDelivery(body: Record<string, unknown>, deliveryId: string): WorkflowDelivery | null {
   const run = isRecord(body.checkRun) ? body.checkRun : isRecord(body.check_run) ? body.check_run : null;
   if (run === null) return null;
@@ -370,8 +384,11 @@ export async function acceptOriginWebhook(input: OriginWebhookRequest): Promise<
     return STATUS_OK;
   }
   const named = originDefaultBranch(parsed.payload);
-  if (named !== null && input.rememberDefaultBranch !== undefined) {
+  const base = named === null ? originPullRequestBase(parsed.payload) : null;
+  if (input.rememberDefaultBranch !== undefined && named !== null) {
     await input.rememberDefaultBranch(named.repositoryId, named.branch);
+  } else if (input.rememberDefaultBranch !== undefined && base !== null) {
+    await input.rememberDefaultBranch(base.repositoryId, base.branch, true);
   }
   if (input.rememberDefaultBranchTip !== undefined) {
     for (const tip of pushedBranchTips(parsed.payload)) {
@@ -425,7 +442,7 @@ export interface OriginWebhookHttpDeps {
       applyPullRequest: (payload: PayloadByType['github.pull_request_changed']) => Promise<void>,
       applyWorkflow: (payload: PayloadByType['github.workflow_completed']) => Promise<void>,
       applyCommits: (payload: PayloadByType['github.commits_pushed']) => Promise<void>,
-      rememberDefaultBranch: (repositoryId: string, branch: string) => Promise<void>,
+      rememberDefaultBranch: (repositoryId: string, branch: string, onlyIfEmpty?: boolean) => Promise<void>,
       rememberDefaultBranchTip: (repositoryId: string, branch: string, sha: string) => Promise<void>,
       defaultBranchOfTip: (repositoryId: string, sha: string) => Promise<string | null>,
     ) => Promise<number>,
