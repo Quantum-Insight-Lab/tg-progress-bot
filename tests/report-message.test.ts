@@ -119,7 +119,11 @@ describe('командный отчёт таблицами сообщения', 
     expect(raw).not.toContain('Нов.');
     expect(raw).toContain('часы 17');
     expect(raw).not.toContain('Репо');
-    expect(raw).toContain('["выпустить обновление",{"type":"bold","text":"\\nМаксим"}]');
+    const done = blocks[3] as { cells: unknown[][] };
+    expect(done.cells).toHaveLength(3);
+    expect(JSON.stringify(done.cells[1])).toContain('выпустить обновление');
+    expect(JSON.stringify(done.cells[1])).not.toContain('Максим');
+    expect(JSON.stringify(done.cells[2])).toContain('{"type":"bold","text":"Максим"}');
     expect(raw).not.toContain('выпустить обновление\\n');
   });
 
