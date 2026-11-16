@@ -176,6 +176,11 @@ function weekdayNumber(isoDate: string): number {
   return index - Math.floor(index / DAYS_PER_WEEK) * DAYS_PER_WEEK;
 }
 
+/** Суббота и воскресенье в этом календаре не рабочие. */
+export function isWorkingDate(isoDate: string): boolean {
+  return !skippedWeekday(isoDate.trim());
+}
+
 function skippedWeekday(isoDate: string): boolean {
   const weekday = weekdayNumber(isoDate);
   for (const skip of STALE_SKIP_WEEKDAYS) {
@@ -198,6 +203,11 @@ function isoFromEpoch(epochMs: number): string {
     throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'Дата канваса — календарный день');
   }
   return `${year}-${month}-${day}`;
+}
+
+/** Следующие календарные сутки. */
+export function nextCalendarDate(isoDate: string): string {
+  return calendarDateAfter(isoDate, 1);
 }
 
 function calendarDateAfter(isoDate: string, days: number): string {
