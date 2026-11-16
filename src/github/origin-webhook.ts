@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ORIGIN_FIVE_MINUTES_SECONDS } from '../config/constants.ts';
+import { headsBranch } from '../domain/github/heads-branch.ts';
 import { acceptedMirrorRepositoryId } from '../domain/shared/repository-id.ts';
 import { workflowConclusion } from '../domain/github/ci-status.ts';
 import { recordGithubDelivery, type GithubDelivery, type PullRequestDelivery, type PushCommitDelivery, type PushDelivery, type WorkflowDelivery } from '../domain/github/delivery.ts';
@@ -46,6 +47,10 @@ export interface OriginWebhookRequest {
   applyCommits?: (payload: PayloadByType['github.commits_pushed']) => Promise<void>;
   /** Имя ветки по умолчанию из тела доставки. Пишется сразу, check run по ней идти не обязан. */
   rememberDefaultBranch?: (repositoryId: string, branch: string) => Promise<void>;
+  /** Push в ветку: запомнить SHA, если это уже известная ветка по умолчанию. */
+  rememberDefaultBranchTip?: (repositoryId: string, branch: string, sha: string) => Promise<void>;
+  /** Имя основной ветки, если SHA — её верхушка. */
+  defaultBranchOfTip?: (repositoryId: string, sha: string) => Promise<string | null>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -165,6 +170,52 @@ function namedBranch(value: string): string {
  * Сначала поле ветки, иначе заголовок вывода, если сборка положила туда имя.
  * «Build #…» веткой не считается.
  */
+function checkCommitSha(body: Record<string, unknown>): string {
+  const run = isRecord(body.checkRun) ? body.checkRun : isRecord(body.check_run) ? body.check_run : null;
+  const suite = isRecord(body.checkSuite) ? body.checkSuite : isRecord(body.check_suite) ? body.check_suite : null;
+  const sha = run === null ? '' : text(run.sha);
+  const suiteSha = suite === null ? '' : text(suite.sha);
+  const found = sha.length > 0 ? sha : suiteSha;
+  return found.toLowerCase();
+}
+
+/** Верхушки веток из push. Тег не входит. */
+export function pushedBranchTips(payload: unknown): { repositoryId: string; branch: string; sha: string }[] {
+  if (!isRecord(payload) || !Array.isArray(payload.refUpdates)) return [];
+  const repositoryId = repositoryIdOf(payload);
+  if (!acceptedMirrorRepositoryId(repositoryId)) return [];
+  const tips: { repositoryId: string; branch: string; sha: string }[] = [];
+  for (const item of payload.refUpdates) {
+    if (!isRecord(item) || item.deleted === true) continue;
+    const branch = headsBranch(text(item.ref));
+    const head = isRecord(item.headCommit) ? text(item.headCommit.sha) : '';
+    const after = text(item.after);
+    const sha = (head.length > 0 ? head : after).toLowerCase();
+    if (branch === null || sha.length === 0 || /^0+$/u.test(sha)) continue;
+    tips.push({ repositoryId, branch, sha });
+  }
+  return tips;
+}
+
+function workflowOnDefaultTip(body: Record<string, unknown>, deliveryId: string, branch: string): WorkflowDelivery | null {
+  const run = isRecord(body.checkRun) ? body.checkRun : isRecord(body.check_run) ? body.check_run : null;
+  if (run === null) return null;
+  const conclusion = workflowConclusion(text(run.conclusion).length === 0 ? null : text(run.conclusion));
+  const repositoryId = repositoryIdOf(body);
+  const name = branch.trim();
+  if (conclusion === null || repositoryId.length === 0 || name.length === 0) return null;
+  return {
+    kind: 'workflow',
+    deliveryId,
+    repositoryId,
+    branch: name,
+    isDefaultBranch: true,
+    conclusion,
+    pullRequestNumbers: [],
+    senderLogin: null,
+  };
+}
+
 function checkBranch(run: Record<string, unknown>): { branch: string; markedDefault: boolean } {
   const head = text(run.headBranch);
   const named = namedBranch(head.length > 0 ? head : text(run.branch));
@@ -322,7 +373,28 @@ export async function acceptOriginWebhook(input: OriginWebhookRequest): Promise<
   if (named !== null && input.rememberDefaultBranch !== undefined) {
     await input.rememberDefaultBranch(named.repositoryId, named.branch);
   }
-  const fact = originFact(parsed.eventType, parsed.payload, input.id);
+  if (input.rememberDefaultBranchTip !== undefined) {
+    for (const tip of pushedBranchTips(parsed.payload)) {
+      await input.rememberDefaultBranchTip(tip.repositoryId, tip.branch, tip.sha);
+    }
+  }
+  let fact = originFact(parsed.eventType, parsed.payload, input.id);
+  if (
+    fact.kind === 'other' &&
+    parsed.eventType === 'repository.check_run.completed' &&
+    input.defaultBranchOfTip !== undefined &&
+    isRecord(parsed.payload)
+  ) {
+    const sha = checkCommitSha(parsed.payload);
+    const repositoryId = repositoryIdOf(parsed.payload);
+    if (sha.length > 0 && acceptedMirrorRepositoryId(repositoryId)) {
+      const branch = await input.defaultBranchOfTip(repositoryId, sha);
+      if (branch !== null) {
+        const promoted = workflowOnDefaultTip(parsed.payload, input.id, branch);
+        if (promoted !== null) fact = promoted;
+      }
+    }
+  }
   const result = await recordGithubDelivery(input.journal, input.clock, fact);
   if (input.applyPullRequest !== undefined && result.status === 'applied' && result.eventType === EVENT_TYPES.GITHUB_PULL_REQUEST_CHANGED) {
     await input.applyPullRequest(result.payload);
@@ -354,6 +426,8 @@ export interface OriginWebhookHttpDeps {
       applyWorkflow: (payload: PayloadByType['github.workflow_completed']) => Promise<void>,
       applyCommits: (payload: PayloadByType['github.commits_pushed']) => Promise<void>,
       rememberDefaultBranch: (repositoryId: string, branch: string) => Promise<void>,
+      rememberDefaultBranchTip: (repositoryId: string, branch: string, sha: string) => Promise<void>,
+      defaultBranchOfTip: (repositoryId: string, sha: string) => Promise<string | null>,
     ) => Promise<number>,
   ) => Promise<number>;
 }
@@ -362,7 +436,7 @@ export interface OriginWebhookHttpDeps {
 export async function acceptOriginWebhookHttp(req: IncomingMessage, res: ServerResponse, deps: OriginWebhookHttpDeps): Promise<void> {
   const body = await readBody(req);
   const keys = await deps.keys();
-  const status = await deps.isolate((journal, applyPullRequest, applyWorkflow, applyCommits, rememberDefaultBranch) =>
+  const status = await deps.isolate((journal, applyPullRequest, applyWorkflow, applyCommits, rememberDefaultBranch, rememberDefaultBranchTip, defaultBranchOfTip) =>
     acceptOriginWebhook({
       id: header(req, 'webhook-id'),
       timestamp: header(req, 'webhook-timestamp'),
@@ -377,6 +451,8 @@ export async function acceptOriginWebhookHttp(req: IncomingMessage, res: ServerR
       applyWorkflow,
       applyCommits,
       rememberDefaultBranch,
+      rememberDefaultBranchTip,
+      defaultBranchOfTip,
     }),
   );
   if (!res.writableEnded) {

@@ -368,4 +368,85 @@ describe('приём webhook Origin', () => {
     const rows = await handle.db.selectFrom('events').select(['event_type']).execute();
     expect(rows).toEqual([]);
   });
+
+  it('R-1354 сборка верхушки main красит квадрат, чужой SHA нет', async () => {
+    const sha = '9a41f0c3d2b8e7f6a5c4d3e2f1b0a9c8d7e6f5a4';
+    const handle = await openJournal();
+    handles.push(handle);
+    const push = envelope('repository.pushed', {
+      repository: { id: 'r_01m721f0nqfws8ntabfhyvstp4' },
+      refUpdates: [
+        {
+          ref: 'refs/heads/main',
+          after: sha,
+          headCommit: { sha, message: 'merge', author: { email: 'git@local', date: now.toISOString() } },
+        },
+        { ref: 'refs/tags/v1', after: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+        {
+          ref: 'refs/heads/plan-ring-day',
+          headCommit: { sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', message: 'wip', author: { email: 'git@local', date: now.toISOString() } },
+        },
+      ],
+    });
+    const tips: { branch: string; sha: string }[] = [];
+    await acceptOriginWebhook({
+      id: 'whd_push',
+      timestamp: String(stamp),
+      signature: signature('whd_push', push),
+      eventType: 'repository.pushed',
+      body: push,
+      keys: [jwk],
+      journal: handle.journal,
+      clock,
+      logger: silentLogger,
+      rememberDefaultBranchTip: async (_repositoryId, branch, tip) => {
+        tips.push({ branch, sha: tip });
+      },
+    });
+    expect(tips).toEqual([
+      { branch: 'main', sha },
+      { branch: 'plan-ring-day', sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+    ]);
+
+    const hit = envelope('repository.check_run.completed', {
+      repository: { id: 'r_01m721f0nqfws8ntabfhyvstp4', defaultBranch: 'main' },
+      checkRun: { conclusion: 'failure', sha, output: { title: 'Build #69 failed', summary: 'Build #69 failed' } },
+    });
+    await acceptOriginWebhook({
+      id: 'whd_ci',
+      timestamp: String(stamp),
+      signature: signature('whd_ci', hit),
+      eventType: 'repository.check_run.completed',
+      body: hit,
+      keys: [jwk],
+      journal: handle.journal,
+      clock,
+      logger: silentLogger,
+      defaultBranchOfTip: async (_repositoryId, commit) => (commit === sha ? 'main' : null),
+    });
+    const miss = envelope('repository.check_run.completed', {
+      repository: { id: 'r_01m721f0nqfws8ntabfhyvstp4', defaultBranch: 'main' },
+      checkRun: {
+        conclusion: 'failure',
+        sha: 'cccccccccccccccccccccccccccccccccccccccc',
+        output: { title: 'Build #70 failed', summary: 'Build #70 failed' },
+      },
+    });
+    await acceptOriginWebhook({
+      id: 'whd_other',
+      timestamp: String(stamp),
+      signature: signature('whd_other', miss),
+      eventType: 'repository.check_run.completed',
+      body: miss,
+      keys: [jwk],
+      journal: handle.journal,
+      clock,
+      logger: silentLogger,
+      defaultBranchOfTip: async () => null,
+    });
+    const stored = await handle.db.selectFrom('events').select(['event_type', 'payload']).execute();
+    expect(stored).toHaveLength(2);
+    const workflow = stored.find((row) => row.event_type === EVENT_TYPES.GITHUB_WORKFLOW_COMPLETED);
+    expect(workflow?.payload).toMatchObject({ branch: 'main', is_default_branch: true, conclusion: 'failure' });
+  });
 });

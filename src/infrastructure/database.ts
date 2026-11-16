@@ -123,6 +123,8 @@ export interface RepositoriesTable {
   >;
   /** Пусто, пока CI не назвал ветку по умолчанию. */
   default_branch: string | null;
+  /** Пусто, пока push не принёс верхушку этой ветки. */
+  default_branch_sha: string | null;
 }
 
 /**

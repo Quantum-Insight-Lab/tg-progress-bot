@@ -1,4 +1,4 @@
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import { saveWorkflowMirror, type WorkflowMirrorStore } from '../domain/github/workflow-mirror.ts';
 import { githubRepositoryId } from '../domain/github/repository.ts';
 import type { PayloadByType } from '../events/index.ts';
@@ -29,6 +29,43 @@ function storeOf(trx: Transaction<Database>): WorkflowMirrorStore {
         .execute();
     },
   };
+}
+
+/** SHA верхушки, если push пришёл в уже известную ветку по умолчанию. Чужую ветку не пишет. */
+export async function rememberDefaultBranchTip(
+  trx: Transaction<Database>,
+  repositoryId: string,
+  branch: string,
+  sha: string,
+): Promise<void> {
+  const name = branch.trim();
+  const commit = sha.trim().toLowerCase();
+  if (name.length === 0 || commit.length === 0) return;
+  await sql`
+    UPDATE repositories
+    SET default_branch_sha = ${commit}
+    WHERE id = ${githubRepositoryId(repositoryId)}
+      AND default_branch = ${name}
+  `.execute(trx);
+}
+
+/** Имя основной ветки, если этот SHA — её верхушка. Иначе пусто. */
+export async function defaultBranchOfTip(
+  trx: Transaction<Database>,
+  repositoryId: string,
+  sha: string,
+): Promise<string | null> {
+  const commit = sha.trim().toLowerCase();
+  if (commit.length === 0) return null;
+  const found = await sql<{ default_branch: string | null }>`
+    SELECT default_branch
+    FROM repositories
+    WHERE id = ${githubRepositoryId(repositoryId)}
+      AND default_branch_sha = ${commit}
+      AND default_branch IS NOT NULL
+  `.execute(trx);
+  const branch = found.rows[0]?.default_branch?.trim() ?? '';
+  return branch.length === 0 ? null : branch;
 }
 
 /** Имя ветки по умолчанию из тела доставки. Строку репозитория не создаёт. */

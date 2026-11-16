@@ -66,7 +66,7 @@ import { mirrorGithubIssue } from './infrastructure/issue-mirror.ts';
 import { mirrorGithubMilestone } from './infrastructure/milestone-mirror.ts';
 import { mirrorGithubPullRequest } from './infrastructure/pull-request-mirror.ts';
 import { reconcileGithubMirror, reconcileIntervalMs, startReconcileLoop } from './infrastructure/reconcile.ts';
-import { mirrorGithubWorkflow, rememberRepositoryDefaultBranch } from './infrastructure/workflow-mirror.ts';
+import { defaultBranchOfTip, mirrorGithubWorkflow, rememberDefaultBranchTip, rememberRepositoryDefaultBranch } from './infrastructure/workflow-mirror.ts';
 import { createProgressEngine, type ProgressEngine } from './progress-engine.ts';
 import { attachAccessGuard } from './telegram/access-guard.ts';
 import { createTelegramBot, type TelegramBotInfo } from './telegram/bot.ts';
@@ -801,6 +801,10 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
                   await rememberRepositoryDefaultBranch(trx, repositoryId, branch);
                   touched.push(repositoryId);
                 },
+                async (repositoryId, branch, sha) => {
+                  await rememberDefaultBranchTip(trx, repositoryId, branch, sha);
+                },
+                (repositoryId, sha) => defaultBranchOfTip(trx, repositoryId, sha),
               ),
             );
             if (wakeRepository !== undefined) {
