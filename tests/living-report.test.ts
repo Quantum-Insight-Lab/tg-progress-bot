@@ -12,6 +12,7 @@ import {
   reportFrameFits,
   reportPictureHeld,
   teamCardCarry,
+  weekCardStays,
 } from '../src/domain/projects/living-report.ts';
 import { EVENT_TYPES, type EventJournal, type EventRow } from '../src/events/index.ts';
 import { teamReportWindows } from '../src/infrastructure/zoned-day.ts';
@@ -164,6 +165,10 @@ describe('живая карточка командного отчёта', () => 
     expect(teamCardCarry(false, true)).toBe('post');
     expect(teamCardCarry(true, false)).toBe('roll');
     expect(teamCardCarry(true, true)).toBe('repost');
+    expect(weekCardStays('2026-11-14', '2026-11-16')).toBe(true);
+    expect(weekCardStays('2026-11-16', '2026-11-17')).toBe(false);
+    expect(teamCardCarry(true, true, true)).toBe('follow');
+    expect(teamCardCarry(true, false, true)).toBe('follow');
   });
 
   it('R-1232 карточку будят факты отчёта, не речь, не CI и не пустая сверка', () => {
