@@ -43,7 +43,7 @@ import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact }
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
 import { movementAge } from '../domain/github/movement.ts';
-import { commandProjectCounts } from '../domain/tasks/status.ts';
+import { commandProjectCounts, doneInPeriod } from '../domain/tasks/status.ts';
 import { movementLabel } from '../projections/movement-label.ts';
 import { movementText } from './repository-movement.ts';
 import { isTeamWeekReport, projectCalendarDate, projectClock, projectDaysBetween, weekDayDates } from '../domain/shared/project-time.ts';
@@ -905,6 +905,14 @@ async function projectFacts(
       divergence: divergence.has(ref.id),
       repository: repositoryId === null ? null : (repositories.get(repositoryId) ?? null),
       ...commandProjectCounts(ownTasks.map((task) => task.status)),
+      done: doneInPeriod(
+        ownTasks,
+        events
+          .filter((event) => event.type === EVENT_TYPES.TASK_CONFIRMED)
+          .map((event) => ({ taskId: event.taskId, at: event.at })),
+        periodStart,
+        periodEnd,
+      ),
       activity: activityOf(ownTasks, events, now),
     };
   });
