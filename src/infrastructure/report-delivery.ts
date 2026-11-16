@@ -35,6 +35,7 @@ import {
   reportFrameFits,
   reportPictureHeld,
   teamCardCarry,
+  weekCardStays,
 } from '../domain/projects/living-report.ts';
 import { LEAD_ROLE, MEMBER_ROLE } from '../domain/projects/member.ts';
 import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } from '../domain/progress/backlog-share.ts';
@@ -70,7 +71,7 @@ import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { observeReportDeliveryFailure } from './stability.ts';
 import { heardSinceCanvasDay } from './topic-speech.ts';
-import { previousLocalDate, reportWindows, teamReportWindows } from './zoned-day.ts';
+import { reportWindows, teamReportWindows } from './zoned-day.ts';
 
 interface ProjectRow {
   id: string;
@@ -1437,10 +1438,14 @@ export async function deliverDueReports(
               db,
               decision.telegramChatId,
               decision.topicId,
-              previousLocalDate(decision.date, slot.timezone),
+              earlierOther.reportDate,
               slot.timezone,
             );
-      const carry = teamCardCarry(earlierOther !== null, heard);
+      const carry = teamCardCarry(
+        earlierOther !== null,
+        heard,
+        earlierOther !== null && weekCardStays(earlierOther.reportDate, decision.date),
+      );
       const documents = await documentsOf(
         db,
         [
@@ -1512,6 +1517,7 @@ export async function deliverDueReports(
         if (carry === 'repost' && earlierOther !== null && editor !== undefined) {
           await editor.discard(decision.telegramChatId, earlierOther.messageId);
         }
+        // post и follow ставят новое сообщение. follow оставляет недельную карточку.
         const messageId = await send(message);
         if (typeof messageId === 'number') {
           const kept = await rememberPosted(db, logger, now, {
