@@ -1,7 +1,5 @@
-import type { MovementAge } from '../domain/github/movement.ts';
-
 /** Текст клетки «Движение». Пустой возраст — прочерк. */
-export function movementLabel(age: MovementAge | null): string {
+export function movementLabel(age: { unit: 'minute' | 'hour' | 'day'; count: number } | null): string {
   if (age === null) return '—';
   if (age.unit === 'minute') return `${String(age.count)} мин`;
   if (age.unit === 'hour') return `${String(age.count)} ч`;

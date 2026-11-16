@@ -900,7 +900,6 @@ async function projectFacts(
         title: task.title,
         assigneeId: assignee.get(task.key) ?? '',
       })),
-      planned: current.planned.map((task) => ({ title: task.title, assigneeName: task.assigneeName })),
       reasons: current.reasons.map((reason) => ({ text: reason.text })),
       divergence: divergence.has(ref.id),
       repository: repositoryId === null ? null : (repositories.get(repositoryId) ?? null),
