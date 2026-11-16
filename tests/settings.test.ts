@@ -537,7 +537,7 @@ describe('INV-24 сутки и застой по таймзоне проекта
   });
 
   it('INV-24 смена таймзоны не переписывает канвас; новые сутки и новый застой считаются по новой зоне', async () => {
-    const earlier = new Date('2026-09-27T20:00:00.000Z');
+    const earlier = new Date('2026-09-28T20:00:00.000Z');
     const later = new Date('2026-09-29T22:00:00.000Z');
     const sentCanvasDate = projectCalendarDate(later, 'Europe/Moscow');
     expect(sentCanvasDate).toBe('2026-09-30');

@@ -202,7 +202,7 @@ describe('сутки: картинка людей', () => {
     expect(dayPeopleHtml(view)).toContain('<b>Максим</b>');
   });
 
-  it('R-1170 «N-й день», с третьего дня выделен', () => {
+  it('R-1170 «N-й день», со второго дня выделен', () => {
     const view = dayPeople({
       projects: ['conveyor'],
       tasks: [task({ assignee: 'Максим', title: 'длинная', status: 'BLOCKED', day: 6, actionHours: [11] })],
@@ -220,7 +220,7 @@ describe('сутки: картинка людей', () => {
       projects: ['conveyor'],
       tasks: [
         task({ assignee: 'Максим', title: 'короткая', status: 'IN_PROGRESS', day: 1, actionHours: [10] }),
-        task({ assignee: 'Максим', title: 'бета', status: 'REVIEW', day: 3, actionHours: [12] }),
+        task({ assignee: 'Максим', title: 'бета', status: 'REVIEW', day: 2, actionHours: [12] }),
         task({ assignee: 'Максим', title: 'альфа', status: 'REVIEW', day: 3, actionHours: [13] }),
         task({ assignee: 'Максим', title: 'длинная', status: 'BLOCKED', day: 16, actionHours: [11] }),
         task({ assignee: 'Максим', title: 'потом', status: 'PLANNED', day: 20, actionHours: [14] }),
@@ -233,7 +233,7 @@ describe('сутки: картинка людей', () => {
     expect(maxim?.current).toEqual([
       { title: 'длинная', day: '16-й день', warn: true },
       { title: 'альфа', day: '3-й день', warn: true },
-      { title: 'бета', day: '3-й день', warn: true },
+      { title: 'бета', day: '2-й день', warn: true },
       { title: 'короткая', day: '1-й день', warn: false },
     ]);
     expect(andrew?.current).toEqual([{ title: 'написать ТЗ на платформу', day: '1-й день', warn: false }]);

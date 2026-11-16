@@ -24,7 +24,9 @@ import { EVENT_TYPES } from '../events/index.ts';
 import { countsTowardTempo, tempoEventTypes } from './action-tempo.ts';
 import { zonedDayStart } from './zoned-day.ts';
 import { tasksBlock } from '../domain/tasks/github-link.ts';
-import { orderPlan, taskPriority, taskStatus, tasksStandingInBlock } from '../domain/tasks/status.ts';
+import { reviewWaitsTooLong } from '../domain/tasks/remind-review.ts';
+import type { TaskJournalMark } from '../domain/tasks/detect-blocker.ts';
+import { orderPlan, TASK_STATUS_REVIEW, taskPriority, taskStatus, tasksStandingInBlock } from '../domain/tasks/status.ts';
 import { taskRingDay, type RingPlanMark } from '../domain/tasks/task-day.ts';
 import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
@@ -45,6 +47,7 @@ export interface CanvasTaskLine {
   day: number;
   priority: string;
   projectId?: string;
+  reviewStale?: boolean;
 }
 
 /** Проект внутри общего канваса топика. */
@@ -233,12 +236,48 @@ async function ringPlanMarks(
  * «Задачи» — `IN_PROGRESS`, `BLOCKED`, `REVIEW`. «План» — его `PLANNED` в порядке `orderPlan`.
  * Факты GitHub, подтверждённое и снятое строку не занимают.
  */
+async function reviewStaleIds(
+  db: Kysely<Database> | Transaction<Database>,
+  tasks: readonly { id: string; status: string }[],
+  timezone: string,
+  now: Date,
+): Promise<Set<string>> {
+  const ids = tasks.filter((task) => task.status === TASK_STATUS_REVIEW).map((task) => task.id);
+  const stale = new Set<string>();
+  if (ids.length === 0) return stale;
+  const found = await sql<{ task_id: string | null; event_type: string; created_at: Date | string }>`
+    SELECT payload->>'task_id' AS task_id, event_type, created_at
+    FROM events
+    WHERE payload->>'task_id' IN (${sql.join(ids.map((id) => sql`${id}`))})
+      AND event_type IN (
+        ${EVENT_TYPES.TASK_CHECKED},
+        ${EVENT_TYPES.TASK_UNCHECKED},
+        ${EVENT_TYPES.TASK_RETURNED},
+        ${EVENT_TYPES.TASK_CONFIRMED}
+      )
+    ORDER BY created_at, id
+  `.execute(db);
+  const marks = new Map<string, TaskJournalMark[]>();
+  for (const row of found.rows) {
+    const taskId = row.task_id?.trim() ?? '';
+    if (taskId.length === 0) continue;
+    const list = marks.get(taskId) ?? [];
+    list.push({ type: row.event_type, occurredAt: instant(row.created_at) });
+    marks.set(taskId, list);
+  }
+  for (const id of ids) {
+    if (reviewWaitsTooLong({ status: TASK_STATUS_REVIEW, marks: marks.get(id) ?? [], now, timezone })) stale.add(id);
+  }
+  return stale;
+}
+
 async function assigneeCanvasLines(
   db: Kysely<Database> | Transaction<Database>,
   projectId: string,
   assigneeId: string,
   canvasDate: string,
   timezone: string,
+  now: Date,
 ): Promise<{ tasks: CanvasTaskLine[]; plan: CanvasTaskLine[] }> {
   const found = await sql<AssigneeTaskRow>`
     SELECT id::text AS id,
@@ -278,8 +317,13 @@ async function assigneeCanvasLines(
       },
     })),
   );
+  const standing = tasksStandingInBlock(visible);
+  const stale = await reviewStaleIds(db, standing, timezone, now);
   return {
-    tasks: tasksStandingInBlock(visible).map((task) => taskLine(task, canvasDate, timezone, projectId, planMarks.get(task.id) ?? [])),
+    tasks: standing.map((task) => ({
+      ...taskLine(task, canvasDate, timezone, projectId, planMarks.get(task.id) ?? []),
+      ...(stale.has(task.id) ? { reviewStale: true } : {}),
+    })),
     plan: orderPlan(visible).map((task) => taskLine(task, canvasDate, timezone, projectId, planMarks.get(task.id) ?? [])),
   };
 }
@@ -418,7 +462,7 @@ async function canvasFacts(
   timezone: string,
   now: Date,
 ): Promise<Pick<CanvasHome, 'tasks' | 'plan' | 'backlogShare' | 'person' | 'github' | 'blockers' | 'divergence'>> {
-  const lines = await assigneeCanvasLines(db, projectId, assigneeId, canvasDate, timezone);
+  const lines = await assigneeCanvasLines(db, projectId, assigneeId, canvasDate, timezone, now);
   const person = await loadCanvasPerson(db, projectId, assigneeId);
   return {
     tasks: lines.tasks,

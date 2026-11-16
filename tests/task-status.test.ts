@@ -134,7 +134,7 @@ describe('E-5 статусы, приоритеты и ключ tasks', () => {
   });
 
   it('E-5 BLOCKED — сутки в списке без галочки не меньше STALE_DAYS', () => {
-    const earlier = new Date('2026-09-27T20:00:00.000Z');
+    const earlier = new Date('2026-09-28T20:00:00.000Z');
     const later = new Date('2026-09-29T22:00:00.000Z');
     expect(projectDaysBetween(earlier, later, 'Europe/Moscow')).toBe(STALE_DAYS);
     expect(blockedByListSilence(earlier, later, 'Europe/Moscow')).toBe(true);

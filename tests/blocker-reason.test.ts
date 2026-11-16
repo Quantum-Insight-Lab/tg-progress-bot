@@ -14,6 +14,7 @@ import {
   lastReviewReminderAt,
   reviewRemindedKey,
   reviewWaitingSince,
+  reviewWaitsTooLong,
 } from '../src/domain/tasks/remind-review.ts';
 import {
   TASK_STATUS_BLOCKED,
@@ -43,7 +44,7 @@ import {
 } from '../src/infrastructure/migrate.ts';
 import { blockerQuestionReply, blockerQuestionText, parseNoBlockerData } from '../src/projections/blocker-question.ts';
 import { reviewReminderText } from '../src/projections/review-reminder.ts';
-import { replyToBlockerReason, replyToNoBlocker } from '../src/telegram/blocker-answer.ts';
+import { replyToBlockerReason, replyToNoBlocker, replyToPrivateNoBlocker } from '../src/telegram/blocker-answer.ts';
 import { sendReviewReminder } from '../src/telegram/review-reminder.ts';
 import { silentLogger } from './log-lines.ts';
 
@@ -63,10 +64,10 @@ const plannedId = '00000000-0000-4000-8000-0000000000b5';
 const quietReviewId = '00000000-0000-4000-8000-0000000000b6';
 const blockerId = '00000000-0000-4000-8000-0000000000c1';
 
-const created = new Date('2026-09-27T20:00:00.000Z');
+const created = new Date('2026-09-28T20:00:00.000Z');
 const now = new Date('2026-09-29T22:00:00.000Z');
-const nextDay = new Date('2026-10-01T22:00:00.000Z');
-const twoDaysLater = new Date('2026-10-04T22:00:00.000Z');
+const nextDay = new Date('2026-09-30T22:00:00.000Z');
+const twoDaysLater = new Date('2026-10-01T22:00:00.000Z');
 const topic = 42;
 const telegramChatId = '-1001234567890';
 const questionDay = 3;
@@ -261,6 +262,9 @@ describe('причина блокера и «нет блокера»', () => {
       async dismiss() {
         throw new Error('не должен зваться');
       },
+      async recordPrivate() {
+        throw new Error('не должен зваться');
+      },
     };
     const missed = await replyToBlockerReason(place, assignee, 'u1', 'ждёт заказчика', { messageId: 4, text: 'канвас', fromBot: true }, actions);
     expect(missed).toBeNull();
@@ -348,6 +352,40 @@ describe('причина блокера и «нет блокера»', () => {
     expect(await statusOf(handle.db, blockedId)).toBe(TASK_STATUS_IN_PROGRESS);
     expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DISMISSED)).toHaveLength(1);
   });
+
+  it('R-1067 «Не блокер» в личке пишет эту причину и блокер не снимает', async () => {
+    const handle = await openDb();
+    opened.push(handle);
+    await seed(handle.db);
+    await sql`UPDATE blockers SET message_id = 44 WHERE id = ${blockerId}::uuid`.execute(handle.db);
+    const actions = createBlockerAnswerActions(handle.db, silentLogger, clockAt(now));
+    const recorded = await replyToPrivateNoBlocker(
+      { type: 'private', id: '1002', topicId: undefined, messageId: 44 },
+      assignee,
+      'cb-private',
+      actions,
+    );
+    expect(recorded?.applied).toBe(true);
+    expect(recorded?.blocker.reason).toBe('Не блокер');
+    expect(recorded?.task.status).toBe(TASK_STATUS_BLOCKED);
+    expect(await reasonOf(handle.db)).toBe('Не блокер');
+    expect(await statusOf(handle.db, blockedId)).toBe(TASK_STATUS_BLOCKED);
+    const resolved = await sql<{ resolved_at: Date | null }>`SELECT resolved_at FROM blockers WHERE id = ${blockerId}::uuid`.execute(handle.db);
+    expect(resolved.rows[0]?.resolved_at).toBeNull();
+    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DECLARED)).toEqual([
+      { key: 'cb-private', payload: { blocker_id: blockerId, reason: 'Не блокер' } },
+    ]);
+    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DISMISSED)).toHaveLength(0);
+    const again = await replyToPrivateNoBlocker(
+      { type: 'private', id: '1002', topicId: undefined, messageId: 44 },
+      assignee,
+      'cb-private-2',
+      actions,
+    );
+    expect(again?.applied).toBe(false);
+    expect(await reasonOf(handle.db)).toBe('Не блокер');
+    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DECLARED)).toHaveLength(1);
+  });
 });
 
 describe('напоминание руководителям', () => {
@@ -365,6 +403,9 @@ describe('напоминание руководителям', () => {
   it('INV-10 напоминание только о REVIEW дольше STALE_DAYS и не чаще того же порога', () => {
     expect(workingDaysBetween(created, now, 'Europe/Moscow')).toBe(STALE_DAYS);
     expect(projectDaysBetween(created, now, 'Etc/UTC')).toBe(STALE_DAYS - 1);
+    expect(reviewWaitsTooLong({ status: TASK_STATUS_REVIEW, marks: [{ type: EVENT_TYPES.TASK_CHECKED, occurredAt: created }], now, timezone: 'Europe/Moscow' })).toBe(true);
+    expect(reviewWaitsTooLong({ status: TASK_STATUS_REVIEW, marks: [{ type: EVENT_TYPES.TASK_CHECKED, occurredAt: now }], now, timezone: 'Europe/Moscow' })).toBe(false);
+    expect(reviewWaitsTooLong({ status: TASK_STATUS_IN_PROGRESS, marks: [{ type: EVENT_TYPES.TASK_CHECKED, occurredAt: created }], now, timezone: 'Europe/Moscow' })).toBe(false);
     const waiting = [{ type: EVENT_TYPES.TASK_CHECKED, occurredAt: created }];
     expect(reviewWaitingSince(waiting)?.toISOString()).toBe(created.toISOString());
     expect(reviewWaitingSince([{ type: EVENT_TYPES.TASK_CHECKED, occurredAt: created }, { type: EVENT_TYPES.TASK_RETURNED, occurredAt: now }])).toBeNull();

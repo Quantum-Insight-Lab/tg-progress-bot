@@ -44,6 +44,19 @@ export function lastReviewReminderAt(marks: readonly TaskJournalMark[]): Date | 
   return reminded;
 }
 
+/** Задача в `REVIEW` ждёт дольше порога. Напоминание и строка канваса считают один и тот же срок. */
+export function reviewWaitsTooLong(input: {
+  status: TaskStatus;
+  marks: readonly TaskJournalMark[];
+  now: Date;
+  timezone: string;
+}): boolean {
+  if (input.status !== TASK_STATUS_REVIEW) return false;
+  const since = reviewWaitingSince(input.marks);
+  if (since === null) return false;
+  return staleByProjectZone(since, input.now, input.timezone);
+}
+
 /**
  * A-29. Только `REVIEW` дольше `STALE_DAYS` без подтверждения и возврата.
  * Напоминание — не чаще того же порога. Время берётся из журнала.
