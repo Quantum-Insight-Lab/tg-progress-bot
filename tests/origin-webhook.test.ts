@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { Kysely, PGliteDialect } from 'kysely';
 import { afterAll, describe, expect, it } from 'vitest';
-import { acceptOriginWebhook, originDefaultBranch, originFact, verifyOriginWebhookSignature } from '../src/github/origin-webhook.ts';
+import { acceptOriginWebhook, originDefaultBranch, originFact, originPullRequestBase, verifyOriginWebhookSignature } from '../src/github/origin-webhook.ts';
 import type { Clock } from '../src/domain/shared/clock.ts';
 import { matchesCurrentGithubLogin } from '../src/domain/shared/github-login-match.ts';
 import type { Database } from '../src/infrastructure/database.ts';
@@ -448,5 +448,101 @@ describe('приём webhook Origin', () => {
     expect(stored).toHaveLength(2);
     const workflow = stored.find((row) => row.event_type === EVENT_TYPES.GITHUB_WORKFLOW_COMPLETED);
     expect(workflow?.payload).toMatchObject({ branch: 'main', is_default_branch: true, conclusion: 'failure' });
+  });
+
+  it('R-1359 имя из ветки pull request, пока поля репозитория нет', async () => {
+    const repositoryId = 'r_01m721f0nqfws8ntabfhyvstp4';
+    const pull = {
+      repository: { id: repositoryId, name: 'conveyor', owner: '9-21' },
+      pullRequest: { baseBranch: 'main' },
+    };
+    expect(originDefaultBranch(pull)).toBeNull();
+    expect(originPullRequestBase(pull)).toEqual({ repositoryId, branch: 'main' });
+    expect(originPullRequestBase({
+      repository: { id: repositoryId },
+      pullRequest: { base: { ref: 'main' } },
+    })).toEqual({ repositoryId, branch: 'main' });
+    expect(originPullRequestBase({
+      repository: { id: repositoryId },
+      pullRequest: { baseBranch: 'Build #1 failed' },
+    })).toBeNull();
+
+    const handle = await openJournal();
+    handles.push(handle);
+    const remembered: { repositoryId: string; branch: string; onlyIfEmpty: boolean }[] = [];
+    const remember = async (id: string, branch: string, onlyIfEmpty?: boolean): Promise<void> => {
+      remembered.push({ repositoryId: id, branch, onlyIfEmpty: onlyIfEmpty === true });
+    };
+    const opened = envelope('pull_request.created', {
+      repository: { id: repositoryId, name: 'conveyor', owner: '9-21' },
+      pullRequest: {
+        number: '1',
+        title: 'README',
+        updatedAt: now.toISOString(),
+        author: { user: { handle: 'jane' } },
+        baseBranch: 'main',
+      },
+    });
+    await acceptOriginWebhook({
+      id: 'whd_pr',
+      timestamp: String(stamp),
+      signature: signature('whd_pr', opened),
+      eventType: 'pull_request.created',
+      body: opened,
+      keys: [jwk],
+      journal: handle.journal,
+      clock,
+      logger: silentLogger,
+      rememberDefaultBranch: remember,
+    });
+    const pushed = envelope('repository.pushed', {
+      repository: { id: repositoryId, name: 'conveyor', owner: '9-21' },
+      refUpdates: [{
+        ref: 'refs/heads/cursor/readme',
+        headCommit: {
+          sha: '7f2ac97bd2faf48d32ac91f1a83bfccb79d028be',
+          message: 'wip',
+          author: { email: 'git@local', date: now.toISOString() },
+        },
+      }],
+    });
+    await acceptOriginWebhook({
+      id: 'whd_feature',
+      timestamp: String(stamp),
+      signature: signature('whd_feature', pushed),
+      eventType: 'repository.pushed',
+      body: pushed,
+      keys: [jwk],
+      journal: handle.journal,
+      clock,
+      logger: silentLogger,
+      rememberDefaultBranch: remember,
+    });
+    const named = envelope('pull_request.created', {
+      repository: { id: repositoryId, defaultBranch: 'trunk' },
+      pullRequest: {
+        number: '2',
+        title: 'Другая',
+        updatedAt: now.toISOString(),
+        author: { user: { handle: 'jane' } },
+        baseBranch: 'side',
+      },
+    });
+    await acceptOriginWebhook({
+      id: 'whd_field',
+      timestamp: String(stamp),
+      signature: signature('whd_field', named),
+      eventType: 'pull_request.created',
+      body: named,
+      keys: [jwk],
+      journal: handle.journal,
+      clock,
+      logger: silentLogger,
+      rememberDefaultBranch: remember,
+    });
+    expect(remembered).toEqual([
+      { repositoryId, branch: 'main', onlyIfEmpty: true },
+      { repositoryId, branch: 'trunk', onlyIfEmpty: false },
+    ]);
   });
 });

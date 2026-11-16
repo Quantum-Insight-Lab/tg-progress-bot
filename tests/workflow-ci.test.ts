@@ -33,7 +33,13 @@ import {
   readUsersMigration,
 } from '../src/infrastructure/migrate.ts';
 import { mirrorGithubPullRequest } from '../src/infrastructure/pull-request-mirror.ts';
-import { mirrorGithubWorkflow } from '../src/infrastructure/workflow-mirror.ts';
+import {
+  defaultBranchOfTip,
+  mirrorGithubWorkflow,
+  rememberDefaultBranchTip,
+  rememberRepositoryDefaultBranch,
+  rememberRepositoryDefaultBranchIfEmpty,
+} from '../src/infrastructure/workflow-mirror.ts';
 import { silentLogger } from './log-lines.ts';
 
 const clock: Clock = { now: () => new Date('2026-09-28T07:33:00.000Z') };
@@ -532,5 +538,33 @@ describe('CI зеркала — поля и webhook workflow_run', () => {
     }]);
     const blank = Buffer.from(JSON.stringify(workflowPayload({ branch: '  ' })));
     expect(await accept(handle.db, 'workflow_run', 'delivery-blank-branch', blank)).toBe(400);
+  });
+
+  it('R-1359 пустое имя заполняется один раз, чужая верхушка не записывается', async () => {
+    const handle = await openMirror();
+    opened.push(handle);
+    const sha = '2902103a67e13155e5fc36e4c23055a17906d321';
+    const other = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    await handle.db.transaction().execute(async (trx) => {
+      await rememberRepositoryDefaultBranchIfEmpty(trx, repositoryId, 'main');
+      await rememberRepositoryDefaultBranchIfEmpty(trx, repositoryId, 'side');
+      await rememberDefaultBranchTip(trx, repositoryId, 'side', other);
+      await rememberDefaultBranchTip(trx, repositoryId, 'main', sha);
+    });
+    const row = await sql<{ default_branch: string | null; default_branch_sha: string | null }>`
+      SELECT default_branch, default_branch_sha FROM repositories WHERE id = ${repositoryId}
+    `.execute(handle.db);
+    expect(row.rows).toEqual([{ default_branch: 'main', default_branch_sha: sha }]);
+    const branch = await handle.db.transaction().execute((trx) => defaultBranchOfTip(trx, repositoryId, sha));
+    expect(branch).toBe('main');
+    const missed = await handle.db.transaction().execute((trx) => defaultBranchOfTip(trx, repositoryId, other));
+    expect(missed).toBeNull();
+    await handle.db.transaction().execute(async (trx) => {
+      await rememberRepositoryDefaultBranch(trx, repositoryId, 'trunk');
+    });
+    const replaced = await sql<{ default_branch: string | null }>`
+      SELECT default_branch FROM repositories WHERE id = ${repositoryId}
+    `.execute(handle.db);
+    expect(replaced.rows).toEqual([{ default_branch: 'trunk' }]);
   });
 });

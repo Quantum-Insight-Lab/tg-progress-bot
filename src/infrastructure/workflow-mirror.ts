@@ -79,6 +79,22 @@ export async function rememberRepositoryDefaultBranch(
   await storeOf(trx).setDefaultBranch(githubRepositoryId(repositoryId), name);
 }
 
+/** Имя из pull request, только пока своего нет. Уже записанное поле репозитория не затирает. */
+export async function rememberRepositoryDefaultBranchIfEmpty(
+  trx: Transaction<Database>,
+  repositoryId: string,
+  branch: string,
+): Promise<void> {
+  const name = branch.trim();
+  if (name.length === 0) return;
+  await trx
+    .updateTable('repositories')
+    .set({ default_branch: name })
+    .where('id', '=', githubRepositoryId(repositoryId))
+    .where('default_branch', 'is', null)
+    .execute();
+}
+
 /** Кладёт факт `github.workflow_completed` в зеркало репозитория. Новых строк не создаёт. */
 export async function mirrorGithubWorkflow(
   trx: Transaction<Database>,
