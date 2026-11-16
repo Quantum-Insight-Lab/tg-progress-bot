@@ -1691,3 +1691,8 @@ atoms:
   R-1353: { kind: view, scope: R-001 }
   # §4 квадрат CI по SHA верхушки основной ветки
   R-1354: { kind: integration, scope: R-001 }
+  # §6 командное «Внимание»: порог ревью и три сигнала
+  R-1355: { kind: view, scope: R-001 }
+  R-1356: { kind: view, scope: R-001 }
+  R-1357: { kind: view, scope: R-001 }
+  R-1358: { kind: view, scope: R-001 }
