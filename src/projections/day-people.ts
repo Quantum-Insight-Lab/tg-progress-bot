@@ -1,4 +1,5 @@
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, REPORT_NEXT_TASKS, STALE_DAYS } from '../config/constants.ts';
+import { attentionPeople, teamAttentionRows, type TeamAttentionRow, type TeamAttentionSignals } from './team-attention.ts';
 import { taskDayMark } from './tasks-block.ts';
 import { hourMarks } from './team-report-card.ts';
 
@@ -74,13 +75,8 @@ export interface DayDoneRow {
   more: string | null;
 }
 
-/** Строка «Внимание». */
-export interface DayAttentionRow {
-  kind: 'blocked' | 'review';
-  headline: string;
-  detail: string;
-  days: number;
-}
+/** Строка «Внимание». У расхождения и пустого канваса дней нет. */
+export type DayAttentionRow = TeamAttentionRow;
 
 /** Карточки людей суток. Нет карточек и тихих — картинки нет. */
 export interface DayPeopleView {
@@ -185,7 +181,7 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
       person.current.push({ title, day: task.day });
     }
     if (task.checkedAt !== null) person.checked.push({ title: task.title.trim(), at: task.checkedAt });
-    if (!task.lead && task.openWait !== null && task.openWait >= millisecondsPerHour()) {
+    if (!task.lead && task.openWait !== null && task.openWait > HOURS_PER_DAY * millisecondsPerHour()) {
       person.waits.push({
         title: task.title.trim(),
         hours: Math.floor(task.openWait / millisecondsPerHour()),
@@ -346,10 +342,29 @@ function attentionOf(people: readonly PersonFold[]): DayAttentionRow[] {
     }
   }
   const byDays = (left: DayAttentionRow, right: DayAttentionRow): number =>
-    right.days - left.days || left.detail.localeCompare(right.detail, 'ru');
+    (right.days ?? 0) - (left.days ?? 0) || left.detail.localeCompare(right.detail, 'ru');
   blocked.sort(byDays);
   review.sort(byDays);
   return [...blocked, ...review];
+}
+
+function blankPerson(name: string): PersonFold {
+  return {
+    name,
+    projects: [],
+    seen: new Set(),
+    hours: [],
+    moved: false,
+    confirmed: 0,
+    created: 0,
+    blocked: 0,
+    inProgress: 0,
+    standing: [],
+    current: [],
+    blocks: [],
+    checked: [],
+    waits: [],
+  };
 }
 
 function listed(person: PersonFold): boolean {
@@ -370,9 +385,13 @@ export function dayPeople(input: {
   tasks: readonly DayTaskFact[];
   members: readonly string[];
   avatars?: ReadonlyMap<string, string>;
+  signals?: TeamAttentionSignals;
 }): DayPeopleView {
   const order = new Map(input.projects.map((name, index) => [name, index]));
   const people = foldTasks(input.tasks, order).filter(listed);
+  for (const name of attentionPeople(input.signals)) {
+    if (!people.some((person) => person.name === name)) people.push(blankPerson(name));
+  }
   people.sort((left, right) => tempoOf(right.hours) - tempoOf(left.hours) || left.name.localeCompare(right.name, 'ru'));
   const cards = people.map((person) => cardOf(person, input.avatars));
   const rows = people.map((person) => ({
@@ -387,7 +406,7 @@ export function dayPeople(input: {
     const row = doneOf(person);
     return row === null ? [] : [row];
   });
-  const attention = attentionOf(people);
+  const attention = [...attentionOf(people), ...teamAttentionRows(input.signals)];
   const shown = new Set(cards.map((card) => card.name));
   const quietNames = [...new Set(input.members.map((name) => name.trim()).filter((name) => name.length > 0 && !shown.has(name)))];
   quietNames.sort((left, right) => left.localeCompare(right, 'ru'));

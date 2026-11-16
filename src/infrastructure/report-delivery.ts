@@ -43,6 +43,7 @@ import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact }
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
 import { movementAge } from '../domain/github/movement.ts';
+import { STALL_LINE_PULL_REQUEST } from '../domain/github/stall.ts';
 import { commandProjectCounts, doneInPeriod } from '../domain/tasks/status.ts';
 import { movementLabel } from '../projections/movement-label.ts';
 import { movementText } from './repository-movement.ts';
@@ -64,6 +65,10 @@ import { projectInReport } from '../projections/daily-report.ts';
 import { dayHourCounts, teamReportCard } from '../projections/team-report-card.ts';
 import { weekPeople, weekReportCard, type WeekTaskFact } from '../projections/week-report-card.ts';
 import { dailyReportBlocks, weeklyReportBlocks } from '../projections/report-message.ts';
+import { emptyTeamAttention, type TeamAttentionSignals } from '../projections/team-attention.ts';
+import { loadCanvasDivergence } from './canvas-divergence.ts';
+import { readRepositoryStall } from './pr-stall.ts';
+import { projectsDiverging, teamAttentionSignals, type AttentionMember } from './team-attention-facts.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
@@ -769,6 +774,7 @@ async function completedByDay(
 
 const weekTasksOf = new WeakMap<ReportDocument, readonly WeekTaskFact[]>();
 const dayPeopleOf = new WeakMap<ReportDocument, { tasks: readonly DayTaskFact[]; members: readonly string[] }>();
+const attentionSignalsOf = new WeakMap<ReportDocument, TeamAttentionSignals>();
 async function documentsOf(db: Kysely<Database>, sections: readonly ReportSection[], now: Date): Promise<ReportDocument[]> {
   const documents: ReportDocument[] = [];
   for (const section of sections) {
@@ -788,6 +794,7 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
     };
     if (loaded.weekTasks !== null) weekTasksOf.set(document, loaded.weekTasks);
     if (loaded.dayTasks !== null) dayPeopleOf.set(document, { tasks: loaded.dayTasks, members: loaded.dayMembers });
+    if (loaded.attention !== null) attentionSignalsOf.set(document, loaded.attention);
     documents.push(document);
   }
   return documents;
@@ -807,6 +814,7 @@ async function projectFacts(
   dayHours: readonly number[] | null;
   dayTasks: readonly DayTaskFact[] | null;
   dayMembers: readonly string[];
+  attention: TeamAttentionSignals | null;
 }> {
   if (section.projectIds.length === 0) {
     return {
@@ -819,6 +827,7 @@ async function projectFacts(
       dayHours: section.audience === 'team' && !isTeamWeekReport(section.date) ? dayHourCounts([]) : null,
       dayTasks: section.audience === 'team' && !isTeamWeekReport(section.date) ? [] : null,
       dayMembers: [],
+      attention: section.audience === 'team' ? emptyTeamAttention() : null,
     };
   }
   const rows = await sql<ProjectRow>`
@@ -930,7 +939,86 @@ async function projectFacts(
     dayHours: dailyTasks === null ? null : dayHourCounts(dailyTasks.flatMap((task) => [...task.actionHours])),
     dayTasks: dailyTasks,
     dayMembers: members.map((member) => member.name),
+    attention:
+      dailyTeam || week
+        ? await loadTeamAttention(
+            db,
+            refs.map((ref) => {
+              const row = rows.rows.find((item) => item.id === ref.id);
+              return {
+                id: ref.id,
+                name: row?.name ?? '',
+                timezone: row?.timezone ?? 'UTC',
+                repositoryId: row?.repository_id ?? null,
+              };
+            }),
+            tasks,
+            week ? weekDayDates(section.date) : [section.date],
+            now,
+          )
+        : null,
   };
+}
+
+async function attentionMembers(db: Kysely<Database>, projectIds: readonly string[]): Promise<AttentionMember[]> {
+  if (projectIds.length === 0) return [];
+  const found = await sql<{ project_id: string; user_id: string; name: string; github_login: string | null }>`
+    SELECT pm.project_id::text AS project_id, u.id::text AS user_id, u.name AS name, u.github_login
+    FROM project_members pm
+    JOIN users u ON u.id = pm.user_id
+    WHERE pm.project_id IN (${sql.join(projectIds.map((id) => sql`${id}::uuid`))})
+    ORDER BY u.name
+  `.execute(db);
+  return found.rows.flatMap((row) => {
+    const name = row.name.trim();
+    if (name.length === 0) return [];
+    return [{ projectId: row.project_id, userId: row.user_id, name, githubLogin: row.github_login }];
+  });
+}
+
+async function loadTeamAttention(
+  db: Kysely<Database>,
+  projects: readonly { id: string; name: string; timezone: string; repositoryId: string | null }[],
+  tasks: readonly TaskRow[],
+  dates: readonly string[],
+  now: Date,
+): Promise<TeamAttentionSignals> {
+  const divergentProjectIds = await projectsDiverging(projects, dates, (projectId, date, timezone) =>
+    loadCanvasDivergence(db, projectId, date, timezone),
+  );
+  const stallLines: {
+    projectId: string;
+    repositoryId: string;
+    pullRequestNumber: number;
+    authorLogin: string;
+    ciRed: boolean;
+  }[] = [];
+  const stallDays = new Map<string, number>();
+  if (projects.some((project) => project.repositoryId !== null)) {
+    const stall = await readRepositoryStall(db, now);
+    const ids = new Set(projects.map((project) => project.id));
+    for (const line of stall.lines) {
+      if (line.kind !== STALL_LINE_PULL_REQUEST || !ids.has(line.projectId)) continue;
+      stallLines.push({
+        projectId: line.projectId,
+        repositoryId: line.repositoryId,
+        pullRequestNumber: line.pullRequestNumber,
+        authorLogin: line.authorLogin,
+        ciRed: line.ciRed,
+      });
+    }
+    for (const notice of stall.notices) {
+      stallDays.set(`${notice.repositoryId}\n${String(notice.pullRequestNumber)}`, notice.days);
+    }
+  }
+  return teamAttentionSignals({
+    projects,
+    members: await attentionMembers(db, projects.map((project) => project.id)),
+    tasks: tasks.map((task) => ({ projectId: task.project_id, assigneeId: task.assignee_id, status: task.status })),
+    stallLines,
+    stallDays,
+    divergentProjectIds,
+  });
 }
 
 async function memberRows(db: Kysely<Database>, projectIds: readonly string[]): Promise<{ userId: string; name: string }[]> {
@@ -1258,6 +1346,7 @@ async function teamDelivery(documents: readonly ReportDocument[]): Promise<{ pic
   const middle: unknown[] = [];
   for (const document of documents) {
     if (document.audience !== 'team') continue;
+    const signals = attentionSignalsOf.get(document);
     if (document.weekColumns !== undefined) {
       const days = weekDayDates(document.date);
       const monday = days[0];
@@ -1270,6 +1359,7 @@ async function teamDelivery(documents: readonly ReportDocument[]): Promise<{ pic
         days,
         projects: document.projects.map((project) => project.name),
         tasks: weekTasksOf.get(document) ?? [],
+        ...(signals === undefined ? {} : { signals }),
       });
       middle.push(...weeklyReportBlocks(card, people));
       continue;
@@ -1286,6 +1376,7 @@ async function teamDelivery(documents: readonly ReportDocument[]): Promise<{ pic
             projects: document.projects.map((project) => project.name),
             tasks: facts.tasks,
             members: facts.members,
+            ...(signals === undefined ? {} : { signals }),
           });
     middle.push(...dailyReportBlocks(card, people));
   }
