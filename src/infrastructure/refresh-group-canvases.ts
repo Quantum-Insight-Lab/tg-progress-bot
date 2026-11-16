@@ -31,7 +31,14 @@ export async function executorCanvasTopics(db: Kysely<Database>, telegramChatId:
   });
 }
 
-/** «🔄» на карточке настроек: сегодняшние канвасы группы правятся на месте. Нового сообщения нет. */
+async function groupIdOf(db: Kysely<Database>, telegramChatId: string): Promise<string | null> {
+  const found = await sql<{ id: string }>`
+    SELECT id::text AS id FROM chats WHERE telegram_chat_id = ${telegramChatId}::bigint
+  `.execute(db);
+  return found.rows[0]?.id ?? null;
+}
+
+/** «🔄» на карточке настроек: канвасы группы и живая карточка командного отчёта правятся на месте. Нового сообщения нет. */
 export async function refreshGroupCanvases(
   db: Kysely<Database>,
   logger: Logger,
@@ -39,6 +46,7 @@ export async function refreshGroupCanvases(
   input: {
     telegramChatId: string;
     edit(home: CanvasHome, messageId: number): Promise<CanvasEditResult>;
+    redrawReport?(chatId: string): Promise<void>;
   },
 ): Promise<void> {
   const now = clock.now();
@@ -53,4 +61,10 @@ export async function refreshGroupCanvases(
       logger.warn('canvas.refresh_failed', { topicId: topic.topicId }, error);
     });
   }
+  if (input.redrawReport === undefined) return;
+  const chatId = await groupIdOf(db, input.telegramChatId);
+  if (chatId === null) return;
+  await input.redrawReport(chatId).catch((error: unknown) => {
+    logger.warn('report.refresh_failed', { chatId }, error);
+  });
 }
