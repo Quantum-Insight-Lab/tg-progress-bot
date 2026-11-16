@@ -99,29 +99,17 @@ function peopleTable(rows: readonly DayPersonRow[]): unknown | null {
   ]);
 }
 
-/**
- * Имя жирным со следующей строки.
- * Перенос внутри жирного узла, вместе с именем. Отдельный узел «\n» телефон растягивает,
- * десктоп нет: клетка кончается на названиях, и имени не видно. У «Внимание» вторая
- * строка в том же тексте, и её видно на обоих.
- */
-function doneTitles(titles: string, name: string): unknown {
-  return {
-    text: [titles, { type: 'bold', text: `\n${name}` }],
-    align: 'left',
-    valign: 'middle',
-  };
-}
-
 function doneTable(rows: readonly DayDoneRow[]): unknown | null {
   if (rows.length === 0) return null;
-  return table([
-    [cell(plain('Сделано'), 'left', true), cell(plain(''), 'left', true)],
-    ...rows.map((row) => {
-      const titles = row.more === null ? row.titles : `${row.titles} · ${row.more}`;
-      return [cell(plain(DONE_MARK), 'center'), doneTitles(titles, row.name)];
-    }),
-  ]);
+  const body: unknown[][] = [[cell(plain('Сделано'), 'left', true), cell(plain(''), 'left', true)]];
+  for (const row of rows) {
+    const titles = row.more === null ? row.titles : `${row.titles} · ${row.more}`;
+    // Имя — своя строка таблицы. Перенос внутри клетки названий Telegram хранит,
+    // а десктоп клетку под него не растит: в логе правка «message is not modified».
+    body.push([cell(plain(DONE_MARK), 'center'), cell(plain(titles), 'left')]);
+    body.push([cell(plain(''), 'center'), cell(plain(row.name, true), 'left')]);
+  }
+  return table(body);
 }
 
 function attentionMark(kind: DayAttentionRow['kind']): string {
