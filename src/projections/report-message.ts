@@ -99,16 +99,26 @@ function peopleTable(rows: readonly DayPersonRow[]): unknown | null {
   ]);
 }
 
+/**
+ * Имя со следующей строки.
+ * Перенос — отдельный узел, как у часов в «Люди»: иначе он слипается с названиями,
+ * Telegram не растит клетку и от жирного имени остаются вершины букв.
+ */
+function doneTitles(titles: string, name: string): unknown {
+  return {
+    text: [titles, '\n', { type: 'bold', text: name }],
+    align: 'left',
+    valign: 'middle',
+  };
+}
+
 function doneTable(rows: readonly DayDoneRow[]): unknown | null {
   if (rows.length === 0) return null;
   return table([
     [cell(plain('Сделано'), 'left', true), cell(plain(''), 'left', true)],
     ...rows.map((row) => {
       const titles = row.more === null ? row.titles : `${row.titles} · ${row.more}`;
-      return [
-        cell(plain(DONE_MARK), 'center'),
-        cell([{ kind: 'text', text: titles }, { kind: 'text', text: '\n' }, { kind: 'bold', text: row.name }], 'left'),
-      ];
+      return [cell(plain(DONE_MARK), 'center'), doneTitles(titles, row.name)];
     }),
   ]);
 }
