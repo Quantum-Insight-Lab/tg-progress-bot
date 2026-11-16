@@ -301,21 +301,37 @@ describe('сутки: картинка людей', () => {
       projects: ['conveyor', 'ритм'],
       tasks: [
         task({ assignee: 'Andrew', title: 'короче', status: 'REVIEW', openWait: 2 * HOUR, actionHours: [10] }),
-        task({ assignee: 'Andrew', title: 'дольше', status: 'REVIEW', openWait: 5 * HOUR, actionHours: [11] }),
+        task({ assignee: 'Andrew', title: 'дольше', status: 'REVIEW', openWait: 25 * HOUR, actionHours: [11] }),
         task({ assignee: 'Andrew', title: 'минуты', status: 'REVIEW', openWait: HOUR - 1, actionHours: [12] }),
-        task({ assignee: 'Максим', title: 'лид', status: 'REVIEW', openWait: 7 * HOUR, actionHours: [15], lead: true }),
+        task({ assignee: 'Максим', title: 'лид', status: 'REVIEW', openWait: 30 * HOUR, actionHours: [15], lead: true }),
       ],
       members: ['Andrew', 'Максим'],
     });
     const andrew = view.cards.find((card) => card.name === 'Andrew');
     const lead = view.cards.find((card) => card.name === 'Максим');
-    expect(andrew?.waiting).toMatchObject({ title: 'дольше', hours: 5 });
+    expect(andrew?.waiting).toMatchObject({ title: 'дольше', hours: 25 });
     expect(lead?.waiting).toBeNull();
     const html = dayPeopleHtml(view) ?? '';
-    expect(html).toContain('ждёт подтверждения 5 ч');
+    expect(html).toContain('ждёт подтверждения 25 ч');
     expect(html).toContain('дольше · Andrew');
     expect(html).not.toContain('минуты · Andrew');
     expect(html).not.toContain('лид · Максим');
+  });
+
+  it('R-1355 ожидание подтверждения на сутках — дольше суток', () => {
+    const view = dayPeople({
+      projects: ['conveyor'],
+      tasks: [
+        task({ assignee: 'Andrew', title: 'ровно', status: 'REVIEW', openWait: 24 * HOUR, actionHours: [9] }),
+        task({ assignee: 'Andrew', title: 'чуть', status: 'REVIEW', openWait: 24 * HOUR + 1, actionHours: [10] }),
+        task({ assignee: 'Максим', title: 'лид', status: 'REVIEW', openWait: 48 * HOUR, actionHours: [11], lead: true }),
+      ],
+      members: ['Andrew', 'Максим'],
+    });
+    expect(view.attention.map((row) => row.headline)).toEqual(['ждёт подтверждения 24 ч']);
+    expect(view.attention[0]).toMatchObject({ kind: 'review', detail: 'чуть · Andrew', days: 1 });
+    expect(dayPeopleHtml(view)).not.toContain('ровно');
+    expect(dayPeopleHtml(view)).not.toContain('лид');
   });
 
   it('R-1173 на картинке людей нет прежних заголовков и названий issues', () => {

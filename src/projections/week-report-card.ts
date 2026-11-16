@@ -1,5 +1,6 @@
 import { MINUTES_PER_HOUR, REPORT_NEXT_TASKS, STALE_DAYS } from '../config/constants.ts';
 import { hourCaption } from './day-people.ts';
+import { attentionPeople, teamAttentionRows, type TeamAttentionRow, type TeamAttentionSignals } from './team-attention.ts';
 import { teamReportCard, type ReportProjectRow, type TeamReportBar, type TeamReportHeader, type TeamReportInput, type TeamReportRepo } from './team-report-card.ts';
 
 const WEEKDAY_LABELS = ['пн', 'вт', 'ср', 'чт', 'пт'] as const;
@@ -107,13 +108,8 @@ export interface WeekPersonCard {
 }
 
 /** Карточки людей под шапкой недели. Нет людей — карточек нет. */
-/** Строка «Внимание» недели. */
-export interface WeekAttentionRow {
-  kind: 'blocked' | 'review';
-  headline: string;
-  detail: string;
-  days: number;
-}
+/** Строка «Внимание» недели. У расхождения и пустого канваса дней нет. */
+export type WeekAttentionRow = TeamAttentionRow;
 
 export interface WeekPeopleView {
   cards: readonly WeekPersonCard[];
@@ -309,6 +305,7 @@ export function weekPeople(input: {
   projects: readonly string[];
   tasks: readonly WeekTaskFact[];
   avatars?: ReadonlyMap<string, string>;
+  signals?: TeamAttentionSignals;
 }): WeekPeopleView {
   if (input.days.length !== WEEKDAY_LABELS.length) throw new Error('дни недели — пн вт ср чт пт');
   const people = foldTasks(input.tasks).filter(
@@ -321,6 +318,9 @@ export function weekPeople(input: {
       person.waits.length > 0 ||
       person.standing.some((task) => task.status === IN_PROGRESS || task.status === BLOCKED),
   );
+  for (const name of attentionPeople(input.signals)) {
+    if (!people.some((person) => person.name === name)) people.push(blankWeekPerson(name));
+  }
   const counted = (person: PersonFold): number => {
     let actions = 0;
     for (const date of input.days) actions += person.actions.get(date) ?? 0;
@@ -338,7 +338,25 @@ export function weekPeople(input: {
     cards,
     legend: cards.length === 0 ? null : LEGEND,
     quiet: cards.length === 0 || quiet.length === 0 ? null : `без движения: ${quiet.join(' · ')}`,
-    attention: attentionOf(people),
+    attention: [...attentionOf(people), ...teamAttentionRows(input.signals)],
+  };
+}
+
+function blankWeekPerson(name: string): PersonFold {
+  return {
+    name,
+    projects: [],
+    seen: new Set(),
+    actions: new Map(),
+    confirmed: 0,
+    created: 0,
+    blocked: 0,
+    standing: [],
+    blocks: [],
+    openBlocks: [],
+    hours: [],
+    waits: [],
+    moved: false,
   };
 }
 
@@ -359,7 +377,8 @@ function attentionOf(people: readonly PersonFold[]): WeekAttentionRow[] {
     if (hours === null) continue;
     review.push({ kind: 'review', headline: `ждал подтверждения в среднем ${String(hours)} ч`, detail: person.name, days: Math.floor(hours / 24) });
   }
-  const byDays = (left: WeekAttentionRow, right: WeekAttentionRow): number => right.days - left.days || left.detail.localeCompare(right.detail, 'ru');
+  const byDays = (left: WeekAttentionRow, right: WeekAttentionRow): number =>
+    (right.days ?? 0) - (left.days ?? 0) || left.detail.localeCompare(right.detail, 'ru');
   blocked.sort(byDays);
   review.sort(byDays);
   return [...blocked, ...review];

@@ -8,6 +8,7 @@ const DASH = '—';
 const DONE_MARK = TASK_REVIEW_MARK;
 const BLOCKED_MARK = '🔴';
 const REVIEW_MARK = '🔵';
+const WARN_MARK = '🟡';
 
 type Align = 'left' | 'right' | 'center';
 
@@ -112,6 +113,16 @@ function doneTable(rows: readonly DayDoneRow[]): unknown | null {
   ]);
 }
 
+function attentionMark(kind: DayAttentionRow['kind']): string {
+  if (kind === 'review') return REVIEW_MARK;
+  if (kind === 'divergence' || kind === 'empty') return WARN_MARK;
+  return BLOCKED_MARK;
+}
+
+function attentionDays(days: number | null): string {
+  return days === null ? DASH : String(days);
+}
+
 function attentionTable(rows: readonly DayAttentionRow[]): unknown | null {
   if (rows.length === 0) return null;
   return table([
@@ -119,12 +130,12 @@ function attentionTable(rows: readonly DayAttentionRow[]): unknown | null {
     ...rows.map((row) => [
       cell(
         [
-          { kind: 'text', text: `${row.kind === 'blocked' ? BLOCKED_MARK : REVIEW_MARK} ${row.headline}` },
+          { kind: 'text', text: `${attentionMark(row.kind)} ${row.headline}` },
           { kind: 'text', text: `\n${row.detail}` },
         ],
         'left',
       ),
-      cell(plain(String(row.days)), 'right'),
+      cell(plain(attentionDays(row.days)), 'right'),
     ]),
   ]);
 }

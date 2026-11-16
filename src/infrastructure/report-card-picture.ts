@@ -67,6 +67,7 @@ function headerPage(body: string): string {
     .check{background:#3CB371}
     .stop{background:#E25B4A}
     .ring{color:#4C8DFF}
+    .warn{color:#F2B04A}
   </style></head><body>${body}</body></html>`;
 }
 
@@ -154,9 +155,18 @@ function doneRowHtml(row: DayPeopleView['done'][number]): string {
   return `<tr data-row><td class="mark"><span class="check">✓</span></td><td>${escapeHtml(row.titles)}${more}<br><b>${escapeHtml(row.name)}</b></td></tr>`;
 }
 
+function attentionMarkHtml(kind: DayPeopleView['attention'][number]['kind']): string {
+  if (kind === 'review') return '<span class="ring">●</span>';
+  if (kind === 'divergence' || kind === 'empty') return '<span class="warn">●</span>';
+  return '<span class="stop">−</span>';
+}
+
+function attentionDaysHtml(days: number | null): string {
+  return days === null ? CELL_DASH : String(days);
+}
+
 function attentionRowHtml(row: DayPeopleView['attention'][number]): string {
-  const mark = row.kind === 'blocked' ? '<span class="stop">−</span>' : '<span class="ring">●</span>';
-  return `<tr data-row><td>${mark} ${escapeHtml(row.headline)}<br>${escapeHtml(row.detail)}</td><td class="num">${String(row.days)}</td></tr>`;
+  return `<tr data-row><td>${attentionMarkHtml(row.kind)} ${escapeHtml(row.headline)}<br>${escapeHtml(row.detail)}</td><td class="num">${attentionDaysHtml(row.days)}</td></tr>`;
 }
 
 /** Таблицы «Люди», «Сделано» и «Внимание». Пустые секции не рисуются. Тихие не рисуются. */
@@ -203,8 +213,7 @@ export function weekPeopleHtml(view: WeekPeopleView): string | null {
   if (view.attention.length > 0) {
     const body = view.attention
       .map((row) => {
-        const mark = row.kind === 'blocked' ? '<span class="stop">−</span>' : '<span class="ring">●</span>';
-        return `<tr data-row><td>${mark} ${escapeHtml(row.headline)}<br>${escapeHtml(row.detail)}</td><td class="num">${String(row.days)}</td></tr>`;
+        return `<tr data-row><td>${attentionMarkHtml(row.kind)} ${escapeHtml(row.headline)}<br>${escapeHtml(row.detail)}</td><td class="num">${attentionDaysHtml(row.days)}</td></tr>`;
       })
       .join('');
     parts.push(`<table class="sheet"><thead><tr><th>Внимание</th><th class="num">Дни</th></tr></thead><tbody>${body}</tbody></table>`);
