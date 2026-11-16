@@ -187,7 +187,7 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(lines[0]).toContain('Андрей');
     expect(lines.join('\n')).toContain('Андрей');
     expect(lines.join('\n')).toContain('темп 0');
-    expect(lines.join('\n')).toContain('18');
+    expect(lines.join('\n')).not.toContain('18');
     expect(lines.join('\n')).not.toContain('осталось 18');
     expect(lines.join('\n')).not.toContain('по issues');
     expect(lines.join('\n')).not.toContain('Сделано');
@@ -201,17 +201,16 @@ describe('M-1 M-2 критерий успеха', () => {
   it('R-952 одно сообщение топика отвечает на пять вопросов сразу', async () => {
     const lines = await topicLines();
     const text = lines.join('\n');
-    const shareAt = text.indexOf('18');
     const tasksAt = text.indexOf(TODAY_TITLE);
     const blockersAt = text.indexOf(`«${BLOCKER_REASON}»`);
-    expect(shareAt).toBeGreaterThan(0);
-    expect(blockersAt).toBeGreaterThan(shareAt);
+    expect(blockersAt).toBeGreaterThanOrEqual(0);
     expect(tasksAt).toBeGreaterThan(blockersAt);
+    expect(text).not.toContain('18');
     expect(text).not.toContain('по issues');
     expect(calls).toHaveLength(1);
   });
 
-  it('R-953 какая доля проекта уже сделана', async () => {
+  it('R-953 R-1103 доля считается, на канвасе остаток не печатается', async () => {
     expect(share.completed).toBe(13);
     expect(share.remaining).toBe(18);
     expect(share.ratio).not.toBeNull();
@@ -219,21 +218,21 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(total).toBe(SHARE_TOTAL);
     const lines = await topicLines();
     expect(share.ratio).toBe(13 / SHARE_TOTAL);
-    expect(lines.join('\n')).toContain(String(share.remaining));
+    expect(lines.join('\n')).not.toContain(String(share.remaining));
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)}`);
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(total)}`);
   });
 
-  it('R-954 сколько issues осталось', async () => {
+  it('R-954 R-1103 остаток считается, на канвасе его нет', async () => {
     const lines = await topicLines();
     expect(share.remaining).toBe(18);
-    expect(lines.join('\n')).toContain(String(share.remaining));
+    expect(lines.join('\n')).not.toContain(String(share.remaining));
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)}`);
     expect(lines.join('\n')).not.toContain(`осталось ${String(share.remaining)} из ${String(SHARE_TOTAL)}`);
     expect(lines.join('\n')).not.toContain(`из ${String(SHARE_TOTAL + 1)}`);
   });
 
-  it('R-955 где в бэклоге стоит человек', async () => {
+  it('R-955 R-1103 место в бэклоге считается, на канвасе остаток не печатается', async () => {
     expect(person.place.kind).toBe('slice');
     if (person.place.kind !== 'slice') return;
     expect(person.place.done).toEqual([1, 2]);
@@ -241,7 +240,7 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(person.place.next).toEqual([6]);
     const lines = await topicLines();
     expect(lines.join('\n')).toContain(PROJECT);
-    expect(lines.join('\n')).toContain('18');
+    expect(lines.join('\n')).not.toContain('18');
     expect(lines.join('\n')).not.toContain('по issues');
   });
 
