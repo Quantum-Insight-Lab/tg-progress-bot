@@ -66,6 +66,7 @@ const DIGIT_MARK = /🔟|1️⃣|2️⃣|3️⃣|4️⃣|5️⃣|6️⃣|7️⃣
 
 const PLAN_PREFIX = `${TASK_PLAN_MARK} `;
 const REVIEW_PREFIX = `${TASK_REVIEW_MARK} `;
+const BLOCKED_PREFIX = `${TASK_BLOCKED_MARK} `;
 
 /** Первый день — короткое зелёное кольцо. Дальше по одному id, с пятого дня одно и то же. */
 const IN_PROGRESS_DAYS = [
@@ -99,6 +100,7 @@ function liftString(value: string): unknown {
   if (MARK_ID[value] !== undefined || ACTION_ID[value] !== undefined || CI_ID[value] !== undefined) return emoji(value);
   if (value.startsWith(PLAN_PREFIX)) return [emoji(TASK_PLAN_MARK), value.slice(TASK_PLAN_MARK.length)];
   if (value.startsWith(REVIEW_PREFIX)) return [emoji(TASK_REVIEW_MARK), value.slice(TASK_REVIEW_MARK.length)];
+  if (value.startsWith(BLOCKED_PREFIX)) return [emoji(TASK_BLOCKED_MARK), value.slice(TASK_BLOCKED_MARK.length)];
   if (DIGIT_RUN.test(value)) {
     const marks = value.match(DIGIT_MARK) ?? [];
     const lifted = marks.map((mark) => emoji(mark));
