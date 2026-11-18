@@ -1,12 +1,12 @@
 import { canvasPiecesText, type CanvasPiece, type CanvasRichText } from './canvas-message.ts';
-import { TASK_REVIEW_MARK } from './tasks-block.ts';
+import { TASK_BLOCKED_MARK, TASK_REVIEW_MARK } from './tasks-block.ts';
 import type { DayAttentionRow, DayDoneRow, DayPeopleView, DayPersonRow } from './day-people.ts';
 import type { ReportProjectRow, TeamReportCard } from './team-report-card.ts';
 import type { WeekPeopleView, WeekReportCard } from './week-report-card.ts';
 
 const DASH = '—';
 const DONE_MARK = TASK_REVIEW_MARK;
-const BLOCKED_MARK = '🔴';
+const BLOCKED_MARK = TASK_BLOCKED_MARK;
 const REVIEW_MARK = '🔵';
 const WARN_MARK = '🟡';
 

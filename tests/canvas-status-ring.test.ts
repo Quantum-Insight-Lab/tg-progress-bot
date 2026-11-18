@@ -50,6 +50,13 @@ describe('отметки канваса кольцами', () => {
     expect(raw).not.toContain('"text":"⏬"');
   });
 
+  it('R-1092 в строке «Внимание» тот же эмодзи блокера, запасной знак 🔴', () => {
+    const raw = JSON.stringify(statusRingBlocks({ blocks: [{ text: '🔴 ждёт сервер' }] }));
+    expect(raw).toContain(JSON.stringify(emoji(CANVAS_MARK_BLOCKED, '🔴')));
+    expect(raw).toContain(' ждёт сервер');
+    expect(raw).not.toContain('"text":"🔴 ждёт сервер"');
+  });
+
   it('R-1092 у блокера красный круг с чертой, запасной знак 🔴, и это кнопка', () => {
     const raw = JSON.stringify(delivered(TASK_STATUS_BLOCKED, 'Ждёт'));
     expect(raw).toContain(JSON.stringify(emoji(CANVAS_MARK_BLOCKED, '🔴')));
