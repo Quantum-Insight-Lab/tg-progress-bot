@@ -968,8 +968,9 @@ async function attentionMembers(db: Kysely<Database>, projectIds: readonly strin
     name: string;
     github_login: string | null;
     origin_login: string | null;
+    topic_id: string | null;
   }>`
-    SELECT pm.project_id::text AS project_id, u.id::text AS user_id, u.name AS name, u.github_login, u.origin_login
+    SELECT pm.project_id::text AS project_id, u.id::text AS user_id, u.name AS name, u.github_login, u.origin_login, pm.topic_id::text AS topic_id
     FROM project_members pm
     JOIN users u ON u.id = pm.user_id
     WHERE pm.project_id IN (${sql.join(projectIds.map((id) => sql`${id}::uuid`))})
@@ -984,6 +985,7 @@ async function attentionMembers(db: Kysely<Database>, projectIds: readonly strin
       name,
       githubLogin: row.github_login,
       originLogin: row.origin_login,
+      topic: row.topic_id !== null && /^[1-9]\d*$/.test(row.topic_id),
     }];
   });
 }

@@ -1710,3 +1710,5 @@ atoms:
   R-1365: { kind: view, scope: R-001 }
   R-1366: { kind: entity, scope: R-001 }
   R-1367: { kind: rule, scope: R-001 }
+  # §6 пустой канвас в командном «Внимании» только при заданном топике
+  R-1368: { kind: view, scope: R-001 }
