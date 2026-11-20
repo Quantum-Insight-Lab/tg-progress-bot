@@ -120,11 +120,26 @@ describe('командный отчёт таблицами сообщения', 
     expect(raw).toContain('часы 17');
     expect(raw).not.toContain('Репо');
     const done = blocks[3] as { cells: unknown[][] };
-    expect(done.cells).toHaveLength(3);
-    expect(JSON.stringify(done.cells[1])).toContain('выпустить обновление');
-    expect(JSON.stringify(done.cells[1])).not.toContain('Максим');
-    expect(JSON.stringify(done.cells[2])).toContain('{"type":"bold","text":"Максим"}');
+    expect(done.cells).toHaveLength(2);
+    const doneLine = JSON.stringify(done.cells[1]);
+    expect(doneLine).toContain('выпустить обновление · ');
+    expect(doneLine).toContain('{"type":"bold","text":"Максим"}');
     expect(raw).not.toContain('выпустить обновление\\n');
+  });
+
+  it('R-1363 R-1364 имя в «Сделано» и «Внимании» жирное в той же строке', () => {
+    const blocks = dailyReportBlocks(card, {
+      ...people,
+      done: [{ name: 'Andrew', titles: 'тест', more: null }],
+      attention: [{ kind: 'blocked', headline: '«ждёт сервер»', detail: 'тест · Andrew', person: 'Andrew', days: 2 }],
+    });
+    const done = JSON.stringify(blocks[3]);
+    expect(done).toContain('тест · ');
+    expect(done).toContain('{"type":"bold","text":"Andrew"}');
+    const attention = JSON.stringify(blocks[4]);
+    expect(attention).toContain('тест · ');
+    expect(attention).toContain('{"type":"bold","text":"Andrew"}');
+    expect(attention).toContain('ждёт сервер');
   });
 
   it('R-1346 сутки и неделя заканчиваются таблицей Git', () => {

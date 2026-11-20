@@ -21,3 +21,14 @@ export function matchesCurrentGithubLogin(githubLogin: string | null, factLogin:
   if (current === null || fact === null) return false;
   return sameGithubLogin(current, fact);
 }
+
+/** Почта автора — факт Origin. Логин без почты — факт GitHub. Чужое поле его не узнаёт. */
+export function matchesMemberLogin(
+  member: { githubLogin: string | null; originLogin?: string | null },
+  factLogin: string,
+): boolean {
+  const fact = normalizeGithubLogin(factLogin);
+  if (fact === null) return false;
+  if (fact.includes('@')) return matchesCurrentGithubLogin(member.originLogin ?? null, fact);
+  return matchesCurrentGithubLogin(member.githubLogin, fact);
+}

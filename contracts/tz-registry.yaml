@@ -1700,3 +1700,13 @@ atoms:
   R-1359: { kind: entity, scope: R-001 }
   # §5 «🔄» правит и живую карточку командного отчёта
   R-1360: { kind: view, scope: R-001 }
+  # §6 полночь ставит новый канвас и удаляет прежний
+  R-1361: { kind: rule, scope: R-001 }
+  R-1362: { kind: rule, scope: R-001 }
+  # §6 имя в «Сделано» и «Внимании»
+  R-1363: { kind: view, scope: R-001 }
+  R-1364: { kind: view, scope: R-001 }
+  # §5 логины GitHub и Origin в настройках
+  R-1365: { kind: view, scope: R-001 }
+  R-1366: { kind: entity, scope: R-001 }
+  R-1367: { kind: rule, scope: R-001 }

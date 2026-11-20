@@ -156,7 +156,8 @@ type Flow =
   | { kind: 'people'; projectName: string }
   | { kind: 'repos'; projectName: string }
   | { kind: 'repo-login'; projectName: string }
-  | { kind: 'role'; projectId: string; projectName: string; memberName: string };
+  | { kind: 'role'; projectId: string; projectName: string; memberName: string }
+  | { kind: 'member-login'; field: 'github' | 'origin'; name: string; telegramUserId: string };
 
 function withBack(markup?: InlineKeyboard): InlineKeyboard {
   return (markup ?? new InlineKeyboard()).row().text(SETTINGS_BACK_LABEL, BACK);
@@ -172,7 +173,8 @@ function expectsText(flow: Flow): boolean {
     flow.kind === 'field-text' ||
     flow.kind === 'other-hour' ||
     flow.kind === 'group-zone' ||
-    flow.kind === 'repo-login'
+    flow.kind === 'repo-login' ||
+    flow.kind === 'member-login'
   );
 }
 
@@ -181,7 +183,7 @@ export function settingsReplyCounts(promptId: number | undefined, replyToId: num
   return promptId !== undefined && replyToId === promptId;
 }
 
-const REPLY_FLOWS = new Set<Flow['kind']>(['field-text', 'other-hour', 'group-zone']);
+const REPLY_FLOWS = new Set<Flow['kind']>(['field-text', 'other-hour', 'group-zone', 'member-login']);
 
 export const REPORT_HOUR_OTHER = 'другой час';
 export const SETTINGS_BACK_TO_CARD = '← к настройкам';
@@ -592,12 +594,16 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
     name: string;
     role: string;
     topic_id: string | null;
+    github_login: string | null;
+    origin_login: string | null;
   }>`
     SELECT pm.project_id::text AS project_id,
            u.telegram_user_id::text AS telegram_user_id,
            btrim(u.name) AS name,
            pm.role,
-           pm.topic_id::text AS topic_id
+           pm.topic_id::text AS topic_id,
+           u.github_login,
+           u.origin_login
     FROM project_members AS pm
     JOIN users AS u ON u.id = pm.user_id
     WHERE pm.project_id IN (
@@ -632,6 +638,8 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
       role: row.role,
       topicName: null,
       topicNumber: row.topic_id === null ? null : Number(row.topic_id),
+      githubLogin: row.github_login,
+      originLogin: row.origin_login,
     })),
   };
 }
@@ -819,7 +827,12 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await forget(slot);
       return;
     }
-    if (flow.kind === 'report-time' || flow.kind === 'other-hour' || flow.kind === 'group-zone') {
+    if (
+      flow.kind === 'report-time' ||
+      flow.kind === 'other-hour' ||
+      flow.kind === 'group-zone' ||
+      flow.kind === 'member-login'
+    ) {
       await forget(slot);
       await showCard(slot);
       return;
@@ -1075,10 +1088,48 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await closeStep(slot, input.messageId);
       return;
     }
+    if (flow.kind === 'member-login') {
+      await applyMemberLogin(slot, flow, text, input.messageId);
+      return;
+    }
     if (flow.kind === 'field-text') {
       await applyField(slot, flow.projectName, flow.field, text, input.messageId);
     }
   };
+
+  async function applyMemberLogin(
+    slot: Slot,
+    flow: Extract<Flow, { kind: 'member-login' }>,
+    text: string,
+    answerId: number,
+  ): Promise<void> {
+    if (text.trim().length === 0) {
+      await askMemberLogin(slot, flow);
+      return;
+    }
+    try {
+      await deps.githubLogin.setMember({
+        actorTelegramUserId: String(slot.from.id),
+        memberTelegramUserId: flow.telegramUserId,
+        chat: 'supergroup',
+        field: flow.field,
+        login: text,
+        idempotencyKey: String(slot.updateId),
+      });
+    } catch {
+      await askMemberLogin(slot, flow);
+      return;
+    }
+    await closeStep(slot, answerId);
+  }
+
+  async function askMemberLogin(slot: Slot, flow: Extract<Flow, { kind: 'member-login' }>): Promise<void> {
+    const question =
+      flow.field === 'github'
+        ? settingsQuestion(`Логин GitHub для ${flow.name}`, 'drost-dev')
+        : settingsQuestion(`Почта Origin для ${flow.name}`, 'jane@acme.dev');
+    await ask(slot, flow, question, new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back'), false);
+  }
 
   async function askLogin(slot: Slot, projectName: string): Promise<void> {
     await ask(
@@ -1102,11 +1153,6 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   }
 
   async function repositoryAfterProject(slot: Slot, projectName: string): Promise<void> {
-    const person = await deps.githubLogin.find(String(slot.from.id));
-    if (githubLoginNeeded(person?.githubLogin ?? null)) {
-      await askLogin(slot, projectName);
-      return;
-    }
     await openRepository(slot, projectName);
   }
 
@@ -1417,7 +1463,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         }
         return;
       }
-      const member = /^sc:(role|topic|drop):([0-9a-f-]{36}):([1-9]\d*)$/.exec(data);
+      const member = /^sc:(role|topic|drop|github|origin):([0-9a-f-]{36}):([1-9]\d*)$/.exec(data);
       const which = member?.[1];
       const memberProject = member?.[2];
       const telegramUserId = member?.[3];
@@ -1427,6 +1473,10 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       if (project === undefined || person === undefined) return;
       if (which === 'drop') {
         await ask(slot, { kind: 'people', projectName: project.name }, removeConfirmText(person.name), new InlineKeyboard().text('убрать', `sc:yes:${project.id}:${person.telegramUserId}`), false);
+        return;
+      }
+      if (which === 'github' || which === 'origin') {
+        await askMemberLogin(slot, { kind: 'member-login', field: which, name: person.name, telegramUserId });
         return;
       }
       if (which === 'role') {

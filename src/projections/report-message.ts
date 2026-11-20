@@ -99,15 +99,26 @@ function peopleTable(rows: readonly DayPersonRow[]): unknown | null {
   ]);
 }
 
+/** Текст и имя человека в одной строке. Имя жирное. Ведущий перевод строки остаётся перед текстом. */
+function withBoldName(text: string, name: string | undefined): CanvasPiece[] {
+  const person = name?.trim() ?? '';
+  const lead = text.startsWith('\n') ? '\n' : '';
+  const body = lead.length === 0 ? text : text.slice(1);
+  if (person.length === 0) return plain(text);
+  if (body === person) {
+    return lead.length === 0 ? plain(person, true) : [{ kind: 'text', text: lead }, ...plain(person, true)];
+  }
+  const tail = ` · ${person}`;
+  if (!body.endsWith(tail)) return plain(text);
+  return [{ kind: 'text', text: `${lead}${body.slice(0, body.length - person.length)}` }, { kind: 'bold', text: person }];
+}
+
 function doneTable(rows: readonly DayDoneRow[]): unknown | null {
   if (rows.length === 0) return null;
   const body: unknown[][] = [[cell(plain('Сделано'), 'left', true), cell(plain(''), 'left', true)]];
   for (const row of rows) {
     const titles = row.more === null ? row.titles : `${row.titles} · ${row.more}`;
-    // Имя — своя строка таблицы. Перенос внутри клетки названий Telegram хранит,
-    // а десктоп клетку под него не растит: в логе правка «message is not modified».
-    body.push([cell(plain(DONE_MARK), 'center'), cell(plain(titles), 'left')]);
-    body.push([cell(plain(''), 'center'), cell(plain(row.name, true), 'left')]);
+    body.push([cell(plain(DONE_MARK), 'center'), cell(withBoldName(`${titles} · ${row.name}`, row.name), 'left')]);
   }
   return table(body);
 }
@@ -130,7 +141,7 @@ function attentionTable(rows: readonly DayAttentionRow[]): unknown | null {
       cell(
         [
           { kind: 'text', text: `${attentionMark(row.kind)} ${row.headline}` },
-          { kind: 'text', text: `\n${row.detail}` },
+          ...withBoldName(`\n${row.detail}`, row.person),
         ],
         'left',
       ),

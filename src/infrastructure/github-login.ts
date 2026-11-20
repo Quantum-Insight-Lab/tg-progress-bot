@@ -1,6 +1,7 @@
 import { sql, type Kysely, type Transaction } from 'kysely';
 import {
   assertGithubLoginAvailable,
+  setCardAccountLogin,
   setOwnGithubLogin,
   type GithubLoginActions,
   type GithubLoginStore,
@@ -23,6 +24,7 @@ function userOf(row: {
   id: string;
   telegram_user_id: unknown;
   github_login: string | null;
+  origin_login?: string | null;
   name: string;
   is_root: boolean;
 }): User {
@@ -30,6 +32,7 @@ function userOf(row: {
     id: row.id,
     telegramUserId: asText(row.telegram_user_id, 'telegram_user_id'),
     githubLogin: row.github_login,
+    originLogin: row.origin_login ?? null,
     name: row.name,
     isRoot: row.is_root,
   };
@@ -38,7 +41,9 @@ function userOf(row: {
 function takenError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   if ('code' in error && error.code === '23505') return true;
-  if (error instanceof Error && error.message.includes('users_github_login_unique')) return true;
+  if (error instanceof Error && (error.message.includes('users_github_login_unique') || error.message.includes('users_origin_login_unique'))) {
+    return true;
+  }
   if ('cause' in error) return takenError(error.cause);
   return false;
 }
@@ -46,7 +51,7 @@ function takenError(error: unknown): boolean {
 async function findByTelegram(trx: Transaction<Database>, telegramUserId: string): Promise<User | null> {
   const row = await trx
     .selectFrom('users')
-    .select(['id', 'telegram_user_id', 'github_login', 'name', 'is_root'])
+    .select(['id', 'telegram_user_id', 'github_login', 'origin_login', 'name', 'is_root'])
     .where('telegram_user_id', '=', telegramUserId)
     .forUpdate()
     .executeTakeFirst();
@@ -57,7 +62,7 @@ async function findByTelegram(trx: Transaction<Database>, telegramUserId: string
 async function findUser(trx: Transaction<Database>, userId: string): Promise<User | null> {
   const row = await trx
     .selectFrom('users')
-    .select(['id', 'telegram_user_id', 'github_login', 'name', 'is_root'])
+    .select(['id', 'telegram_user_id', 'github_login', 'origin_login', 'name', 'is_root'])
     .where('id', '=', userId)
     .forUpdate()
     .executeTakeFirst();
@@ -101,13 +106,47 @@ async function writeLogin(trx: Transaction<Database>, userId: string, login: str
   }
 }
 
-function storeOf(trx: Transaction<Database>): GithubLoginStore {
+async function ownerOfOrigin(trx: Transaction<Database>, login: string): Promise<string | null> {
+  const result = await sql<{ id: string }>`
+    SELECT id::text AS id
+    FROM users
+    WHERE origin_login IS NOT NULL AND lower(origin_login) = lower(${login})
+    FOR UPDATE
+  `.execute(trx);
+  return result.rows[0]?.id ?? null;
+}
+
+async function writeOrigin(trx: Transaction<Database>, userId: string, login: string | null): Promise<void> {
+  try {
+    await trx.updateTable('users').set({ origin_login: login }).where('id', '=', userId).execute();
+  } catch (error) {
+    if (takenError(error)) {
+      throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_TAKEN, 'Одна почта Origin принадлежит одному пользователю бота');
+    }
+    throw error;
+  }
+}
+
+function storeOf(trx: Transaction<Database>): GithubLoginStore & {
+  findByTelegram(telegramUserId: string): Promise<User | null>;
+  ownerOfOrigin(login: string): Promise<string | null>;
+  saveOrigin(userId: string, login: string | null): Promise<void>;
+} {
   return {
     ownerId(login) {
       return ownerId(trx, login);
     },
     save(userId, login) {
       return writeLogin(trx, userId, login);
+    },
+    findByTelegram(telegramUserId) {
+      return findByTelegram(trx, telegramUserId);
+    },
+    ownerOfOrigin(login) {
+      return ownerOfOrigin(trx, login);
+    },
+    saveOrigin(userId, login) {
+      return writeOrigin(trx, userId, login);
     },
   };
 }
@@ -118,11 +157,16 @@ export function createGithubLogin(db: Kysely<Database>, logger: Logger, clock: C
     async find(telegramUserId) {
       const row = await db
         .selectFrom('users')
-        .select(['id', 'telegram_user_id', 'github_login', 'name', 'is_root'])
+        .select(['id', 'telegram_user_id', 'github_login', 'origin_login', 'name', 'is_root'])
         .where('telegram_user_id', '=', telegramUserId)
         .executeTakeFirst();
       if (row === undefined) return null;
       return userOf(row);
+    },
+    setMember(input) {
+      return db.transaction().execute((trx) =>
+        setCardAccountLogin(storeOf(trx), createEventJournal(trx, logger), clock, input),
+      );
     },
     set(input) {
       return db.transaction().execute(async (trx) => {

@@ -328,6 +328,7 @@ function attentionOf(people: readonly PersonFold[]): DayAttentionRow[] {
         kind: 'blocked',
         headline: reason.length === 0 ? block.title : `«${reason}»`,
         detail: `${block.title} · ${person.name}`,
+        person: person.name,
         days: block.day,
       });
     }
@@ -337,6 +338,7 @@ function attentionOf(people: readonly PersonFold[]): DayAttentionRow[] {
         kind: 'review',
         headline: `ждёт подтверждения ${String(wait.hours)} ч`,
         detail: `${wait.title} · ${person.name}`,
+        person: person.name,
         days: wait.days,
       });
     }

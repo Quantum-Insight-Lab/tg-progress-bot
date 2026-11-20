@@ -173,6 +173,10 @@ describe('карточка настроек группы', () => {
     expect(text).toContain(`sc:add:${projectId}`);
     expect(text.indexOf('Репо:')).toBeLessThan(maxim);
     expect(text.indexOf(`sc:add:${projectId}`)).toBeGreaterThan(andrew);
+    expect(text).toContain('GitHub: —');
+    expect(text).toContain('Origin: —');
+    expect(text).toContain(`sc:github:${projectId}:457051957`);
+    expect(text).toContain(`sc:origin:${projectId}:7620103880`);
   });
 
   it('R-1143 R-1349 под карточкой «←», «🔄» и «+проект»', () => {

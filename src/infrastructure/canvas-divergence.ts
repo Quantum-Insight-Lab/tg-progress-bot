@@ -59,13 +59,21 @@ async function repositoryOf(db: Kysely<Database>, projectId: string): Promise<st
 async function membersOf(db: Kysely<Database>, projectId: string): Promise<DivergenceMember[]> {
   if (!(await tablePresent(db, 'project_members')) || !(await tablePresent(db, 'users'))) return [];
   if (!(await columnPresent(db, 'users', 'github_login'))) return [];
-  const found = await sql<{ github_login: string | null }>`
-    SELECT users.github_login
-    FROM project_members
-    JOIN users ON users.id = project_members.user_id
-    WHERE project_members.project_id = ${projectId}::uuid
-  `.execute(db);
-  return found.rows.map((row) => ({ projectId, githubLogin: row.github_login }));
+  const origin = await columnPresent(db, 'users', 'origin_login');
+  const found = origin
+    ? await sql<{ github_login: string | null; origin_login: string | null }>`
+        SELECT users.github_login, users.origin_login
+        FROM project_members
+        JOIN users ON users.id = project_members.user_id
+        WHERE project_members.project_id = ${projectId}::uuid
+      `.execute(db)
+    : await sql<{ github_login: string | null; origin_login: string | null }>`
+        SELECT users.github_login, NULL::text AS origin_login
+        FROM project_members
+        JOIN users ON users.id = project_members.user_id
+        WHERE project_members.project_id = ${projectId}::uuid
+      `.execute(db);
+  return found.rows.map((row) => ({ projectId, githubLogin: row.github_login, originLogin: row.origin_login }));
 }
 
 async function commitsOf(db: Kysely<Database>, repositoryId: string): Promise<DivergenceCommit[]> {

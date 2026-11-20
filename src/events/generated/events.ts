@@ -23,6 +23,7 @@ export const EVENT_TYPES = {
   DIVERGENCE_DETECTED: 'divergence.detected',
   USER_REGISTERED: 'user.registered',
   USER_GITHUB_LOGIN_SET: 'user.github_login_set',
+  USER_ORIGIN_LOGIN_SET: 'user.origin_login_set',
   PROJECT_CREATED: 'project.created',
   PROJECT_CHAT_BOUND: 'project.chat_bound',
   PROJECT_REPOSITORY_CONNECTED: 'project.repository_connected',
@@ -81,6 +82,7 @@ export const EVENT_VERSIONS = {
   'divergence.detected': 1,
   'user.registered': 1,
   'user.github_login_set': 1,
+  'user.origin_login_set': 1,
   'project.created': 1,
   'project.chat_bound': 1,
   'project.repository_connected': 1,
@@ -245,6 +247,11 @@ export interface UserRegisteredPayload {
 export interface UserGithubLoginSetPayload {
   user_id: string;
   github_login: string | null;
+}
+
+export interface UserOriginLoginSetPayload {
+  user_id: string;
+  origin_login: string | null;
 }
 
 export interface ProjectCreatedPayload {
@@ -493,6 +500,7 @@ export interface PayloadByType {
   'divergence.detected': DivergenceDetectedPayload;
   'user.registered': UserRegisteredPayload;
   'user.github_login_set': UserGithubLoginSetPayload;
+  'user.origin_login_set': UserOriginLoginSetPayload;
   'project.created': ProjectCreatedPayload;
   'project.chat_bound': ProjectChatBoundPayload;
   'project.repository_connected': ProjectRepositoryConnectedPayload;
@@ -657,6 +665,11 @@ export const UserRegisteredPayloadSchema = z.strictObject({
 export const UserGithubLoginSetPayloadSchema = z.strictObject({
   user_id: z.string(),
   github_login: z.union([z.string(), z.null()]),
+});
+
+export const UserOriginLoginSetPayloadSchema = z.strictObject({
+  user_id: z.string(),
+  origin_login: z.union([z.string(), z.null()]),
 });
 
 export const ProjectCreatedPayloadSchema = z.strictObject({
@@ -905,6 +918,7 @@ export const payloadSchemaByType = {
   'divergence.detected': DivergenceDetectedPayloadSchema,
   'user.registered': UserRegisteredPayloadSchema,
   'user.github_login_set': UserGithubLoginSetPayloadSchema,
+  'user.origin_login_set': UserOriginLoginSetPayloadSchema,
   'project.created': ProjectCreatedPayloadSchema,
   'project.chat_bound': ProjectChatBoundPayloadSchema,
   'project.repository_connected': ProjectRepositoryConnectedPayloadSchema,

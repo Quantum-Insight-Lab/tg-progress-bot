@@ -9,6 +9,8 @@ export interface TeamAttentionRow {
   kind: TeamAttentionKind;
   headline: string;
   detail: string;
+  /** Имя человека в `detail`. Печатается жирным. Нет человека — поле пустое. */
+  person?: string;
   days: number | null;
 }
 
@@ -68,6 +70,7 @@ export function teamAttentionRows(signals: TeamAttentionSignals | undefined): Te
       kind: 'pull',
       headline: quoted(blockerPullRequestText({ pullRequestNumber: line.number, ciRed: line.ciRed })),
       detail: `${project} · ${author}`,
+      person: author,
       days: line.days,
     });
   }
@@ -88,6 +91,7 @@ export function teamAttentionRows(signals: TeamAttentionSignals | undefined): Te
       kind: 'empty',
       headline: quoted(EMPTY_CANVAS_LINE),
       detail: `${project} · ${name}`,
+      person: name,
       days: null,
     });
   }

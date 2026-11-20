@@ -962,8 +962,14 @@ async function projectFacts(
 
 async function attentionMembers(db: Kysely<Database>, projectIds: readonly string[]): Promise<AttentionMember[]> {
   if (projectIds.length === 0) return [];
-  const found = await sql<{ project_id: string; user_id: string; name: string; github_login: string | null }>`
-    SELECT pm.project_id::text AS project_id, u.id::text AS user_id, u.name AS name, u.github_login
+  const found = await sql<{
+    project_id: string;
+    user_id: string;
+    name: string;
+    github_login: string | null;
+    origin_login: string | null;
+  }>`
+    SELECT pm.project_id::text AS project_id, u.id::text AS user_id, u.name AS name, u.github_login, u.origin_login
     FROM project_members pm
     JOIN users u ON u.id = pm.user_id
     WHERE pm.project_id IN (${sql.join(projectIds.map((id) => sql`${id}::uuid`))})
@@ -972,7 +978,13 @@ async function attentionMembers(db: Kysely<Database>, projectIds: readonly strin
   return found.rows.flatMap((row) => {
     const name = row.name.trim();
     if (name.length === 0) return [];
-    return [{ projectId: row.project_id, userId: row.user_id, name, githubLogin: row.github_login }];
+    return [{
+      projectId: row.project_id,
+      userId: row.user_id,
+      name,
+      githubLogin: row.github_login,
+      originLogin: row.origin_login,
+    }];
   });
 }
 

@@ -3,6 +3,7 @@ import { Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   matchesCurrentGithubLogin,
+  matchesMemberLogin,
   withCurrentGithubLogin,
 } from '../src/domain/projects/github-login.ts';
 import { defineProjectMember, LEAD_ROLE, leadsTasks, MEMBER_ROLE } from '../src/domain/projects/member.ts';
@@ -10,7 +11,8 @@ import type { User } from '../src/domain/projects/user.ts';
 import { DOMAIN_ERROR, DomainError } from '../src/domain/shared/errors.ts';
 import type { Database } from '../src/infrastructure/database.ts';
 import { assumeJournalRole } from '../src/infrastructure/db.ts';
-import { recordGithubLogin } from '../src/infrastructure/github-login.ts';
+import { createGithubLogin, recordGithubLogin } from '../src/infrastructure/github-login.ts';
+import { silentLogger } from './log-lines.ts';
 import {
   readEventsMigration,
   readProjectMembersMigration,
@@ -217,5 +219,45 @@ describe('INV-14 логин GitHub — текущее поле users', () => {
     `.execute(db);
     expect(rows.rows).toEqual([{ user_id: borisId, github_login: null, role: MEMBER_ROLE }]);
     expect(leadsTasks(MEMBER_ROLE)).toBe(true);
+  });
+
+  it('R-1366 R-1367 почта Origin отдельно и не узнаёт факт GitHub', async () => {
+    expect(matchesMemberLogin({ githubLogin: 'jane@acme.dev', originLogin: null }, 'jane@acme.dev')).toBe(false);
+    expect(matchesMemberLogin({ githubLogin: 'ada', originLogin: 'jane@acme.dev' }, 'Jane@acme.dev')).toBe(true);
+    expect(matchesMemberLogin({ githubLogin: 'ada', originLogin: 'jane@acme.dev' }, 'ada')).toBe(true);
+    const handle = await openUsers();
+    opened.push(handle);
+    await seed(handle.db);
+    const actions = createGithubLogin(handle.db, silentLogger, { now: () => new Date('2026-11-20T06:00:00.000Z') });
+    const saved = await actions.setMember({
+      actorTelegramUserId: '1001',
+      memberTelegramUserId: '1002',
+      chat: 'supergroup',
+      field: 'origin',
+      login: 'Jane@acme.dev',
+      idempotencyKey: 'origin-1',
+    });
+    expect(saved.originLogin).toBe('Jane@acme.dev');
+    expect(saved.githubLogin).toBeNull();
+    await expect(
+      actions.setMember({
+        actorTelegramUserId: '1002',
+        memberTelegramUserId: '1002',
+        chat: 'supergroup',
+        field: 'github',
+        login: 'boris',
+        idempotencyKey: 'nope',
+      }),
+    ).rejects.toMatchObject({ code: DOMAIN_ERROR.GITHUB_LOGIN_ACTOR });
+    await expect(
+      actions.setMember({
+        actorTelegramUserId: '1001',
+        memberTelegramUserId: '1002',
+        chat: 'supergroup',
+        field: 'origin',
+        login: 'not-an-email',
+        idempotencyKey: 'bad',
+      }),
+    ).rejects.toMatchObject({ code: DOMAIN_ERROR.ORIGIN_LOGIN_SHAPE });
   });
 });

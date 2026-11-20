@@ -370,12 +370,19 @@ function attentionOf(people: readonly PersonFold[]): WeekAttentionRow[] {
         kind: 'blocked',
         headline: block.reason === null ? block.title : `«${block.reason}»`,
         detail: `${block.title} · ${person.name}`,
+        person: person.name,
         days: block.day,
       });
     }
     const hours = waitHours(person.waits);
     if (hours === null) continue;
-    review.push({ kind: 'review', headline: `ждал подтверждения в среднем ${String(hours)} ч`, detail: person.name, days: Math.floor(hours / 24) });
+    review.push({
+      kind: 'review',
+      headline: `ждал подтверждения в среднем ${String(hours)} ч`,
+      detail: person.name,
+      person: person.name,
+      days: Math.floor(hours / 24),
+    });
   }
   const byDays = (left: WeekAttentionRow, right: WeekAttentionRow): number =>
     (right.days ?? 0) - (left.days ?? 0) || left.detail.localeCompare(right.detail, 'ru');

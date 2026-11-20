@@ -1,6 +1,6 @@
 import { EVENT_TYPES, emit, type EventJournal } from '../../events/index.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { matchesCurrentGithubLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
+import { matchesMemberLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
 import { projectCalendarDate, staleByProjectZone, workingDaysBetween } from '../shared/project-time.ts';
 import { CI_STATUS_FAILURE, type CiStatus } from './ci-status.ts';
 import {
@@ -49,6 +49,7 @@ export interface StallProject {
 export interface StallMember {
   projectId: string;
   githubLogin: string | null;
+  originLogin?: string | null;
 }
 
 /** Pull request зеркала. Проекта и задачи в строке нет. */
@@ -145,7 +146,7 @@ function connected(project: StallProject, repositoryId: string): boolean {
 function authorInProject(projectId: string, author: string, members: readonly StallMember[]): boolean {
   for (const member of members) {
     if (member.projectId.trim() !== projectId) continue;
-    if (matchesCurrentGithubLogin(member.githubLogin, author)) return true;
+    if (matchesMemberLogin(member, author)) return true;
   }
   return false;
 }

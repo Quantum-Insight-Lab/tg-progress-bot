@@ -1,5 +1,5 @@
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { matchesCurrentGithubLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
+import { matchesMemberLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
 import type { Commit } from './commit.ts';
 import { ISSUE_STATE_CLOSED, type Issue } from './issue.ts';
 import type { PullRequest } from './pull-request.ts';
@@ -43,6 +43,7 @@ export interface OwnershipMember {
   projectId: string;
   userId: string;
   githubLogin: string | null;
+  originLogin?: string | null;
 }
 
 /** Общий факт. Какой именно (красный CI) решает акт, который его сюда кладёт. */
@@ -195,7 +196,7 @@ function placePersonal(
     const userId = member.userId.trim();
     if (projectId.length === 0 || userId.length === 0) continue;
     if (!connected.has(projectId)) continue;
-    if (!matchesCurrentGithubLogin(member.githubLogin, login)) continue;
+    if (!matchesMemberLogin(member, login)) continue;
     if (seen.has(projectId)) continue;
     seen.add(projectId);
     lines.push({
