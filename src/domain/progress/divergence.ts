@@ -1,6 +1,6 @@
 import { EVENT_TYPES, emit, type EventJournal } from '../../events/index.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { matchesCurrentGithubLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
+import { matchesMemberLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
 import { projectCalendarDate } from '../shared/project-time.ts';
 
 /**
@@ -49,6 +49,7 @@ export interface DivergenceProject {
 export interface DivergenceMember {
   projectId: string;
   githubLogin: string | null;
+  originLogin?: string | null;
 }
 
 /** Коммит хвоста. Действующее лицо — автор. */
@@ -217,7 +218,7 @@ function memberMoved(projectId: string, login: string | null, members: readonly 
   if (actor === null) return false;
   for (const member of members) {
     if (member.projectId.trim() !== projectId) continue;
-    if (matchesCurrentGithubLogin(member.githubLogin, actor)) return true;
+    if (matchesMemberLogin(member, actor)) return true;
   }
   return false;
 }

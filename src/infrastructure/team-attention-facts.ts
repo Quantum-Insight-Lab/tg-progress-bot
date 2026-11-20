@@ -1,4 +1,4 @@
-import { matchesCurrentGithubLogin } from '../domain/shared/github-login-match.ts';
+import { matchesMemberLogin } from '../domain/shared/github-login-match.ts';
 import { prioritySetOnCanvas, taskStatus } from '../domain/tasks/status.ts';
 import type { TeamAttentionSignals } from '../projections/team-attention.ts';
 
@@ -8,6 +8,7 @@ export interface AttentionMember {
   userId: string;
   name: string;
   githubLogin: string | null;
+  originLogin?: string | null;
 }
 
 /** Задача проекта. На канвасе стоят работа, блок, подтверждение и план. */
@@ -37,7 +38,7 @@ function onCanvas(status: string): boolean {
 function authorName(projectId: string, login: string, members: readonly AttentionMember[]): string | null {
   for (const member of members) {
     if (member.projectId.trim() !== projectId) continue;
-    if (!matchesCurrentGithubLogin(member.githubLogin, login)) continue;
+    if (!matchesMemberLogin(member, login)) continue;
     const name = member.name.trim();
     if (name.length > 0) return name;
   }

@@ -7,6 +7,7 @@ export const DOMAIN_ERROR = {
   GITHUB_LOGIN_ACTOR: 'github_login_actor',
   GITHUB_LOGIN_DUPLICATE: 'github_login_duplicate',
   GITHUB_LOGIN_IDEMPOTENCY_KEY: 'github_login_idempotency_key',
+  ORIGIN_LOGIN_SHAPE: 'origin_login_shape',
   BLANK_NAME: 'blank_name',
   TELEGRAM_USER_ID: 'telegram_user_id',
   REGISTRATION_DUPLICATE: 'registration_duplicate',

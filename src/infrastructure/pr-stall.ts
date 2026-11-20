@@ -28,6 +28,7 @@ interface ProjectRow {
 interface MemberRow {
   project_id: string;
   github_login: string | null;
+  origin_login: string | null;
 }
 
 interface PullRequestRow {
@@ -78,12 +79,16 @@ async function projectsOf(db: Kysely<Database> | Transaction<Database>): Promise
 
 async function membersOf(db: Kysely<Database> | Transaction<Database>): Promise<StallMember[]> {
   const found = await sql<MemberRow>`
-    SELECT project_members.project_id::text AS project_id, users.github_login
+    SELECT project_members.project_id::text AS project_id, users.github_login, users.origin_login
     FROM project_members
     JOIN users ON users.id = project_members.user_id
     ORDER BY project_members.project_id, project_members.user_id
   `.execute(db);
-  return found.rows.map((row) => ({ projectId: row.project_id, githubLogin: row.github_login }));
+  return found.rows.map((row) => ({
+    projectId: row.project_id,
+    githubLogin: row.github_login,
+    originLogin: row.origin_login,
+  }));
 }
 
 async function pullRequestsOf(db: Kysely<Database> | Transaction<Database>): Promise<StallPullRequest[]> {

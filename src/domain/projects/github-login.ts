@@ -1,11 +1,11 @@
 import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import type { Clock } from '../shared/clock.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { matchesCurrentGithubLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
+import { matchesMemberLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
 import { inSettingsPlace } from './create-project.ts';
 import type { User } from './user.ts';
 
-export { matchesCurrentGithubLogin, normalizeGithubLogin, sameGithubLogin } from '../shared/github-login-match.ts';
+export { matchesCurrentGithubLogin, matchesMemberLogin, normalizeGithubLogin, sameGithubLogin } from '../shared/github-login-match.ts';
 
 /** В событии логин меняет сам человек. */
 export const GITHUB_LOGIN_ACTOR_ROLE = 'user';
@@ -40,7 +40,7 @@ export function showGithubAct(
 ): ShownGithubAct {
   const login = normalizeGithubLogin(factLogin);
   if (login === null) return { login: factLogin.trim(), userId: null };
-  const match = people.find((person) => matchesCurrentGithubLogin(person.githubLogin, login));
+  const match = people.find((person) => matchesMemberLogin(person, login));
   return { login, userId: match === undefined ? null : match.id };
 }
 
@@ -68,6 +68,14 @@ export interface GithubLoginActions {
     chat: string;
     login: string | null;
     skip: boolean;
+    idempotencyKey: string;
+  }): Promise<User>;
+  setMember(input: {
+    actorTelegramUserId: string;
+    memberTelegramUserId: string;
+    chat: string;
+    field: 'github' | 'origin';
+    login: string;
     idempotencyKey: string;
   }): Promise<User>;
 }
@@ -122,4 +130,58 @@ export async function setOwnGithubLogin(
     throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_DUPLICATE, 'user.github_login_set уже записан');
   }
   return { ...actor, githubLogin: next };
+}
+
+/** Корень с карточки записывает логин GitHub или почту Origin участнику. Почта в логин GitHub не пишется. */
+export async function setCardAccountLogin(
+  store: GithubLoginStore & {
+    findByTelegram(telegramUserId: string): Promise<User | null>;
+    ownerOfOrigin(login: string): Promise<string | null>;
+    saveOrigin(userId: string, login: string | null): Promise<void>;
+  },
+  journal: EventJournal,
+  clock: Clock,
+  input: {
+    actorTelegramUserId: string;
+    memberTelegramUserId: string;
+    chat: string;
+    field: 'github' | 'origin';
+    login: string;
+    idempotencyKey: string;
+  },
+): Promise<User> {
+  if (!inSettingsPlace(input.chat)) {
+    throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_CHAT, 'логин записывается в личке или в топике исполнителя');
+  }
+  const idempotencyKey = idempotencyKeyOf(input.idempotencyKey);
+  const actor = await store.findByTelegram(input.actorTelegramUserId);
+  if (actor === null || !actor.isRoot) {
+    throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_ACTOR, 'логин с карточки записывает корень');
+  }
+  const member = await store.findByTelegram(input.memberTelegramUserId);
+  if (member === null) throw new DomainError(DOMAIN_ERROR.USER_NOT_FOUND, 'Пользователь не найден');
+  const next = normalizeGithubLogin(input.login);
+  if (next === null) throw new DomainError(DOMAIN_ERROR.BLANK_NAME, 'логин пуст');
+  if (input.field === 'origin' && !next.includes('@')) {
+    throw new DomainError(DOMAIN_ERROR.ORIGIN_LOGIN_SHAPE, 'почта Origin содержит @');
+  }
+  const owner = input.field === 'origin' ? await store.ownerOfOrigin(next) : await store.ownerId(next);
+  assertGithubLoginAvailable(owner, member.id);
+  if (input.field === 'github') await store.save(member.id, next);
+  else await store.saveOrigin(member.id, next);
+  const published = await emit(journal, {
+    type: input.field === 'github' ? EVENT_TYPES.USER_GITHUB_LOGIN_SET : EVENT_TYPES.USER_ORIGIN_LOGIN_SET,
+    source: 'telegram',
+    idempotencyKey,
+    payload: input.field === 'github' ? { user_id: member.id, github_login: next } : { user_id: member.id, origin_login: next },
+    actor: { id: actor.id, role: GITHUB_LOGIN_ACTOR_ROLE },
+    subject: { entity: GITHUB_LOGIN_SUBJECT, id: member.id },
+    occurredAt: clock.now(),
+    causationId: null,
+    correlationId: null,
+  });
+  if (published.status === 'duplicate') {
+    throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_DUPLICATE, 'логин уже записан');
+  }
+  return input.field === 'github' ? { ...member, githubLogin: next } : { ...member, originLogin: next };
 }

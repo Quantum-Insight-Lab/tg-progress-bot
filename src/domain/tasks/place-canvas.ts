@@ -86,15 +86,6 @@ function topicReady(topicId: number | null): topicId is number {
 }
 
 /**
- * Тихий топик новое сообщение следующих суток не получает.
- * Первого канваса это не касается: его ещё не было.
- * Висящее сообщение на новые сутки переводит слот, тем же `message_id`.
- */
-export function quietTopicKeepsCanvas(hasEarlierCanvas: boolean, heardSinceCanvasDay: boolean): boolean {
-  return hasEarlierCanvas && !heardSinceCanvasDay;
-}
-
-/**
  * Стёртые запрос формулировки, формулировка и «ОК» речь топика не открывают.
  * Обычное сообщение человека открывает.
  */

@@ -6,7 +6,6 @@ import {
   CANVAS_FULL_SCHEDULE,
   decideCanvasMove,
   pressedCanvasMove,
-  quietTopicKeepsCanvas,
   recordEditedCanvas,
   recordFullCanvas,
   recordPostedCanvas,
@@ -37,7 +36,6 @@ import { loadBacklogTailShift } from './progress-snapshot.ts';
 import { loadProjectRepositoryReadings } from './repository-share.ts';
 import { loadCanvasPerson, type CanvasPerson } from './person-canvas.ts';
 import { movementText } from './repository-movement.ts';
-import { heardSinceCanvasDay } from './topic-speech.ts';
 
 /** Задача на канвасе этого исполнителя: первая строка абзаца и приоритет для второй. */
 export interface CanvasTaskLine {
@@ -612,15 +610,6 @@ async function tempoOf(
   }
 }
 
-function rowsUnchanged(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : '';
-  const description =
-    typeof error === 'object' && error !== null && 'description' in error && typeof error.description === 'string'
-      ? error.description
-      : message;
-  return description.toLowerCase().includes('not modified');
-}
-
 function rejectedFull(recorded: 'applied' | 'duplicate'): never {
   if (recorded === 'duplicate') throw new DomainError(DOMAIN_ERROR.CANVAS_DUPLICATE, 'canvas.full уже записан');
   throw new DomainError(DOMAIN_ERROR.CANVAS_FULL, 'канвас заполнен');
@@ -771,7 +760,11 @@ async function dropEarlierCanvases(
       AND canvas_date < ${canvasDate}::date
   `.execute(db);
   for (const row of found.rows) {
-    await drop(telegramChatId, whole(row.message_id, 'message_id')).catch(() => undefined);
+    try {
+      await drop(telegramChatId, whole(row.message_id, 'message_id'));
+    } catch {
+      // Отказ Telegram удалить прежнее новое сообщение не отменяет.
+    }
   }
 }
 
@@ -863,8 +856,8 @@ export async function showCanvasForTopic(
 }
 
 /**
- * Новые сутки: у кого топик и привязанная группа, а канваса на сегодня нет — новое сообщение,
- * если в топике была речь. Тихий топик то же сообщение переводит на сегодня.
+ * Новые сутки: у кого топик и привязанная группа, а канваса на сегодня нет — новое сообщение.
+ * Прежнее удаляется. Тишина сообщение не оставляет.
  * Канвас, который уже на сегодня, не переписывается.
  */
 export async function ensureTodayCanvases(
@@ -873,7 +866,6 @@ export async function ensureTodayCanvases(
   now: Date,
   send: (home: CanvasHome) => Promise<CanvasSendResult>,
   drop?: ShowCanvasInput['drop'],
-  edit?: (home: CanvasHome, messageId: number) => Promise<CanvasEditResult>,
 ): Promise<void> {
   const members = await sql<MemberRow>`
     SELECT project_members.project_id::text AS project_id,
@@ -895,29 +887,6 @@ export async function ensureTodayCanvases(
       const topicId = whole(member.topic_id, 'topic_id');
       const existing = await readCanvas(db, topicId, member.user_id, canvasDate, member.project_id);
       if (existing !== null) continue;
-      const earlier = await sql<{ id: string; project_id: string; message_id: string; canvas_date: string }>`
-        SELECT id::text AS id,
-               project_id::text AS project_id,
-               message_id::text AS message_id,
-               canvas_date::text AS canvas_date
-        FROM canvases
-        WHERE topic_id = ${topicId}
-          AND assignee_id = ${member.user_id}::uuid
-          AND canvas_date < ${canvasDate}::date
-        ORDER BY canvas_date DESC
-        LIMIT 1
-      `.execute(db);
-      const hanging = earlier.rows[0];
-      const heard =
-        hanging === undefined
-          ? false
-          : await heardSinceCanvasDay(db, member.telegram_chat_id, topicId, hanging.canvas_date, member.timezone);
-      if (quietTopicKeepsCanvas(hanging !== undefined, heard)) {
-        if (edit !== undefined && hanging !== undefined) {
-          await rollHangingCanvas(db, logger, member, topicId, canvasDate, hanging, now, edit);
-        }
-        continue;
-      }
       const facts = await canvasFacts(db, member.project_id, member.user_id, canvasDate, member.timezone, now);
       const sent = sentOf(
         await send({
@@ -986,80 +955,7 @@ export async function ensureTodayCanvases(
 export interface CanvasPlacement {
   show(input: Omit<ShowCanvasInput, 'now'> & { now?: Date }): Promise<ShownCanvas>;
   showForTopic(input: Omit<Parameters<typeof showCanvasForTopic>[2], 'now'>): Promise<ShownCanvas>;
-  ensureToday(
-    now: Date,
-    send: (home: CanvasHome) => Promise<CanvasSendResult>,
-    edit: (home: CanvasHome, messageId: number) => Promise<CanvasEditResult>,
-  ): Promise<void>;
-}
-
-/** Тихий топик: то же сообщение становится канвасом сегодня. Новое не пишется, прежнее не удаляется. */
-async function rollHangingCanvas(
-  db: Kysely<Database>,
-  logger: Logger,
-  member: MemberRow,
-  topicId: number,
-  canvasDate: string,
-  hanging: { id: string; project_id: string; message_id: string },
-  now: Date,
-  edit: (home: CanvasHome, messageId: number) => Promise<CanvasEditResult>,
-): Promise<void> {
-  const facts = await canvasFacts(db, hanging.project_id, member.user_id, canvasDate, member.timezone, now);
-  const home: CanvasHome = {
-    telegramChatId: member.telegram_chat_id,
-    topicId,
-    projectName: member.project_name,
-    canvasDate,
-    ...facts,
-    ...(await topicPaint(db, topicId, member.user_id, canvasDate, member.telegram_chat_id, now)),
-  };
-  const messageId = whole(hanging.message_id, 'message_id');
-  let edited: { status: 'full' } | { status: 'edited'; shrunk: boolean };
-  try {
-    edited = editedOf(await edit(home, messageId));
-  } catch (error) {
-    if (!rowsUnchanged(error)) throw error;
-    edited = { status: 'edited', shrunk: false };
-  }
-  if (edited.status === 'full') {
-    await noteFull(db, logger, {
-      projectId: hanging.project_id,
-      assigneeId: member.user_id,
-      canvasId: hanging.id,
-      canvasDate,
-      cause: CANVAS_FULL_SCHEDULE,
-      now,
-    });
-    return;
-  }
-  const canvas: Canvas = {
-    id: randomUUID(),
-    projectId: hanging.project_id,
-    assigneeId: member.user_id,
-    topicId,
-    messageId,
-    canvasDate,
-  };
-  await db.transaction().execute(async (trx) => {
-    await sql`
-      INSERT INTO canvases (id, project_id, assignee_id, topic_id, message_id, canvas_date)
-      VALUES (
-        ${canvas.id}::uuid,
-        ${canvas.projectId}::uuid,
-        ${canvas.assigneeId}::uuid,
-        ${canvas.topicId},
-        ${canvas.messageId},
-        ${canvas.canvasDate}::date
-      )
-    `.execute(trx);
-    await recordEditedCanvas(createEventJournal(trx, logger), {
-      canvas,
-      causationId: randomUUID(),
-      occurredAt: now,
-      shrunk: edited.shrunk,
-    });
-  });
-  await carryAssigneeDay(db, logger, hanging.project_id, member.user_id, now);
+  ensureToday(now: Date, send: (home: CanvasHome) => Promise<CanvasSendResult>): Promise<void>;
 }
 
 /** Удаление прежнего сообщения канваса. Реализация — у адаптера Telegram. */
@@ -1078,8 +974,8 @@ export function createCanvasPlacement(db: Kysely<Database>, logger: Logger, cloc
       if (drop === undefined) return showCanvasForTopic(db, logger, { ...input, now });
       return showCanvasForTopic(db, logger, { ...input, now, drop });
     },
-    ensureToday(now, send, edit) {
-      return ensureTodayCanvases(db, logger, now, send, drop, edit);
+    ensureToday(now, send) {
+      return ensureTodayCanvases(db, logger, now, send, drop);
     },
   };
 }

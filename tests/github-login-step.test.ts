@@ -250,6 +250,9 @@ describe('INV-19 свой логин GitHub человек меняет сам',
       async set() {
         throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_ACTOR, 'логин GitHub меняет сам человек');
       },
+      async setMember() {
+        throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_ACTOR, 'логин с карточки записывает корень');
+      },
     })).toBe(GITHUB_LOGIN_SELF);
   });
 });

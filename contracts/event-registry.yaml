@@ -322,6 +322,20 @@ events:
     projections: [P-4, P-5]
     owner: max
 
+  - type: user.origin_login_set
+    version: 1
+    context: projects
+    actor: user
+    subject: User
+    payload:
+      user_id: string
+      origin_login: string | null
+    idempotency_key: telegram update_id
+    invariants: [INV-13, INV-14, INV-19, INV-22]
+    realizes: [R-1366, R-1367]
+    projections: [P-24]
+    owner: max
+
   - type: project.created
     version: 1
     context: projects
