@@ -76,10 +76,11 @@ describe('командное «Внимание»', () => {
         { id: 'p-rhythm', name: 'ритм' },
       ],
       members: [
-        { projectId: 'p-bot', userId: 'u-max', name: 'Максим', githubLogin: 'Max' },
-        { projectId: 'p-bot', userId: 'u-yakov', name: 'Яков', githubLogin: null },
-        { projectId: 'p-rhythm', userId: 'u-yakov', name: 'Яков', githubLogin: null },
-        { projectId: 'p-rhythm', userId: 'u-max', name: 'Максим', githubLogin: 'max' },
+        { projectId: 'p-bot', userId: 'u-max', name: 'Максим', githubLogin: 'Max', topic: true },
+        { projectId: 'p-bot', userId: 'u-yakov', name: 'Яков', githubLogin: null, topic: true },
+        { projectId: 'p-rhythm', userId: 'u-yakov', name: 'Яков', githubLogin: null, topic: true },
+        { projectId: 'p-rhythm', userId: 'u-max', name: 'Максим', githubLogin: 'max', topic: true },
+        { projectId: 'p-bot', userId: 'u-quiet', name: 'Тихий', githubLogin: null },
       ],
       tasks: [
         { projectId: 'p-bot', assigneeId: 'u-max', status: 'BLOCKED' },
@@ -109,6 +110,7 @@ describe('командное «Внимание»', () => {
       { project: 'бот', name: 'Яков' },
       { project: 'ритм', name: 'Яков' },
     ]);
+    expect(signals.emptyCanvases.some((row) => row.name === 'Тихий')).toBe(false);
 
     const view = dayPeople({
       projects: ['бот', 'ритм'],
@@ -176,6 +178,27 @@ describe('командное «Внимание»', () => {
     const weekRaw = JSON.stringify(weeklyReportBlocks(weekCard, week));
     expect(weekRaw.indexOf('ждал подтверждения в среднем 2 ч')).toBeLessThan(weekRaw.indexOf('PR #12 без движения'));
     expect(weekRaw).toContain('—');
+  });
+
+  it('R-1368 без топика пустой канвас в командное «Внимание» не попадает', () => {
+    const signals = teamAttentionSignals({
+      projects: [{ id: 'p-aeon', name: 'aeon' }],
+      members: [{ projectId: 'p-aeon', userId: 'u-max', name: 'Максим', githubLogin: null }],
+      tasks: [{ projectId: 'p-aeon', assigneeId: 'u-max', status: 'DONE' }],
+      stallLines: [],
+      stallDays: new Map(),
+      divergentProjectIds: new Set(),
+    });
+    expect(signals.emptyCanvases).toEqual([]);
+    const seated = teamAttentionSignals({
+      projects: [{ id: 'p-aeon', name: 'aeon' }],
+      members: [{ projectId: 'p-aeon', userId: 'u-max', name: 'Максим', githubLogin: null, topic: true }],
+      tasks: [{ projectId: 'p-aeon', assigneeId: 'u-max', status: 'DONE' }],
+      stallLines: [],
+      stallDays: new Map(),
+      divergentProjectIds: new Set(),
+    });
+    expect(seated.emptyCanvases).toEqual([{ project: 'aeon', name: 'Максим' }]);
   });
 
   it('R-1357 неделя зажигает проект по любому буднему дню и не повторяет его', async () => {

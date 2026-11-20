@@ -9,6 +9,8 @@ export interface AttentionMember {
   name: string;
   githubLogin: string | null;
   originLogin?: string | null;
+  /** Топик исполнителя на этом проекте задан. Без него канваса нет. */
+  topic?: boolean;
 }
 
 /** Задача проекта. На канвасе стоят работа, блок, подтверждение и план. */
@@ -106,7 +108,7 @@ export function teamAttentionSignals(input: {
       if (member.projectId.trim() !== projectId) continue;
       const name = member.name.trim();
       const userId = member.userId.trim();
-      if (name.length === 0 || userId.length === 0) continue;
+      if (name.length === 0 || userId.length === 0 || member.topic !== true) continue;
       const key = `${projectId}:${userId}`;
       if (occupied.has(key) || seenEmpty.has(key)) continue;
       seenEmpty.add(key);
