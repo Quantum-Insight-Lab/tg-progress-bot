@@ -8,7 +8,7 @@ export function readEventsMigration(root = process.cwd()): string {
 
 /** Таблица пользователей: поля и constraint'ы корня, затем текущий `github_login`. */
 export function readUsersMigration(root = process.cwd()): string {
-  return `${readFileSync(join(root, 'migrations', '002_users.sql'), 'utf8')}\n${readGithubLoginMigration(root)}\n${readFileSync(join(root, 'migrations', '042_origin_login.sql'), 'utf8')}`;
+  return `${readFileSync(join(root, 'migrations', '002_users.sql'), 'utf8')}\n${readGithubLoginMigration(root)}\n${readFileSync(join(root, 'migrations', '042_origin_login.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '043_origin_login_shared.sql'), 'utf8')}`;
 }
 
 /** Поле `github_login`: пустое не уникально, непустое — одно на бота. */

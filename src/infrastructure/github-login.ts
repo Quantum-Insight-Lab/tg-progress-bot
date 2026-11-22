@@ -106,16 +106,6 @@ async function writeLogin(trx: Transaction<Database>, userId: string, login: str
   }
 }
 
-async function ownerOfOrigin(trx: Transaction<Database>, login: string): Promise<string | null> {
-  const result = await sql<{ id: string }>`
-    SELECT id::text AS id
-    FROM users
-    WHERE origin_login IS NOT NULL AND lower(origin_login) = lower(${login})
-    FOR UPDATE
-  `.execute(trx);
-  return result.rows[0]?.id ?? null;
-}
-
 async function writeOrigin(trx: Transaction<Database>, userId: string, login: string | null): Promise<void> {
   try {
     await trx.updateTable('users').set({ origin_login: login }).where('id', '=', userId).execute();
@@ -129,7 +119,6 @@ async function writeOrigin(trx: Transaction<Database>, userId: string, login: st
 
 function storeOf(trx: Transaction<Database>): GithubLoginStore & {
   findByTelegram(telegramUserId: string): Promise<User | null>;
-  ownerOfOrigin(login: string): Promise<string | null>;
   saveOrigin(userId: string, login: string | null): Promise<void>;
 } {
   return {
@@ -141,9 +130,6 @@ function storeOf(trx: Transaction<Database>): GithubLoginStore & {
     },
     findByTelegram(telegramUserId) {
       return findByTelegram(trx, telegramUserId);
-    },
-    ownerOfOrigin(login) {
-      return ownerOfOrigin(trx, login);
     },
     saveOrigin(userId, login) {
       return writeOrigin(trx, userId, login);

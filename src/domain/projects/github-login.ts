@@ -136,7 +136,6 @@ export async function setOwnGithubLogin(
 export async function setCardAccountLogin(
   store: GithubLoginStore & {
     findByTelegram(telegramUserId: string): Promise<User | null>;
-    ownerOfOrigin(login: string): Promise<string | null>;
     saveOrigin(userId: string, login: string | null): Promise<void>;
   },
   journal: EventJournal,
@@ -165,8 +164,7 @@ export async function setCardAccountLogin(
   if (input.field === 'origin' && !next.includes('@')) {
     throw new DomainError(DOMAIN_ERROR.ORIGIN_LOGIN_SHAPE, 'почта Origin содержит @');
   }
-  const owner = input.field === 'origin' ? await store.ownerOfOrigin(next) : await store.ownerId(next);
-  assertGithubLoginAvailable(owner, member.id);
+  if (input.field === 'github') assertGithubLoginAvailable(await store.ownerId(next), member.id);
   if (input.field === 'github') await store.save(member.id, next);
   else await store.saveOrigin(member.id, next);
   const published = await emit(journal, {
