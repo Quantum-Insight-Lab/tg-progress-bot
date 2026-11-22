@@ -26,7 +26,7 @@ import {
   ADD_BLOCKER_PROMPT,
 } from '../projections/tasks-block.ts';
 import { canvasSettingsOwnsUpdate } from './canvas-settings.ts';
-import { ADD_TASK_ACK_MS, eraseTaskAddTrail, taskAddAck, taskAddWordingId } from './task-add.ts';
+import { ADD_TASK_ACK_MS, eraseTaskAddTrail, repliesToPrompt, taskAddAck, taskAddWordingId } from './task-add.ts';
 import { callbackMessageId, TASK_OWN_TOPIC, type CanvasRedraw } from './task-command.ts';
 import { traceHandler } from './update-log.ts';
 
@@ -271,6 +271,10 @@ export function attachBlockerAdd(
     }
     const prompt = await findTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
     if (prompt === null || prompt.purpose !== 'blocker' || prompt.taskId === null || prompt.canvasMessageId === null) {
+      await next();
+      return;
+    }
+    if (!repliesToPrompt(prompt.promptMessageId, message.reply_to_message?.message_id)) {
       await next();
       return;
     }

@@ -24,7 +24,7 @@ import { createMembership } from '../src/infrastructure/membership.ts';
 import { createProjectCreation } from '../src/infrastructure/projects.ts';
 import { createBlockerAnswerActions, createTaskActions } from '../src/infrastructure/tasks.ts';
 import { createUserRegistration } from '../src/infrastructure/users.ts';
-import { blockerQuestionText, parseBlockerQuestion, privateBlockerQuestionText } from '../src/projections/blocker-question.ts';
+import { blockerQuestionText, parseBlockerQuestion, privateBlockerQuestionText, topicBlockerQuestionText, BLOCKER_REPLY_HINT } from '../src/projections/blocker-question.ts';
 import { replyToBlockerReason, replyToNoBlocker } from '../src/telegram/blocker-answer.ts';
 import { silentLogger } from './log-lines.ts';
 
@@ -60,6 +60,13 @@ describe('вопрос о блокере', () => {
       taskNumber: 2,
       day: 4,
     });
+  });
+
+  it('R-1370 вопрос о блокере в топике говорит, что ответ — на это сообщение', () => {
+    const topic = topicBlockerQuestionText('Сигнал', 4, 'progress-bot');
+    expect(topic.startsWith(blockerQuestionText('Сигнал', 4, 'progress-bot'))).toBe(true);
+    expect(topic).toContain(BLOCKER_REPLY_HINT);
+    expect(parseBlockerQuestion(topic)).toEqual({ taskNumber: null, day: 4 });
   });
 
   it('R-1011 в вопросе о блокере стоит имя проекта', () => {
