@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely';
-import { matchesMemberLogin } from '../domain/shared/github-login-match.ts';
+import { matchesMemberLogin, soleProjectMember } from '../domain/shared/github-login-match.ts';
 import {
   STALL_LINE_DEFAULT_BRANCH,
   STALL_LINE_PULL_REQUEST,
@@ -63,6 +63,7 @@ export function selectCanvasBlockers(input: {
   projectId: string;
   githubLogin: string | null;
   originLogin?: string | null;
+  members?: readonly { projectId: string; githubLogin: string | null; originLogin?: string | null }[];
   reasons: readonly CanvasBlockerReason[];
   lines: readonly StallLine[];
 }): CanvasBlockers {
@@ -76,7 +77,9 @@ export function selectCanvasBlockers(input: {
       continue;
     }
     if (line.kind !== STALL_LINE_PULL_REQUEST) continue;
-    if (!matchesMemberLogin({ githubLogin: input.githubLogin, originLogin: input.originLogin ?? null }, line.authorLogin)) continue;
+    const person = { githubLogin: input.githubLogin, originLogin: input.originLogin ?? null };
+    if (!matchesMemberLogin(person, line.authorLogin)) continue;
+    if (input.members !== undefined && soleProjectMember(input.members, projectId, line.authorLogin) === null) continue;
     pullRequests.push({ pullRequestNumber: line.pullRequestNumber, ciRed: line.ciRed });
   }
   return { reasons: input.reasons, pullRequests, defaultBranchCiRed };
@@ -95,6 +98,31 @@ async function reasonsOf(db: Kysely<Database>, projectId: string, assigneeId: st
     ORDER BY tasks.number, blockers.asked_at
   `.execute(db);
   return found.rows.map((row) => ({ taskNumber: taskNumber(row.number), reason: row.reason }));
+}
+
+async function membersOf(
+  db: Kysely<Database>,
+  projectId: string,
+): Promise<{ projectId: string; githubLogin: string | null; originLogin: string | null }[]> {
+  const origin = await columnPresent(db, 'users', 'origin_login');
+  const found = origin
+    ? await sql<{ project_id: string; github_login: string | null; origin_login: string | null }>`
+        SELECT pm.project_id::text AS project_id, u.github_login, u.origin_login
+        FROM project_members pm
+        JOIN users u ON u.id = pm.user_id
+        WHERE pm.project_id = ${projectId}::uuid
+      `.execute(db)
+    : await sql<{ project_id: string; github_login: string | null; origin_login: string | null }>`
+        SELECT pm.project_id::text AS project_id, u.github_login, NULL::text AS origin_login
+        FROM project_members pm
+        JOIN users u ON u.id = pm.user_id
+        WHERE pm.project_id = ${projectId}::uuid
+      `.execute(db);
+  return found.rows.map((row) => ({
+    projectId: row.project_id,
+    githubLogin: row.github_login,
+    originLogin: row.origin_login,
+  }));
 }
 
 async function loginOf(db: Kysely<Database>, assigneeId: string): Promise<{ githubLogin: string | null; originLogin: string | null }> {
@@ -140,6 +168,7 @@ export async function loadCanvasBlockers(
     projectId,
     githubLogin: login.githubLogin,
     originLogin: login.originLogin,
+    members: await membersOf(db, projectId),
     reasons,
     lines: facts.lines,
   });

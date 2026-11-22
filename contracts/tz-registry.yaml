@@ -1715,3 +1715,6 @@ atoms:
   # §6 ответ на вопрос бота
   R-1369: { kind: view, scope: R-001 }
   R-1370: { kind: view, scope: R-001 }
+  # §5 общая почта Origin
+  R-1371: { kind: entity, scope: R-001 }
+  R-1372: { kind: rule, scope: R-001 }

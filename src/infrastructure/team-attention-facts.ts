@@ -1,4 +1,4 @@
-import { matchesMemberLogin } from '../domain/shared/github-login-match.ts';
+import { soleProjectMember } from '../domain/shared/github-login-match.ts';
 import { prioritySetOnCanvas, taskStatus } from '../domain/tasks/status.ts';
 import type { TeamAttentionSignals } from '../projections/team-attention.ts';
 
@@ -38,13 +38,10 @@ function onCanvas(status: string): boolean {
 }
 
 function authorName(projectId: string, login: string, members: readonly AttentionMember[]): string | null {
-  for (const member of members) {
-    if (member.projectId.trim() !== projectId) continue;
-    if (!matchesMemberLogin(member, login)) continue;
-    const name = member.name.trim();
-    if (name.length > 0) return name;
-  }
-  return null;
+  const member = soleProjectMember(members, projectId, login);
+  if (member === null) return null;
+  const name = member.name.trim();
+  return name.length > 0 ? name : null;
 }
 
 /**

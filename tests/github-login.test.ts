@@ -259,5 +259,15 @@ describe('INV-14 логин GitHub — текущее поле users', () => {
         idempotencyKey: 'bad',
       }),
     ).rejects.toMatchObject({ code: DOMAIN_ERROR.ORIGIN_LOGIN_SHAPE });
+    const second = await actions.setMember({
+      actorTelegramUserId: '1001',
+      memberTelegramUserId: '1001',
+      chat: 'supergroup',
+      field: 'origin',
+      login: 'jane@acme.dev',
+      idempotencyKey: 'origin-2',
+    });
+    expect(second.originLogin).toBe('jane@acme.dev');
+    expect(saved.originLogin).toBe('Jane@acme.dev');
   });
 });
