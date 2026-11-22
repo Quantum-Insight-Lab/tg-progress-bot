@@ -98,6 +98,25 @@ describe('настройки с канваса', () => {
     expect(NEW_PROJECT_NAME_QUESTION).toContain(SETTINGS_EXAMPLE);
   });
 
+  it('R-1369 вопрос настроек говорит, что ответ — на это сообщение', () => {
+    for (const question of [
+      NEW_PROJECT_NAME_QUESTION,
+      NEW_PROJECT_DESCRIPTION_QUESTION,
+      NEW_PROJECT_HOUR_QUESTION,
+      TOPIC_NUMBER_QUESTION,
+      REPORTS_NUMBER_QUESTION,
+      SETTINGS_NAME_QUESTION,
+      SETTINGS_LOGIN_QUESTION,
+      SETTINGS_ORIGIN_LOGIN_QUESTION,
+      SETTINGS_CHAT_QUESTION,
+      settingsEmojiPrompt(),
+    ]) {
+      expect(question).toContain('— ответом на это сообщение.');
+    }
+    expect(SETTINGS_TIME_QUESTION).not.toContain('ответом на это сообщение');
+    expect(settingsReplyCounts(15, undefined)).toBe(false);
+  });
+
   it('кнопки проектов — только проекты этого топика', () => {
     const rows = [
       { name: 'conveyor', topicId: 58 },

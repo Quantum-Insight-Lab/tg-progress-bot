@@ -75,6 +75,11 @@ export function taskAddChoosingProject(title: string | null): boolean {
   return (title ?? '').trim().length > 0;
 }
 
+/** Формулировка и причина берутся только ответом на вопрос бота. */
+export function repliesToPrompt(promptMessageId: number, replyToMessageId: number | undefined): boolean {
+  return replyToMessageId === promptMessageId;
+}
+
 /**
  * Это сообщение сотрётся: формулировка задачи или причина блокера.
  * Пока человек ещё выбирает проект или задачу, реплика в топике остаётся речью.
@@ -179,12 +184,16 @@ export function attachTaskAdd(bot: Bot, db: Kysely<Database>, actions: TaskCreat
     const text = message?.text?.trim();
     const topicId = message?.message_thread_id;
     const chat = ctx.chat;
-    if (canvasSettingsOwnsUpdate(ctx) || text === undefined || text.startsWith('/') || topicId === undefined || chat?.type !== 'supergroup' || ctx.from === undefined || ctx.from.is_bot) {
+    if (canvasSettingsOwnsUpdate(ctx) || message === undefined || text === undefined || text.startsWith('/') || topicId === undefined || chat?.type !== 'supergroup' || ctx.from === undefined || ctx.from.is_bot) {
       await next();
       return;
     }
     const prompt = await findTaskAddPrompt(db, String(chat.id), topicId, String(ctx.from.id));
     if (prompt === null || prompt.purpose === 'blocker' || taskAddChoosingProject(prompt.title)) {
+      await next();
+      return;
+    }
+    if (!repliesToPrompt(prompt.promptMessageId, message.reply_to_message?.message_id)) {
       await next();
       return;
     }

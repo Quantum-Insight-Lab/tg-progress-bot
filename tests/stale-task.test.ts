@@ -41,7 +41,7 @@ import {
   readUsersMigration,
 } from '../src/infrastructure/migrate.ts';
 import { createScheduler } from '../src/infrastructure/scheduler.ts';
-import { blockerQuestionText, noBlockerButton } from '../src/projections/blocker-question.ts';
+import { blockerQuestionText, noBlockerButton, topicBlockerQuestionText } from '../src/projections/blocker-question.ts';
 import { sendBlockerQuestion } from '../src/telegram/blocker-question.ts';
 import { silentLogger } from './log-lines.ts';
 
@@ -343,7 +343,7 @@ describe('застой задачи', () => {
     await seed(handle.db);
     const hits = await run(handle.db, now);
     expect(hits).toHaveLength(1);
-    expect(hits[0]?.text).toBe(`Альфа: задача «Ждёт» не двигается ${String(STALE_DAYS + 1)}-й день, что мешает?`);
+    expect(hits[0]?.text).toBe(topicBlockerQuestionText('Ждёт', STALE_DAYS + 1, 'Альфа'));
     expect(hits[0]?.button).toEqual({ label: 'нет блокера', callbackData: 'task:noblock:7' });
     expect(hits[0]?.detected.telegramChatId).toBe(telegramChatId);
     expect(hits[0]?.detected.topicId).toBe(topic);

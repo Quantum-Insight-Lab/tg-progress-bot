@@ -44,7 +44,7 @@ export const TASK_RETURN_LABEL = '↩️';
 export const ADD_TASK_LABEL = '+задача';
 
 /** Бот просит формулировку следующим сообщением. */
-export const ADD_TASK_PROMPT = 'Напишите формулировку.';
+export const ADD_TASK_PROMPT = 'Напишите формулировку.\n— ответом на это сообщение.';
 
 /** Callback кнопки. Номера задачи нет: канвас уже называет проект. */
 export const ADD_TASK_DATA = 'task:add';
@@ -65,7 +65,7 @@ export const ADD_BLOCKER_PICK_PROJECT = 'Куда записать блокер?
 export const ADD_BLOCKER_PICK_TASK = 'К какой задаче блокер?';
 
 /** После выбора задачи следующее сообщение в топике — причина. */
-export const ADD_BLOCKER_PROMPT = 'Что мешает?';
+export const ADD_BLOCKER_PROMPT = 'Что мешает?\n— ответом на это сообщение.';
 
 export const ADD_BLOCKER_EMPTY = 'Нет задач, к которым можно добавить блокер.';
 

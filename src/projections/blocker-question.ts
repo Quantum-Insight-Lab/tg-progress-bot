@@ -20,9 +20,14 @@ export function blockerQuestionText(title: string, day: number, projectName?: st
   return `${name}: ${line}`;
 }
 
+/** Вопрос в топик: та же фраза и строка, что ответ — на это сообщение. */
+export function topicBlockerQuestionText(title: string, day: number, projectName?: string): string {
+  return `${blockerQuestionText(title, day, projectName)}\n${BLOCKER_REPLY_HINT}`;
+}
+
 /** Вопрос в личку: та же фраза и строка, что делать. */
 export function privateBlockerQuestionText(title: string, day: number, projectName?: string): string {
-  return `${blockerQuestionText(title, day, projectName)}\n${BLOCKER_REPLY_HINT}`;
+  return topicBlockerQuestionText(title, day, projectName);
 }
 
 /** Пересказ ответа руководителю: кто, проект, номер и текст. */

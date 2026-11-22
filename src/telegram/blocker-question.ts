@@ -1,5 +1,5 @@
 import { InlineKeyboard, type Api } from 'grammy';
-import { blockerQuestionText, noBlockerButton, privateBlockerQuestionText, privateNoBlockerButton } from '../projections/blocker-question.ts';
+import { noBlockerButton, privateBlockerQuestionText, privateNoBlockerButton, topicBlockerQuestionText } from '../projections/blocker-question.ts';
 
 /** Вопрос в личку: тот же текст и кнопка «Не блокер». Топика у сообщения нет. */
 export async function sendPrivateBlockerQuestion(
@@ -28,7 +28,7 @@ export async function sendBlockerQuestion(
 ): Promise<number> {
   const button = noBlockerButton(input.taskNumber);
   const keyboard = new InlineKeyboard().text(button.label, button.callbackData);
-  const sent = await api.sendMessage(input.chatId, blockerQuestionText(input.title, input.day, input.projectName), {
+  const sent = await api.sendMessage(input.chatId, topicBlockerQuestionText(input.title, input.day, input.projectName), {
     message_thread_id: input.messageThreadId,
     reply_markup: keyboard,
     disable_notification: false,

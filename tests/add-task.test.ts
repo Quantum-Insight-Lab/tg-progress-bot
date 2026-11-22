@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { defineCanvas } from '../src/domain/tasks/canvas.ts';
 import { pressedCanvasMove, topicHearsMessage } from '../src/domain/tasks/place-canvas.ts';
+import { ADD_BLOCKER_PROMPT, ADD_TASK_PROMPT } from '../src/projections/tasks-block.ts';
 import {
   ADD_TASK_ACK,
   ADD_TASK_ACK_MS,
+  repliesToPrompt,
   taskAddAck,
   taskAddChoosingProject,
   taskAddDeleteOrder,
@@ -55,6 +57,16 @@ describe('кнопка «Добавить задачу»', () => {
       canvasDate: '2026-10-11',
     });
     expect(pressedCanvasMove(pressed)).toEqual({ kind: 'edit', canvas: pressed });
+  });
+
+  it('R-1370 формулировка и причина принимаются только ответом на вопрос', () => {
+    expect(ADD_TASK_PROMPT).toContain('Напишите формулировку.');
+    expect(ADD_TASK_PROMPT).toContain('— ответом на это сообщение.');
+    expect(ADD_BLOCKER_PROMPT).toContain('Что мешает?');
+    expect(ADD_BLOCKER_PROMPT).toContain('— ответом на это сообщение.');
+    expect(repliesToPrompt(40, 40)).toBe(true);
+    expect(repliesToPrompt(40, 41)).toBe(false);
+    expect(repliesToPrompt(40, undefined)).toBe(false);
   });
 
   it('R-1082 стёртые запрос, формулировка и ОК речь топика не открывают', () => {

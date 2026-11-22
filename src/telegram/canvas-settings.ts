@@ -64,26 +64,33 @@ export function settingsQuestion(wait: string, example: string): string {
   return `${wait}\n${SETTINGS_EXAMPLE} ${example}`;
 }
 
-export const NEW_PROJECT_NAME_QUESTION = settingsQuestion('Как назвать проект?', 'conveyor');
-export const NEW_PROJECT_DESCRIPTION_QUESTION = settingsQuestion('Опишите проект одной строкой', 'лента задач');
-export const NEW_PROJECT_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
-export const TOPIC_NUMBER_QUESTION = settingsQuestion('Номер топика — целое число больше нуля', '58');
-export const REPORTS_NUMBER_QUESTION = settingsQuestion('Номер топика — целое число больше нуля', '12');
-export const SETTINGS_NAME_QUESTION = settingsQuestion('Новое имя проекта', 'conveyor');
-export const SETTINGS_DESCRIPTION_QUESTION = settingsQuestion('Новое описание', 'лента задач');
-export const SETTINGS_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
-export const SETTINGS_CHAT_QUESTION = settingsQuestion('Номер супергруппы начинается с -100', '-1002757819468');
-export const SETTINGS_LOGIN_QUESTION = settingsQuestion('Ваш логин GitHub', 'drost-dev');
+/** Вопрос, на который отвечают реплаем. Третья строка говорит об этом. */
+export const SETTINGS_REPLY_LINE = '— ответом на это сообщение.';
+
+export function settingsTextQuestion(wait: string, example: string): string {
+  return `${settingsQuestion(wait, example)}\n${SETTINGS_REPLY_LINE}`;
+}
+
+export const NEW_PROJECT_NAME_QUESTION = settingsTextQuestion('Как назвать проект?', 'conveyor');
+export const NEW_PROJECT_DESCRIPTION_QUESTION = settingsTextQuestion('Опишите проект одной строкой', 'лента задач');
+export const NEW_PROJECT_HOUR_QUESTION = settingsTextQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
+export const TOPIC_NUMBER_QUESTION = settingsTextQuestion('Номер топика — целое число больше нуля', '58');
+export const REPORTS_NUMBER_QUESTION = settingsTextQuestion('Номер топика — целое число больше нуля', '12');
+export const SETTINGS_NAME_QUESTION = settingsTextQuestion('Новое имя проекта', 'conveyor');
+export const SETTINGS_DESCRIPTION_QUESTION = settingsTextQuestion('Новое описание', 'лента задач');
+export const SETTINGS_HOUR_QUESTION = settingsTextQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
+export const SETTINGS_CHAT_QUESTION = settingsTextQuestion('Номер супергруппы начинается с -100', '-1002757819468');
+export const SETTINGS_LOGIN_QUESTION = settingsTextQuestion('Ваш логин GitHub', 'drost-dev');
 
 /** Вопрос логина, когда репозиторий читается через Origin. */
-export const SETTINGS_ORIGIN_LOGIN_QUESTION = settingsQuestion(ORIGIN_LOGIN_HEADING, 'jane@acme.dev');
+export const SETTINGS_ORIGIN_LOGIN_QUESTION = settingsTextQuestion(ORIGIN_LOGIN_HEADING, 'jane@acme.dev');
 
 const SETTINGS_EMOJI_CLEAR = 'убрать';
 const SETTINGS_EMOJI_EXAMPLE = '⚙️';
 
 /** Вопрос эмодзи: чего ждут, пример и что ответ — на это сообщение. */
 export function settingsEmojiPrompt(): string {
-  return `${settingsQuestion('Эмодзи проекта', SETTINGS_EMOJI_EXAMPLE)}\n— ответом на это сообщение.`;
+  return settingsTextQuestion('Эмодзи проекта', SETTINGS_EMOJI_EXAMPLE);
 }
 
 function settingsEmojiClearData(projectId: string): string {
@@ -178,12 +185,10 @@ function expectsText(flow: Flow): boolean {
   );
 }
 
-/** Имя, час и таймзона записываются только ответом на вопрос бота. */
+/** Текст хода настроек записывается только ответом на вопрос бота. */
 export function settingsReplyCounts(promptId: number | undefined, replyToId: number | undefined): boolean {
   return promptId !== undefined && replyToId === promptId;
 }
-
-const REPLY_FLOWS = new Set<Flow['kind']>(['field-text', 'other-hour', 'group-zone', 'member-login']);
 
 export const REPORT_HOUR_OTHER = 'другой час';
 export const SETTINGS_BACK_TO_CARD = '← к настройкам';
@@ -406,7 +411,7 @@ export function attachCanvasSettingsGate(bot: Bot): void {
       await next();
       return;
     }
-    if (REPLY_FLOWS.has(flow.kind) && !settingsReplyCounts(promptId, message.reply_to_message?.message_id)) {
+    if (!settingsReplyCounts(promptId, message.reply_to_message?.message_id)) {
       await next();
       return;
     }
@@ -1126,8 +1131,8 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   async function askMemberLogin(slot: Slot, flow: Extract<Flow, { kind: 'member-login' }>): Promise<void> {
     const question =
       flow.field === 'github'
-        ? settingsQuestion(`Логин GitHub для ${flow.name}`, 'drost-dev')
-        : settingsQuestion(`Почта Origin для ${flow.name}`, 'jane@acme.dev');
+        ? settingsTextQuestion(`Логин GitHub для ${flow.name}`, 'drost-dev')
+        : settingsTextQuestion(`Почта Origin для ${flow.name}`, 'jane@acme.dev');
     await ask(slot, flow, question, new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back'), false);
   }
 
