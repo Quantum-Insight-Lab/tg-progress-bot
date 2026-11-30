@@ -42,10 +42,10 @@ import { noticeStalePullRequests, readRepositoryStall } from '../src/infrastruct
 import { silentLogger } from './log-lines.ts';
 
 const repositoryId = '42';
-const now = new Date('2026-09-28T22:00:00.000Z');
-const idleSince = new Date('2026-09-24T20:00:00.000Z');
+const now = new Date('2026-09-29T22:00:00.000Z');
+const idleSince = new Date('2026-09-25T20:00:00.000Z');
 const freshAt = new Date('2026-09-27T22:00:00.000Z');
-const recentAt = new Date('2026-09-26T22:00:00.000Z');
+const recentAt = new Date('2026-09-28T20:00:00.000Z');
 const projectMoscow = '00000000-0000-4000-8000-0000000000a1';
 const projectUtc = '00000000-0000-4000-8000-0000000000a2';
 const userAda = '00000000-0000-4000-8000-0000000000b1';

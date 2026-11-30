@@ -91,6 +91,7 @@ function pullDelivery(): PullRequestDelivery {
     updatedAt,
     mergedAt: laterAt,
     mergedByLogin: 'ada',
+    baseBranch: 'main',
     senderLogin: 'ada',
   };
 }

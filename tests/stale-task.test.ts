@@ -10,6 +10,7 @@ import {
   askAfterCanvas,
   blockerDetectedKey,
   decideStaleBlock,
+  silenceWorkDays,
   lastBlockerQuestionAt,
   uncheckedSince,
 } from '../src/domain/tasks/detect-blocker.ts';
@@ -41,7 +42,7 @@ import {
   readUsersMigration,
 } from '../src/infrastructure/migrate.ts';
 import { createScheduler } from '../src/infrastructure/scheduler.ts';
-import { blockerQuestionText, noBlockerButton } from '../src/projections/blocker-question.ts';
+import { blockerQuestionText, noBlockerButton, topicBlockerQuestionText } from '../src/projections/blocker-question.ts';
 import { sendBlockerQuestion } from '../src/telegram/blocker-question.ts';
 import { silentLogger } from './log-lines.ts';
 
@@ -61,12 +62,12 @@ const utcTaskId = '00000000-0000-4000-8000-0000000000b5';
 const quietTaskId = '00000000-0000-4000-8000-0000000000b6';
 const uncheckedId = '00000000-0000-4000-8000-0000000000b7';
 
-const created = new Date('2026-09-27T20:00:00.000Z');
-const freshAt = new Date('2026-09-28T20:00:00.000Z');
-const now = new Date('2026-09-29T22:00:00.000Z');
+const created = new Date('2026-09-28T20:00:00.000Z');
+const freshAt = new Date('2026-09-29T20:00:00.000Z');
+const now = new Date('2026-09-30T22:00:00.000Z');
 const uncheckedAt = new Date('2026-09-28T21:00:00.000Z');
-const nextDay = new Date('2026-10-01T22:00:00.000Z');
-const twoDaysLater = new Date('2026-10-04T22:00:00.000Z');
+const nextDay = new Date('2026-10-04T22:00:00.000Z');
+const twoDaysLater = new Date('2026-10-05T22:00:00.000Z');
 const topic = 42;
 const telegramChatId = '-1001234567890';
 
@@ -245,13 +246,10 @@ describe('застой задачи', () => {
     const thursday = new Date('2026-10-15T09:00:00.000Z');
     const friday = new Date('2026-10-16T09:00:00.000Z');
     const sunday = new Date('2026-10-18T09:00:00.000Z');
-    const monday = new Date('2026-10-19T09:00:00.000Z');
     const tuesday = new Date('2026-10-20T09:00:00.000Z');
     const wednesday = new Date('2026-10-21T09:00:00.000Z');
     expect(workingDaysBetween(friday, sunday, 'Europe/Moscow')).toBe(0);
     expect(blockedByListSilence(friday, sunday, 'Europe/Moscow')).toBe(false);
-    expect(workingDaysBetween(friday, monday, 'Europe/Moscow')).toBe(1);
-    expect(blockedByListSilence(friday, monday, 'Europe/Moscow')).toBe(false);
     expect(workingDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
     expect(blockedByListSilence(friday, tuesday, 'Europe/Moscow')).toBe(false);
     expect(workingDaysBetween(friday, wednesday, 'Europe/Moscow')).toBe(STALE_DAYS);
@@ -314,7 +312,7 @@ describe('застой задачи', () => {
       now: twoDaysLater,
     });
     expect(again?.idempotencyKey).toBe(blockerDetectedKey(staleId, projectCalendarDate(twoDaysLater, 'Europe/Moscow')));
-    expect(again?.day).toBe(taskCanvasDay(projectCalendarDate(created, 'Europe/Moscow'), projectCalendarDate(twoDaysLater, 'Europe/Moscow')));
+    expect(again?.day).toBe(silenceWorkDays(created, twoDaysLater, 'Europe/Moscow'));
   });
 
   it('INV-10 R-1017 R-1018 вопрос уходит после канваса суток и остаётся последним', async () => {
@@ -340,17 +338,17 @@ describe('застой задачи', () => {
     expect(noBlockerButton(7)).toEqual({ label: 'нет блокера', callbackData: 'task:noblock:7' });
   });
 
-  it('INV-10 IN_PROGRESS без галочки два дня становится BLOCKED, PLANNED и REVIEW — нет', async () => {
+  it('INV-10 IN_PROGRESS без галочки три дня становится BLOCKED, PLANNED и REVIEW — нет', async () => {
     const handle = await openDb();
     opened.push(handle);
     await seed(handle.db);
     const hits = await run(handle.db, now);
     expect(hits).toHaveLength(1);
-    expect(hits[0]?.text).toBe(`Альфа: задача «Ждёт» не двигается ${String(STALE_DAYS + 1)}-й день, что мешает?`);
+    expect(hits[0]?.text).toBe(topicBlockerQuestionText('Ждёт', STALE_DAYS, 'Альфа'));
     expect(hits[0]?.button).toEqual({ label: 'нет блокера', callbackData: 'task:noblock:7' });
     expect(hits[0]?.detected.telegramChatId).toBe(telegramChatId);
     expect(hits[0]?.detected.topicId).toBe(topic);
-    expect(hits[0]?.detected.day).toBe(STALE_DAYS + 1);
+    expect(hits[0]?.detected.day).toBe(STALE_DAYS);
     const status = await statuses(handle.db);
     expect(status.get(staleId)).toBe(TASK_STATUS_BLOCKED);
     expect(status.get(freshId)).toBe(TASK_STATUS_IN_PROGRESS);
@@ -365,7 +363,7 @@ describe('застой задачи', () => {
     expect(asked[0]).toMatchObject({
       key: blockerDetectedKey(staleId, projectCalendarDate(now, 'Europe/Moscow')),
       taskId: staleId,
-      day: STALE_DAYS + 1,
+      day: STALE_DAYS,
     });
     expect(asked[0]?.blockerId.length).toBeGreaterThan(0);
   });

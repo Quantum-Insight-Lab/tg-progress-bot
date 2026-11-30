@@ -54,6 +54,8 @@ export interface PullRequestDelivery {
   updatedAt: string;
   mergedAt: string | null;
   mergedByLogin: string | null;
+  /** Ветка, в которую вливается pull request. Пусто — доставка её не назвала. */
+  baseBranch: string | null;
   senderLogin: string | null;
 }
 
@@ -257,7 +259,8 @@ function storedIssue(payload: unknown): PayloadByType['github.issue_changed'] {
 }
 
 function storedPullRequest(payload: unknown): PayloadByType['github.pull_request_changed'] {
-  const parsed = payloadSchemaByType[EVENT_TYPES.GITHUB_PULL_REQUEST_CHANGED].safeParse(payload);
+  const body = typeof payload === 'object' && payload !== null && !('base_branch' in payload) ? { ...payload, base_branch: null } : payload;
+  const parsed = payloadSchemaByType[EVENT_TYPES.GITHUB_PULL_REQUEST_CHANGED].safeParse(body);
   if (!parsed.success) throw new DomainError(DOMAIN_ERROR.GITHUB_DELIVERY, 'факт pull request не прочитан');
   return parsed.data;
 }
@@ -537,6 +540,7 @@ export async function recordGithubDelivery(
     updated_at: timestamp(delivery.updatedAt),
     merged_at: state === STATE_MERGED ? optionalTimestamp(delivery.mergedAt) : null,
     merged_by_login: state === STATE_MERGED ? optionalText(delivery.mergedByLogin) : null,
+    base_branch: optionalText(delivery.baseBranch),
   };
   const published = await emit(journal, {
     type: EVENT_TYPES.GITHUB_PULL_REQUEST_CHANGED,

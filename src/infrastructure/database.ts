@@ -23,6 +23,7 @@ export interface UsersTable {
   id: string;
   telegram_user_id: string;
   github_login: string | null;
+  origin_login: string | null;
   name: string;
   is_root: boolean;
 }
@@ -119,8 +120,12 @@ export interface RepositoriesTable {
   default_branch_ci: ColumnType<
     'success' | 'failure' | 'cancelled' | 'other' | null,
     'success' | 'failure' | 'cancelled' | 'other' | null | undefined,
-    'success' | 'failure' | 'cancelled' | 'other' | null
+    'success' | 'failure' | 'cancelled' |     'other' | null
   >;
+  /** Пусто, пока CI не назвал ветку по умолчанию. */
+  default_branch: string | null;
+  /** Пусто, пока push не принёс верхушку этой ветки. */
+  default_branch_sha: string | null;
 }
 
 /**
@@ -186,6 +191,8 @@ export interface PullRequestsTable {
   updated_at: Date;
   merged_at: Date | null;
   merged_by_login: string | null;
+  /** Пусто, пока доставка или сверка не назвали ветку. */
+  base_branch: string | null;
 }
 
 /**
@@ -211,6 +218,7 @@ export interface ProgressSnapshotsTable {
   id: string;
   project_id: string;
   progress: number | null;
+  remaining: number | null;
   created_at: Date;
 }
 
@@ -225,6 +233,9 @@ export interface TaskAddPromptsTable {
   canvas_message_id: string | null;
   title: string | null;
   picker_message_id: string | null;
+  /** `task` — формулировка новой задачи, `blocker` — причина к выбранной задаче. */
+  purpose: string;
+  task_id: string | null;
 }
 
 export interface Database {

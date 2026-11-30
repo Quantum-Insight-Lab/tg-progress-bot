@@ -90,10 +90,12 @@ describe('один процесс', () => {
         host: '127.0.0.1',
         telegramWebhookPath: TELEGRAM_WEBHOOK_PATH,
         githubWebhookPath: null,
+        originWebhookPath: null,
         healthPath: HEALTH_PATH,
         schedulerIntervalMs: 60000,
         reconcileIntervalMs: null,
         githubApp: false,
+        originApp: false,
       },
     ]);
     expect(log.steps('http.request').map((line) => [line.level, line.method, line.path, line.status])).toEqual([

@@ -1,7 +1,13 @@
 import { taskDayMark } from './tasks-block.ts';
 
-/** Кнопка под вопросом о блокере. Нажатие разбирает следующий акт. */
+/** Кнопка под вопросом о блокере в топике. Нажатие разбирает следующий акт. */
 export const NO_BLOCKER_LABEL = 'нет блокера';
+
+/** Кнопка под вопросом в личке. Нажатие пишет эту фразу причиной и блокер не снимает. */
+export const PRIVATE_NO_BLOCKER_LABEL = 'Не блокер';
+
+/** Callback лички: задача находится по сообщению вопроса, не по номеру. */
+export const PRIVATE_NO_BLOCKER_DATA = 'task:noblock:dm';
 
 /** Как ответить в личке: отдельное сообщение бот не считает ответом. */
 export const BLOCKER_REPLY_HINT = 'Ответьте реплаем на это сообщение.';
@@ -14,9 +20,14 @@ export function blockerQuestionText(title: string, day: number, projectName?: st
   return `${name}: ${line}`;
 }
 
+/** Вопрос в топик: та же фраза и строка, что ответ — на это сообщение. */
+export function topicBlockerQuestionText(title: string, day: number, projectName?: string): string {
+  return `${blockerQuestionText(title, day, projectName)}\n${BLOCKER_REPLY_HINT}`;
+}
+
 /** Вопрос в личку: та же фраза и строка, что делать. */
 export function privateBlockerQuestionText(title: string, day: number, projectName?: string): string {
-  return `${blockerQuestionText(title, day, projectName)}\n${BLOCKER_REPLY_HINT}`;
+  return topicBlockerQuestionText(title, day, projectName);
 }
 
 /** Пересказ ответа руководителю: кто, проект, номер и текст. */
@@ -27,6 +38,16 @@ export function blockerAnswerRelay(employeeName: string, projectName: string, ta
 /** Адрес кнопки «нет блокера» на задаче в топике исполнителя. */
 export function noBlockerButton(taskNumber: number): { label: string; callbackData: string } {
   return { label: NO_BLOCKER_LABEL, callbackData: `task:noblock:${String(taskNumber)}` };
+}
+
+/** Адрес кнопки «Не блокер» на вопросе в личке. */
+export function privateNoBlockerButton(): { label: string; callbackData: string } {
+  return { label: PRIVATE_NO_BLOCKER_LABEL, callbackData: PRIVATE_NO_BLOCKER_DATA };
+}
+
+/** Нажатие кнопки лички, а не кнопки топика с номером задачи. */
+export function privateNoBlockerPress(data: string): boolean {
+  return data === PRIVATE_NO_BLOCKER_DATA;
 }
 
 const TITLED_QUESTION = /^(?:(.+): )?задача «([\s\S]+)» не двигается ([1-9]\d*)-й день, что мешает\?(?:\n[\s\S]*)?$/;

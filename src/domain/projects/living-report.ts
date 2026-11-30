@@ -1,6 +1,7 @@
 import { CANVAS_PICTURE_INTERVAL_MS } from '../../config/constants.ts';
 import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
+import { isTeamWeekReport } from '../shared/project-time.ts';
 
 /** Командная карточка запоминает номер. Личный отчёт этот факт не пишет. */
 export const REPORT_POSTED_SOURCE = 'system';
@@ -61,14 +62,27 @@ export function livingReportOpen(cardDate: string, windowDate: string): boolean 
   return card.length > 0 && card === window;
 }
 
+/** Недельная карточка в понедельник остаётся. Суточная встаёт следом отдельным сообщением. */
+export function weekCardStays(earlierDate: string, nextDate: string): boolean {
+  const earlier = earlierDate.trim();
+  const next = nextDate.trim();
+  return earlier.length > 0 && earlier !== next && isTeamWeekReport(earlier);
+}
+
 /**
  * Первая карточка ставится сообщением.
  * Тихий топик то же сообщение переводит на новые сутки.
- * Переписка с прошлой полуночи снимает его и ставит снова последним.
+ * Переписка с даты висящей карточки снимает его и ставит снова последним.
+ * Понедельник после недели ставит суточную следом и неделю не трогает.
  */
-export function teamCardCarry(hasEarlierCard: boolean, heardSincePreviousMidnight: boolean): 'post' | 'roll' | 'repost' {
+export function teamCardCarry(
+  hasEarlierCard: boolean,
+  heardSinceCard: boolean,
+  keepWeek = false,
+): 'post' | 'roll' | 'repost' | 'follow' {
   if (!hasEarlierCard) return 'post';
-  return heardSincePreviousMidnight ? 'repost' : 'roll';
+  if (keepWeek) return 'follow';
+  return heardSinceCard ? 'repost' : 'roll';
 }
 
 /** Личный отчёт — новый текст. Командный без номера — первое сообщение. С номером — правка. */

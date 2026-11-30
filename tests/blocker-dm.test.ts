@@ -1,15 +1,19 @@
 import type { Api } from 'grammy';
 import { describe, expect, it } from 'vitest';
 import { holdsNextBlockerQuestion } from '../src/domain/tasks/blocker-answer.ts';
-import { blockerAnswerRelay, privateBlockerQuestionText } from '../src/projections/blocker-question.ts';
+import { blockerAnswerRelay, privateBlockerQuestionText, privateNoBlockerButton } from '../src/projections/blocker-question.ts';
 import { privateChatMissing, sendPrivateBlockerQuestion } from '../src/telegram/blocker-question.ts';
 
 describe('вопрос о блокере в личку', () => {
-  it('R-963 R-1066 R-1067 вопрос в личку без кнопки и без звука', async () => {
-    const calls: Array<{ chat: string; text: string; extra: unknown }> = [];
+  it('R-963 R-1066 R-1067 вопрос в личку с кнопкой «Не блокер» и без звука', async () => {
+    const calls: Array<{ chat: string; text: string; extra: { disable_notification?: boolean; reply_markup?: { inline_keyboard: { text: string; callback_data: string }[][] } } }> = [];
     const api = {
       sendMessage: async (chat: string | number, text: string, extra?: object) => {
-        calls.push({ chat: String(chat), text, extra });
+        calls.push({
+          chat: String(chat),
+          text,
+          extra: extra as { disable_notification?: boolean; reply_markup?: { inline_keyboard: { text: string; callback_data: string }[][] } },
+        });
         return { message_id: 4 } as Awaited<ReturnType<Api['sendMessage']>>;
       },
     } satisfies Pick<Api, 'sendMessage'>;
@@ -24,7 +28,10 @@ describe('вопрос о блокере в личку', () => {
       {
         chat: '7620103880',
         text: privateBlockerQuestionText('Классификация сигнала', 3, 'Rhythm layer'),
-        extra: { disable_notification: true },
+        extra: {
+          disable_notification: true,
+          reply_markup: { inline_keyboard: [[{ text: 'Не блокер', callback_data: privateNoBlockerButton().callbackData }]] },
+        },
       },
     ]);
     expect(calls[0]?.text).toContain('Rhythm layer');

@@ -64,9 +64,18 @@ export interface NoBlockerResult {
   closesBlocker: boolean;
 }
 
+/** Кнопка «Не блокер» на вопросе в личке. Причина — эта фраза, блокер остаётся открытым. */
+export interface PrivateNoBlockerPress {
+  telegramUserId: string;
+  messageId: number;
+  reason: string;
+  idempotencyKey: string;
+}
+
 export interface BlockerAnswering {
   declare(input: BlockerReasonReply): Promise<BlockerReasonResult>;
   dismiss(input: NoBlockerPress): Promise<NoBlockerResult>;
+  recordPrivate(input: PrivateNoBlockerPress): Promise<BlockerReasonResult>;
 }
 
 /**
@@ -299,8 +308,9 @@ async function declareFromPrivate(
 }
 
 /**
- * «Нет блокера» возвращает задачу в `IN_PROGRESS` и закрывает блокер.
- * Повтор того же callback второго события не пишет.
+ * «Нет блокера» в топике возвращает задачу в `IN_PROGRESS` и закрывает блокер.
+ * Причина при этом не пишется. Повтор того же callback второго события не пишет.
+ * Кнопка лички сюда не входит: она пишет причину и блокер не закрывает.
  */
 export async function pressNoBlocker(
   store: BlockerAnswerStore,
@@ -316,24 +326,75 @@ export async function pressNoBlocker(
     taskNumber: input.taskNumber,
     questionMessageId: input.messageId,
   });
-  const prior = await store.seen(place.idempotencyKey);
-  if (prior !== null) return { task, eventId: prior.eventId, applied: false, closesBlocker: false };
+  return dismissRecorded(store, journal, clock, { senderId, task, idempotencyKey: place.idempotencyKey });
+}
+
+/**
+ * «Не блокер» в личке пишет эту фразу причиной открытого блокера.
+ * Статус задачи не меняется, блокер не закрывается. Причина уже есть — событие не пишется.
+ */
+export async function recordPrivateNoBlocker(
+  store: BlockerAnswerStore,
+  journal: EventJournal,
+  clock: Clock,
+  input: PrivateNoBlockerPress,
+): Promise<BlockerReasonResult> {
+  const idempotencyKey = input.idempotencyKey.trim();
+  if (idempotencyKey.length === 0) {
+    throw new DomainError(DOMAIN_ERROR.TASK_IDEMPOTENCY_KEY, 'ключ идемпотентности пуст');
+  }
+  const messageId = questionMessageId(input.messageId);
+  if (messageId === undefined) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_REPLY, 'кнопка «Не блокер» — на вопросе бота');
+  }
+  const sender = await store.sender(input.telegramUserId);
+  if (sender === null) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_ACTOR, 'на вопрос о блокере отвечает исполнитель');
+  }
+  const task = await store.taskOfPrivateQuestion(input.telegramUserId, messageId);
+  if (task === null || task.assigneeId !== sender.id) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
+  }
   const open = await store.openBlocker(task.id);
   if (open === null || !isOpenBlocker(open)) {
     throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
   }
-  const move = transitionTask(task.status, TASK_TRANSITION_NO_BLOCKER);
+  if (open.reason !== null) {
+    const prior = await store.seen(idempotencyKey);
+    return { task, blocker: open, eventId: prior?.eventId ?? open.id, applied: false };
+  }
+  return saveDeclaredReason(store, journal, clock, {
+    senderId: sender.id,
+    task,
+    reason: input.reason,
+    idempotencyKey,
+  });
+}
+
+async function dismissRecorded(
+  store: BlockerAnswerStore,
+  journal: EventJournal,
+  clock: Clock,
+  input: { senderId: string; task: Task; idempotencyKey: string },
+): Promise<NoBlockerResult> {
+  const prior = await store.seen(input.idempotencyKey);
+  if (prior !== null) return { task: input.task, eventId: prior.eventId, applied: false, closesBlocker: false };
+  const open = await store.openBlocker(input.task.id);
+  if (open === null || !isOpenBlocker(open)) {
+    throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
+  }
+  const move = transitionTask(input.task.status, TASK_TRANSITION_NO_BLOCKER);
   const now = clock.now();
   const published = await publishDismissed(journal, {
-    idempotencyKey: place.idempotencyKey,
+    idempotencyKey: input.idempotencyKey,
     blockerId: open.id,
-    taskId: task.id,
-    actorId: senderId,
+    taskId: input.task.id,
+    actorId: input.senderId,
     occurredAt: now,
   });
-  if (published.status === 'duplicate') return { task, eventId: published.row.id, applied: false, closesBlocker: false };
+  if (published.status === 'duplicate') return { task: input.task, eventId: published.row.id, applied: false, closesBlocker: false };
   const next = defineUnlinked({
-    ...task,
+    ...input.task,
     status: move.to,
     updatedAt: now.toISOString(),
     completedAt: null,

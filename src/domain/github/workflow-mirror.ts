@@ -5,6 +5,7 @@ import { githubRepositoryId } from './repository.ts';
 /** Порт записи CI внутри уже открытой транзакции. Строку без зеркала не создаёт. */
 export interface WorkflowMirrorStore {
   setDefaultBranchCi(repositoryId: string, status: CiStatus): Promise<void>;
+  setDefaultBranch(repositoryId: string, branch: string): Promise<void>;
   setPullRequestCi(repositoryId: string, pullRequestNumber: number, status: CiStatus): Promise<void>;
 }
 
@@ -15,6 +16,7 @@ export interface WorkflowMirrorStore {
 export interface WorkflowMirrorFact {
   repositoryId: string;
   isDefaultBranch: boolean;
+  branch: string;
   conclusion: string;
   pullRequestNumbers: readonly number[];
 }
@@ -30,6 +32,8 @@ export async function saveWorkflowMirror(store: WorkflowMirrorStore, fact: Workf
   const status = ciStatus(fact.conclusion);
   if (fact.isDefaultBranch) {
     await store.setDefaultBranchCi(repositoryId, status);
+    const branch = fact.branch.trim();
+    if (branch.length > 0) await store.setDefaultBranch(repositoryId, branch);
   }
   const seen = new Set<number>();
   for (const pullRequestNumber of fact.pullRequestNumbers) {

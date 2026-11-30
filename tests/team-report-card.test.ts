@@ -103,12 +103,13 @@ const sharedB = project('ЭКГ', {
 
 function input(projects: readonly TeamReportProject[], overall: Partial<TeamReportInput> = {}): TeamReportInput {
   return {
-    date: '2026-10-14',
+    date: overall.date ?? '2026-10-14',
     shareAtStart: overall.shareAtStart ?? share(1, 3),
     shareAtEnd: overall.shareAtEnd ?? share(11, 9),
     remainderAtEnd: overall.remainderAtEnd === undefined ? { remaining: 9, total: 20 } : overall.remainderAtEnd,
     projects,
     ...(overall.hours === undefined ? {} : { hours: overall.hours }),
+    ...(overall.clock === undefined ? {} : { clock: overall.clock }),
   };
 }
 
@@ -164,105 +165,72 @@ describe('карточка командного отчёта', () => {
     expect(card.header.heading).toBe('Сутки');
   });
 
-  it('R-1159 на картинку не попадают PROGRESS и время пузыря', () => {
-    const html = headerHtml(card);
-    expect(html).not.toContain('PROGRESS');
-    expect(html).not.toMatch(/\d{1,2}:\d{2}/);
-    expect(html).not.toContain('#CFE0C3');
-  });
-
-  it('R-1160 слева «Сутки», дата сразу за словом, мельче и приглушённая', () => {
-    expect(card.header.heading).toBe('Сутки');
-    expect(card.header.date).toBe('14.10');
-    const html = headerHtml(card);
-    expect(html).toContain('class="title">Сутки <span class="when">14.10</span>');
-    expect(html).not.toContain('class="top"');
-    expect(html).toContain('.title{font-size:0.9375rem');
-    expect(html).toContain('.when{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:0.75rem;color:#9AA8A0}');
-  });
-
-  it('R-1161 доля слева, «все проекты» под процентом, справа часы, под строкой черта', () => {
-    expect(card.header.share).toEqual({ start: 25, end: 55, remaining: 9, total: 20 });
-    const html = headerHtml(card);
-    const band = html.slice(html.indexOf('class="band"'), html.indexOf('class="row"'));
-    const stack = band.slice(band.indexOf('class="stack"'), band.indexOf('class="hour-chart"'));
-    expect(stack.indexOf('class="end">55%')).toBeLessThan(stack.indexOf('все проекты · осталось 9 из 20'));
-    expect(band).toContain('действия команды по часам');
-    expect(html).toContain('border-bottom:1px solid #26302B');
-    const blank = teamReportCard(input([loose], { shareAtStart: emptyShare, shareAtEnd: emptyShare, remainderAtEnd: null }));
-    expect(blank.header.share).toBeNull();
-    expect(headerHtml(blank)).not.toContain('все проекты');
-    expect(headerHtml(blank)).not.toContain('0%');
-    expect(headerHtml(blank)).toContain('действия команды по часам');
-  });
-
-  it('R-1162 у проекта с репозиторием имя, полоса и процент справа', () => {
-    expect(card.bars.map((bar) => bar.name)).toEqual(['tg-progress-bot', 'конвейер', 'ритм', 'архив', 'gap']);
-    expect(card.bars[0]?.right).toBe('25→55%');
-    expect(headerHtml(card)).toContain('→55%');
-  });
-
-  it('R-1163 полоса: прирост, «N% =», падение без яркой части, нет доли — «Нет данных»', () => {
-    expect(card.bars[0]).toMatchObject({ dark: 25, bright: 30, orange: 45, remaining: 9, right: '25→55%' });
-    expect(card.bars[1]).toMatchObject({ dark: 90, bright: 0, orange: 10, remaining: 1, right: '90% =' });
-    expect(card.bars[2]).toMatchObject({ dark: 25, bright: 0, right: '55→25%' });
-    expect(card.bars[3]).toMatchObject({ dark: 100, bright: 0, orange: 0, remaining: null, right: '100% =' });
-    expect(card.bars[4]).toMatchObject({ known: false, right: 'Нет данных', remaining: null });
-    expect(headerHtml(card)).toContain('<div class="name">gap</div><div class="empty"></div><div class="right">Нет данных</div>');
-  });
-
-  it('R-1164 «+N закрыто» зелёным, с новым issue строка оранжевая', () => {
-    expect(card.bars[0]?.closed).toBe(3);
-    expect(card.bars[1]?.closed).toBe(0);
-    const html = headerHtml(card);
-    expect(html).toContain('<div class="closed">+3 закрыто</div>');
-    expect(html).not.toContain('+0 закрыто');
-    expect(html).not.toContain('class="closed fresh"');
-    const both = project('бот', {
+  it('R-1304 R-1305 R-1306 R-1307 таблица проектов: новые, закрытые, остаток со сдвигом', () => {
+    const conveyor = project('conveyor', {
       backlog: {
-        shareAtStart: emptyShare,
-        shareAtEnd: emptyShare,
-        remainderAtEnd: null,
-        closed: [{ title: 'закрыт' }],
-        openedNew: [{ title: 'открыт' }],
-      },
-      repository: { repositoryId: 'bot', slug: 'org/bot', ci: null, commits: 0, mergedPullRequests: 0 },
-    });
-    expect(headerHtml(teamReportCard(input([both])))).toContain('<div class="closed fresh">+1 закрыто · +1 новый</div>');
-    const opened = project('ещё', {
-      backlog: {
-        shareAtStart: emptyShare,
-        shareAtEnd: emptyShare,
-        remainderAtEnd: null,
+        shareAtStart: share(10, 39),
+        shareAtEnd: share(12, 41),
+        remainderAtEnd: { remaining: 41, total: 53 },
         closed: [],
-        openedNew: [{ title: 'один' }, { title: 'два' }],
+        flowOpened: 2,
+        flowClosed: 0,
       },
-      repository: { repositoryId: 'more', slug: 'org/more', ci: null, commits: 0, mergedPullRequests: 0 },
+      repository: { repositoryId: 'cv', slug: 'org/conveyor', ci: 'success', commits: 0, mergedPullRequests: 0 },
     });
-    const fresh = headerHtml(teamReportCard(input([opened])));
-    expect(fresh).toContain('<div class="closed fresh">+2 новых</div>');
-    expect(fresh).not.toContain('закрыто');
+    const bot = project('tg-progress-bot', {
+      backlog: {
+        shareAtStart: share(4, 4),
+        shareAtEnd: share(8, 0),
+        remainderAtEnd: { remaining: 0, total: 8 },
+        closed: [],
+        flowOpened: 0,
+        flowClosed: 4,
+      },
+      repository: { repositoryId: 'bot', slug: 'org/tg-progress-bot', ci: null, commits: 0, mergedPullRequests: 0 },
+    });
+    const balanced = project('ритм', {
+      backlog: {
+        shareAtStart: share(1, 4),
+        shareAtEnd: share(2, 4),
+        remainderAtEnd: { remaining: 4, total: 6 },
+        closed: [],
+        flowOpened: 1,
+        flowClosed: 1,
+      },
+      repository: { repositoryId: 'rh', slug: 'org/rhythm', ci: null, commits: 0, mergedPullRequests: 0 },
+    });
+    const gap = project('gap', {
+      backlog: { shareAtStart: emptyShare, shareAtEnd: emptyShare, remainderAtEnd: null, closed: [] },
+      repository: { repositoryId: 'gap', slug: 'org/gap', ci: null, commits: 0, mergedPullRequests: 0 },
+    });
+    const bare = project('fast-money-med');
+    const table = teamReportCard(input([conveyor, bot, balanced, gap, bare], { date: '2026-10-07', clock: '17:14' }));
+    expect(table.header.date).toBe('7.10');
+    expect(table.header.clock).toBe('17:14');
+    expect(table.projects.map((row) => row.name)).toEqual(['Все проекты', 'conveyor', 'tg-progress-bot', 'ритм', 'gap', 'fast-money-med']);
+    expect(table.projects[0]).toMatchObject({ total: true, merged: 0, commits: 0, movement: null });
+    const html = headerHtml(table);
+    expect(html).toContain('class="progress">PROGRESS');
+    expect(html).toContain('class="chip">Сутки');
+    expect(html).toContain('class="when">7.10');
+    expect(html).toContain('class="clock">17:14');
+    expect(html).not.toContain('>бот<');
+    expect(html).toContain('>Merged</th>');
+    expect(html).toContain('>Комм.</th>');
+    expect(html).toContain('>Движение</th>');
+    expect(html).not.toContain('>Нов.</th>');
+    expect(html).not.toContain('>Ост.</th>');
+    expect(html).not.toContain('hour-chart');
+    expect(html).not.toMatch(/>\d+%/);
+    expect(html).toContain('fast-money-med<br><span class="bare">без репо</span>');
+    expect(html).toContain('>—<');
+    const onlyBare = headerHtml(teamReportCard(input([bare])));
+    expect(onlyBare).toContain('>Все проекты</td><td class="num">0</td><td class="num">0</td><td class="num">—</td>');
   });
 
-  it('R-1221 столбцы часов 9–21: ноль короткий, пик яркий, час вне окна не входит', () => {
+  it('R-1221 час вне окна 9–21 в столбцы суток не входит', () => {
     expect(dayHourLabels()).toEqual([9, 12, 15, 18, 21]);
-    const hours = dayHourCounts([8, 9, 12, 12, 21, 22]);
-    expect(hours).toEqual([1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-    const html = headerHtml(teamReportCard(input([grew], { hours })));
-    expect(html.match(/class="hour zero"/g)).toHaveLength(10);
-    expect(html.match(/class="hour peak"/g)).toHaveLength(1);
-    expect(html).toContain('class="hour" style="height:');
-    expect(html).toContain('>9</span>');
-    expect(html).toContain('>21</span>');
-    expect(html).toContain('#26302B');
-    expect(html).toContain('.hour.peak{background:#5BD68C}');
-    const tied = headerHtml(teamReportCard(input([grew], { hours: dayHourCounts([9, 10]) })));
-    expect(tied.match(/class="hour peak"/g)).toHaveLength(2);
-  });
-
-  it('R-1165 проекты без репозитория — одна строка «без репо:», даже если у них есть карточка', () => {
-    expect(card.withoutRepo).toBe('без имени репо');
-    expect(headerHtml(card)).toContain('без репо: без имени репо');
+    expect(dayHourCounts([8, 9, 12, 12, 21, 22])).toEqual([1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
   });
 
   it('R-1217 шапка суток в масштабе канваса, полоса той же высоты', () => {
@@ -270,8 +238,7 @@ describe('карточка командного отчёта', () => {
     const board = boardHtml([], 0, 'Максим', null);
     expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
     expect(board).toContain(`font-size:${PICTURE_ROOT_FONT}`);
-    expect(html).toContain('.track{display:flex;gap:0.125rem;height:0.75rem}');
-    expect(board).toContain('height:0.75rem');
+    expect(html).toContain(`width:${String(CANVAS_PICTURE_WIDTH)}px`);
     expect(html).not.toContain('height:28px');
   });
 
@@ -283,17 +250,15 @@ describe('карточка командного отчёта', () => {
   });
 
 
-  it('R-1174 строка репозитория без заголовка и без CI: имя, «N merged», «N комм.»', () => {
+  it('R-1312 таблица Git: Merged и Комм., без CI', () => {
     const html = reposHtml(card) ?? '';
-    expect(html).not.toContain('GITHUB');
+    expect(html).toContain('>Git</th>');
+    expect(html).toContain('>Merged</th>');
+    expect(html).toContain('>Комм.</th>');
     expect(html).not.toContain('GitHub');
-    expect(html).not.toContain('Проекты:');
-    expect(html).not.toContain('смержено');
     expect(html).not.toContain('>CI<');
-    expect(repoLine(card.repos[0]!)).toBe('tg-progress-bot 2 merged 4 комм.');
+    expect(html).toContain('>2</td><td class="num">4</td>');
     expect(html).toContain(`font-size:${PICTURE_ROOT_FONT}`);
-    expect(html).toContain('grid-template-columns:minmax(0,1fr) auto auto');
-    expect(html).not.toContain('font-size:28px');
   });
 
   it('R-1175 имя репозитория не совпадает с проектом — стрелка и имя', () => {
@@ -309,8 +274,7 @@ describe('карточка командного отчёта', () => {
     expect(repoLine(card.repos[1]!)).toContain('0 комм.');
     const html = reposHtml(card) ?? '';
     expect(html).not.toContain('class="ci');
-    expect(html).not.toContain('Нет данных');
-    expect(html).toContain('>0</b>');
+    expect(html).toContain('>0</td><td class="num">0</td>');
   });
 
   it('R-1177 один репозиторий — одна строка; названия issues не копируются', () => {

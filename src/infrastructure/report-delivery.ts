@@ -35,13 +35,21 @@ import {
   reportFrameFits,
   reportPictureHeld,
   teamCardCarry,
+  weekCardStays,
 } from '../domain/projects/living-report.ts';
 import { LEAD_ROLE, MEMBER_ROLE } from '../domain/projects/member.ts';
 import { BACKLOG_ISSUE_COMPLETED, BACKLOG_ISSUE_CLOSED, BACKLOG_ISSUE_OPEN } from '../domain/progress/backlog-share.ts';
 import { PERIOD_FACT_ISSUE, periodBacklog, type PeriodBacklog, type PeriodFact } from '../domain/progress/period-backlog.ts';
 import { periodCancelledKeys, periodTaskCounters, PERIOD_TASK_COUNTER_TASK, type PeriodTaskCounterTask } from '../domain/progress/period-tasks.ts';
 import { reportCurrent, REPORT_CURRENT_TASK } from '../domain/progress/report-current.ts';
-import { isTeamFriday, projectCalendarDate, projectDaysBetween, teamPeriodOpening, weekDayDates } from '../domain/shared/project-time.ts';
+import { movementAge } from '../domain/github/movement.ts';
+import { STALL_LINE_PULL_REQUEST } from '../domain/github/stall.ts';
+import { commandProjectCounts, doneInPeriod } from '../domain/tasks/status.ts';
+import { movementLabel } from '../projections/movement-label.ts';
+import { movementText } from './repository-movement.ts';
+import { isTeamWeekReport, projectCalendarDate, projectClock, projectDaysBetween, weekDayDates } from '../domain/shared/project-time.ts';
+import { creationCountsForAssignee } from '../domain/tasks/create-task.ts';
+import { reviewWorkDay } from '../domain/tasks/task-day.ts';
 import {
   TASK_STATUS_BLOCKED,
   TASK_STATUS_CANCELLED,
@@ -58,8 +66,11 @@ import { dayPeople, type DayTaskFact } from '../projections/day-people.ts';
 import { projectInReport } from '../projections/daily-report.ts';
 import { dayHourCounts, teamReportCard } from '../projections/team-report-card.ts';
 import { weekPeople, weekReportCard, type WeekTaskFact } from '../projections/week-report-card.ts';
-import { pictureDataUrl } from './canvas-picture.ts';
-import { paintTeamReport, paintWeekReport } from './report-card-picture.ts';
+import { dailyReportBlocks, weeklyReportBlocks } from '../projections/report-message.ts';
+import { emptyTeamAttention, type TeamAttentionSignals } from '../projections/team-attention.ts';
+import { loadCanvasDivergence } from './canvas-divergence.ts';
+import { readRepositoryStall } from './pr-stall.ts';
+import { projectsDiverging, teamAttentionSignals, type AttentionMember } from './team-attention-facts.ts';
 import type { Clock } from '../domain/shared/clock.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
@@ -67,7 +78,7 @@ import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { observeReportDeliveryFailure } from './stability.ts';
 import { heardSinceCanvasDay } from './topic-speech.ts';
-import { previousLocalDate, reportWindows, teamReportWindows } from './zoned-day.ts';
+import { reportWindows, teamReportWindows } from './zoned-day.ts';
 
 interface ProjectRow {
   id: string;
@@ -119,6 +130,21 @@ const COUNTER_EVENTS = [
   EVENT_TYPES.BLOCKER_DETECTED,
   EVENT_TYPES.BLOCKER_DISMISSED,
 ];
+
+function activityOf(tasks: readonly TaskRow[], events: readonly TaskEvent[], now: Date): string | null {
+  const ids = new Set(tasks.map((task) => task.id));
+  let latest: Date | null = null;
+  for (const event of events) {
+    if (!ids.has(event.taskId)) continue;
+    if (latest === null || event.at.getTime() > latest.getTime()) latest = event.at;
+  }
+  for (const task of tasks) {
+    const created = instantOf(task.created_at);
+    if (latest === null || created.getTime() > latest.getTime()) latest = created;
+  }
+  if (latest === null) return null;
+  return movementLabel(movementAge(latest.toISOString(), now));
+}
 
 function asText(value: unknown, label: string): string {
   if (typeof value === 'string') return value;
@@ -319,6 +345,38 @@ function during(at: Date, periodStart: Date, periodEnd: Date): boolean {
   return time >= periodStart.getTime() && time <= periodEnd.getTime();
 }
 
+function creditedCreations(
+  events: readonly TaskEvent[],
+  assigneeId: string,
+  names: ReadonlyMap<string, string>,
+  periodStart: Date,
+  periodEnd: Date,
+  zone: string,
+): { name: string; actorId: string; hour: number | null; date: string }[] {
+  const credits: { name: string; actorId: string; hour: number | null; date: string }[] = [];
+  for (const event of events) {
+    if (event.type !== EVENT_TYPES.TASK_CREATED) continue;
+    if (creationCountsForAssignee(event.actorId, assigneeId)) continue;
+    if (!during(event.at, periodStart, periodEnd)) continue;
+    const name = names.get(event.actorId)?.trim() ?? '';
+    if (name.length === 0) continue;
+    credits.push({
+      name,
+      actorId: event.actorId,
+      hour: tempoHour(event.type, event.at, periodStart, periodEnd, zone),
+      date: projectCalendarDate(event.at, zone),
+    });
+  }
+  return credits;
+}
+
+function statusAttentionDay(status: string, entered: Date, now: Date, zone: string): number {
+  if (status === TASK_STATUS_REVIEW) {
+    return reviewWorkDay(projectCalendarDate(entered, zone), projectCalendarDate(now, zone));
+  }
+  return standingDay(entered, now, zone);
+}
+
 function periodMarks(
   task: TaskRow,
   events: readonly TaskEvent[],
@@ -326,16 +384,24 @@ function periodMarks(
   periodStart: Date,
   periodEnd: Date,
   zone: string,
-): Pick<WeekTaskFact, 'created' | 'confirmed' | 'blocked' | 'actionDates' | 'wait'> {
+): Pick<WeekTaskFact, 'created' | 'confirmed' | 'blocked' | 'actionDates' | 'actionHours' | 'wait'> {
   let created = during(instantOf(task.created_at), periodStart, periodEnd);
   let statusAtStart: string | null = TASK_STATUS_IN_PROGRESS;
   let enteredBlocked = false;
   let confirmedAt: Date | null = null;
   const actionDates: string[] = [];
+  const actionHours: number[] = [];
+  const mark = (type: string, at: Date): void => {
+    if (!during(at, periodStart, periodEnd)) return;
+    actionDates.push(projectCalendarDate(at, zone));
+    const hour = tempoHour(type, at, periodStart, periodEnd, zone);
+    if (hour !== null) actionHours.push(hour);
+  };
   for (const event of events) {
     if (event.type === EVENT_TYPES.TASK_CREATED) {
-      created = during(event.at, periodStart, periodEnd);
-      if (created) actionDates.push(projectCalendarDate(event.at, zone));
+      const mine = creationCountsForAssignee(event.actorId, task.assignee_id);
+      created = mine && during(event.at, periodStart, periodEnd);
+      if (mine) mark(event.type, event.at);
       continue;
     }
     const next = STATUS_EVENT[event.type];
@@ -343,12 +409,10 @@ function periodMarks(
       if (event.at.getTime() < periodStart.getTime()) statusAtStart = next;
       else if (during(event.at, periodStart, periodEnd) && next === TASK_STATUS_BLOCKED) enteredBlocked = true;
     }
-    if (during(event.at, periodStart, periodEnd) && TEMPO_ACTIONS.has(event.type)) actionDates.push(projectCalendarDate(event.at, zone));
+    if (during(event.at, periodStart, periodEnd) && TEMPO_ACTIONS.has(event.type)) mark(event.type, event.at);
     if (event.type === EVENT_TYPES.TASK_CONFIRMED && during(event.at, periodStart, periodEnd)) confirmedAt = event.at;
   }
-  for (const at of declared) {
-    if (during(at, periodStart, periodEnd)) actionDates.push(projectCalendarDate(at, zone));
-  }
+  for (const at of declared) mark(EVENT_TYPES.BLOCKER_DECLARED, at);
   if (created) statusAtStart = null;
   let checkedAt: Date | null = null;
   if (confirmedAt !== null) {
@@ -362,6 +426,7 @@ function periodMarks(
     confirmed: confirmedAt !== null,
     blocked: enteredBlocked && statusAtStart !== TASK_STATUS_BLOCKED,
     actionDates,
+    actionHours,
     wait,
   };
 }
@@ -429,7 +494,13 @@ function weekTaskFacts(
       if (task.project_id !== ref.id) continue;
       const assignee = names.get(task.assignee_id)?.trim() ?? '';
       if (assignee.length === 0) continue;
-      const marks = periodMarks(task, byTask.get(task.id) ?? [], declaredByTask.get(task.id) ?? [], periodStart, periodEnd, zone);
+      const own = byTask.get(task.id) ?? [];
+      const marks = periodMarks(task, own, declaredByTask.get(task.id) ?? [], periodStart, periodEnd, zone);
+      let statusEntered = instantOf(task.created_at);
+      for (const event of own) {
+        const next = STATUS_EVENT[event.type];
+        if (next === task.status && event.at.getTime() <= now.getTime()) statusEntered = event.at;
+      }
       const reason = marks.blocked ? (blockReason.get(task.id)?.trim() ?? '') : '';
       facts.push({
         project,
@@ -437,10 +508,28 @@ function weekTaskFacts(
         title: task.title,
         status: task.status,
         day: standingDay(instantOf(task.created_at), now, projectZone),
+        statusDay: statusAttentionDay(task.status, statusEntered, now, projectZone),
         reason: reason.length === 0 ? null : reason,
         lead: leads.has(`${ref.id}:${task.assignee_id}`),
         ...marks,
       });
+      for (const credit of creditedCreations(own, task.assignee_id, names, periodStart, periodEnd, zone)) {
+        facts.push({
+          project,
+          assignee: credit.name,
+          title: '',
+          status: '',
+          day: 1,
+          reason: null,
+          created: true,
+          confirmed: false,
+          blocked: false,
+          actionDates: [credit.date],
+          actionHours: credit.hour === null ? [] : [credit.hour],
+          wait: null,
+          lead: leads.has(`${ref.id}:${credit.actorId}`),
+        });
+      }
     }
   }
   return facts;
@@ -475,6 +564,7 @@ async function repositoriesOf(
   repositoryIds: readonly string[],
   periodStart: string,
   periodEnd: string,
+  now: Date,
 ): Promise<Map<string, ReportRepositoryFacts>> {
   const repos = new Map<string, ReportRepositoryFacts>();
   if (repositoryIds.length === 0) return repos;
@@ -501,7 +591,15 @@ async function repositoriesOf(
     GROUP BY repository_id
   `.execute(db);
   const commitCount = new Map(commits.rows.map((row) => [row.repository_id, Number(row.n)]));
+  const open = await sql<{ repository_id: string; n: number }>`
+    SELECT repository_id, CAST(count(*) AS int) AS n
+    FROM pull_requests
+    WHERE state = 'open'
+      AND repository_id IN (${sql.join(repositoryIds.map((id) => sql`${id}`))})
+    GROUP BY repository_id
+  `.execute(db);
   const mergedCount = new Map(merged.rows.map((row) => [row.repository_id, Number(row.n)]));
+  const openCount = new Map(open.rows.map((row) => [row.repository_id, Number(row.n)]));
   for (const row of rows.rows) {
     repos.set(row.id, {
       repositoryId: row.id,
@@ -509,6 +607,8 @@ async function repositoriesOf(
       ci: ciOf(row.default_branch_ci),
       commits: commitCount.get(row.id) ?? 0,
       mergedPullRequests: mergedCount.get(row.id) ?? 0,
+      openPullRequests: openCount.get(row.id) ?? 0,
+      movement: await movementText(db, row.id, now),
     });
   }
   return repos;
@@ -644,6 +744,8 @@ function backlogFacts(period: PeriodBacklog): ReportBacklogFacts {
     remainderAtEnd: period.remainderAtEnd,
     closed: period.closed.map((issue) => ({ number: issue.number, title: issue.title })),
     openedNew: period.openedNew.map((issue) => ({ number: issue.number, title: issue.title })),
+    flowOpened: period.flowOpened,
+    flowClosed: period.flowClosed,
   };
 }
 
@@ -724,11 +826,7 @@ async function completedByDay(
 
 const weekTasksOf = new WeakMap<ReportDocument, readonly WeekTaskFact[]>();
 const dayPeopleOf = new WeakMap<ReportDocument, { tasks: readonly DayTaskFact[]; members: readonly string[] }>();
-const portraitsOf = new WeakMap<ReportDocument, ReadonlyMap<string, string>>();
-
-/** Фото профиля для карточки человека. Нет фото — карточка остаётся с именем. */
-export type ReportProfilePhoto = (telegramUserId: string) => Promise<Buffer | null>;
-
+const attentionSignalsOf = new WeakMap<ReportDocument, TeamAttentionSignals>();
 async function documentsOf(db: Kysely<Database>, sections: readonly ReportSection[], now: Date): Promise<ReportDocument[]> {
   const documents: ReportDocument[] = [];
   for (const section of sections) {
@@ -737,6 +835,7 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
       chatId: section.chatId,
       date: section.date,
       audience: section.audience,
+      clock: projectClock(now, section.timezone).time,
       memberId: section.memberId,
       shareAtStart: loaded.shareAtStart,
       shareAtEnd: loaded.shareAtEnd,
@@ -747,7 +846,7 @@ async function documentsOf(db: Kysely<Database>, sections: readonly ReportSectio
     };
     if (loaded.weekTasks !== null) weekTasksOf.set(document, loaded.weekTasks);
     if (loaded.dayTasks !== null) dayPeopleOf.set(document, { tasks: loaded.dayTasks, members: loaded.dayMembers });
-    if (loaded.portraits !== null) portraitsOf.set(document, loaded.portraits);
+    if (loaded.attention !== null) attentionSignalsOf.set(document, loaded.attention);
     documents.push(document);
   }
   return documents;
@@ -767,7 +866,7 @@ async function projectFacts(
   dayHours: readonly number[] | null;
   dayTasks: readonly DayTaskFact[] | null;
   dayMembers: readonly string[];
-  portraits: ReadonlyMap<string, string> | null;
+  attention: TeamAttentionSignals | null;
 }> {
   if (section.projectIds.length === 0) {
     return {
@@ -775,12 +874,12 @@ async function projectFacts(
       shareAtStart: EMPTY_REPORT_SHARE,
       shareAtEnd: EMPTY_REPORT_SHARE,
       remainderAtEnd: null,
-      weekColumns: section.audience === 'team' && isTeamFriday(section.date) ? await completedByDay(db, [], section.timezone, section.date) : null,
-      weekTasks: section.audience === 'team' && isTeamFriday(section.date) ? [] : null,
-      dayHours: section.audience === 'team' && !isTeamFriday(section.date) ? dayHourCounts([]) : null,
-      dayTasks: section.audience === 'team' && !isTeamFriday(section.date) ? [] : null,
+      weekColumns: section.audience === 'team' && isTeamWeekReport(section.date) ? await completedByDay(db, [], section.timezone, section.date) : null,
+      weekTasks: section.audience === 'team' && isTeamWeekReport(section.date) ? [] : null,
+      dayHours: section.audience === 'team' && !isTeamWeekReport(section.date) ? dayHourCounts([]) : null,
+      dayTasks: section.audience === 'team' && !isTeamWeekReport(section.date) ? [] : null,
       dayMembers: [],
-      portraits: section.audience === 'team' ? new Map() : null,
+      attention: section.audience === 'team' ? emptyTeamAttention() : null,
     };
   }
   const rows = await sql<ProjectRow>`
@@ -799,7 +898,7 @@ async function projectFacts(
     .filter((event) => event.type === EVENT_TYPES.TASK_CANCELLED && event.actorId !== TASK_CANCEL_SYSTEM_ACTOR)
     .map((event) => event.actorId);
   const names = await namesOf(db, [...new Set([...tasks.map((task) => task.assignee_id), ...cancellers])]);
-  const week = section.audience === 'team' && isTeamFriday(section.date);
+  const week = section.audience === 'team' && isTeamWeekReport(section.date);
   const dailyTeam = section.audience === 'team' && !week;
   const taskIds = tasks.map((task) => task.id);
   const declared = week || dailyTeam ? await declaredMarks(db, taskIds) : [];
@@ -807,7 +906,7 @@ async function projectFacts(
   const leads = week || dailyTeam ? await leadKeys(db, keptIds) : new Set<string>();
   const members = dailyTeam || week ? await memberRows(db, keptIds) : [];
   const repositoryIds = [...new Set(keptRows.map((row) => row.repository_id).filter((id): id is string => id !== null))];
-  const repositories = await repositoriesOf(db, repositoryIds, section.periodStart, section.periodEnd);
+  const repositories = await repositoriesOf(db, repositoryIds, section.periodStart, section.periodEnd, now);
   const periodStart = new Date(section.periodStart);
   const periodEnd = new Date(section.periodEnd);
   const backlogs = await backlogsByRepository(db, repositoryIds, periodStart, periodEnd);
@@ -862,10 +961,19 @@ async function projectFacts(
         title: task.title,
         assigneeId: assignee.get(task.key) ?? '',
       })),
-      planned: current.planned.map((task) => ({ title: task.title, assigneeName: task.assigneeName })),
       reasons: current.reasons.map((reason) => ({ text: reason.text })),
       divergence: divergence.has(ref.id),
       repository: repositoryId === null ? null : (repositories.get(repositoryId) ?? null),
+      ...commandProjectCounts(ownTasks.map((task) => task.status)),
+      done: doneInPeriod(
+        ownTasks,
+        events
+          .filter((event) => event.type === EVENT_TYPES.TASK_CONFIRMED)
+          .map((event) => ({ taskId: event.taskId, at: event.at })),
+        periodStart,
+        periodEnd,
+      ),
+      activity: activityOf(ownTasks, events, now),
     };
   });
   const dailyTasks = dailyTeam
@@ -883,11 +991,100 @@ async function projectFacts(
     dayHours: dailyTasks === null ? null : dayHourCounts(dailyTasks.flatMap((task) => [...task.actionHours])),
     dayTasks: dailyTasks,
     dayMembers: members.map((member) => member.name),
-    portraits:
-      week || dailyTeam
-        ? await portraitsByName(db, [...new Set([...tasks.map((task) => task.assignee_id), ...members.map((member) => member.userId)])])
+    attention:
+      dailyTeam || week
+        ? await loadTeamAttention(
+            db,
+            refs.map((ref) => {
+              const row = rows.rows.find((item) => item.id === ref.id);
+              return {
+                id: ref.id,
+                name: row?.name ?? '',
+                timezone: row?.timezone ?? 'UTC',
+                repositoryId: row?.repository_id ?? null,
+              };
+            }),
+            tasks,
+            week ? weekDayDates(section.date) : [section.date],
+            now,
+          )
         : null,
   };
+}
+
+async function attentionMembers(db: Kysely<Database>, projectIds: readonly string[]): Promise<AttentionMember[]> {
+  if (projectIds.length === 0) return [];
+  const found = await sql<{
+    project_id: string;
+    user_id: string;
+    name: string;
+    github_login: string | null;
+    origin_login: string | null;
+    topic_id: string | null;
+  }>`
+    SELECT pm.project_id::text AS project_id, u.id::text AS user_id, u.name AS name, u.github_login, u.origin_login, pm.topic_id::text AS topic_id
+    FROM project_members pm
+    JOIN users u ON u.id = pm.user_id
+    WHERE pm.project_id IN (${sql.join(projectIds.map((id) => sql`${id}::uuid`))})
+    ORDER BY u.name
+  `.execute(db);
+  return found.rows.flatMap((row) => {
+    const name = row.name.trim();
+    if (name.length === 0) return [];
+    return [{
+      projectId: row.project_id,
+      userId: row.user_id,
+      name,
+      githubLogin: row.github_login,
+      originLogin: row.origin_login,
+      topic: row.topic_id !== null && /^[1-9]\d*$/.test(row.topic_id),
+    }];
+  });
+}
+
+async function loadTeamAttention(
+  db: Kysely<Database>,
+  projects: readonly { id: string; name: string; timezone: string; repositoryId: string | null }[],
+  tasks: readonly TaskRow[],
+  dates: readonly string[],
+  now: Date,
+): Promise<TeamAttentionSignals> {
+  const divergentProjectIds = await projectsDiverging(projects, dates, (projectId, date, timezone) =>
+    loadCanvasDivergence(db, projectId, date, timezone),
+  );
+  const stallLines: {
+    projectId: string;
+    repositoryId: string;
+    pullRequestNumber: number;
+    authorLogin: string;
+    ciRed: boolean;
+  }[] = [];
+  const stallDays = new Map<string, number>();
+  if (projects.some((project) => project.repositoryId !== null)) {
+    const stall = await readRepositoryStall(db, now);
+    const ids = new Set(projects.map((project) => project.id));
+    for (const line of stall.lines) {
+      if (line.kind !== STALL_LINE_PULL_REQUEST || !ids.has(line.projectId)) continue;
+      stallLines.push({
+        projectId: line.projectId,
+        repositoryId: line.repositoryId,
+        pullRequestNumber: line.pullRequestNumber,
+        authorLogin: line.authorLogin,
+        ciRed: line.ciRed,
+      });
+    }
+    for (const notice of stall.notices) {
+      stallDays.set(`${notice.repositoryId}\n${String(notice.pullRequestNumber)}`, notice.days);
+    }
+  }
+  return teamAttentionSignals({
+    projects,
+    members: await attentionMembers(db, projects.map((project) => project.id)),
+    tasks: tasks.map((task) => ({ projectId: task.project_id, assigneeId: task.assignee_id, status: task.status })),
+    stallLines,
+    stallDays,
+    divergentProjectIds,
+  });
 }
 
 async function memberRows(db: Kysely<Database>, projectIds: readonly string[]): Promise<{ userId: string; name: string }[]> {
@@ -902,37 +1099,6 @@ async function memberRows(db: Kysely<Database>, projectIds: readonly string[]): 
     const name = row.name.trim();
     return name.length === 0 ? [] : [{ userId: row.user_id, name }];
   });
-}
-
-async function portraitsByName(db: Kysely<Database>, userIds: readonly string[]): Promise<Map<string, string>> {
-  const portraits = new Map<string, string>();
-  if (userIds.length === 0) return portraits;
-  const found = await sql<{ name: string; telegram_user_id: string }>`
-    SELECT name, telegram_user_id::text AS telegram_user_id
-    FROM users
-    WHERE id IN (${sql.join(userIds.map((id) => sql`${id}::uuid`))})
-  `.execute(db);
-  for (const row of found.rows) {
-    const name = row.name.trim();
-    const telegramUserId = row.telegram_user_id.trim();
-    if (name.length === 0 || telegramUserId.length === 0) continue;
-    portraits.set(name, telegramUserId);
-  }
-  return portraits;
-}
-
-async function avatarSources(
-  portraits: ReadonlyMap<string, string>,
-  profilePhoto: ReportProfilePhoto | undefined,
-): Promise<Map<string, string>> {
-  const avatars = new Map<string, string>();
-  if (profilePhoto === undefined) return avatars;
-  for (const [name, telegramUserId] of portraits) {
-    const bytes = await profilePhoto(telegramUserId).catch(() => null);
-    if (bytes === null) continue;
-    avatars.set(name, pictureDataUrl(bytes));
-  }
-  return avatars;
 }
 
 function dayTaskFacts(
@@ -981,10 +1147,13 @@ function dayTaskFacts(
       let lastCheck: Date | null = null;
       for (const event of own) {
         if (event.type === EVENT_TYPES.TASK_CREATED) {
-          created = during(event.at, periodStart, periodEnd);
-          if (created) acted = true;
-          const hour = tempoHour(event.type, event.at, periodStart, periodEnd, zone);
-          if (hour !== null) hours.push(hour);
+          const mine = creationCountsForAssignee(event.actorId, task.assignee_id);
+          created = mine && during(event.at, periodStart, periodEnd);
+          if (mine && created) acted = true;
+          if (mine) {
+            const hour = tempoHour(event.type, event.at, periodStart, periodEnd, zone);
+            if (hour !== null) hours.push(hour);
+          }
           continue;
         }
         const next = STATUS_EVENT[event.type];
@@ -1009,6 +1178,11 @@ function dayTaskFacts(
         if (hour !== null) hours.push(hour);
       }
       const blocked = enteredBlocked && statusAtStart !== TASK_STATUS_BLOCKED;
+      let statusEntered = instantOf(task.created_at);
+      for (const event of own) {
+        const next = STATUS_EVENT[event.type];
+        if (next === task.status && event.at.getTime() <= now.getTime()) statusEntered = event.at;
+      }
       const lead = leads.has(`${ref.id}:${task.assignee_id}`);
       const waiting = !lead && task.status === TASK_STATUS_REVIEW && lastCheck !== null ? now.getTime() - lastCheck.getTime() : null;
       const reason = task.status === TASK_STATUS_BLOCKED ? (blockReason.get(task.id)?.trim() ?? '') : '';
@@ -1027,7 +1201,26 @@ function dayTaskFacts(
         checkedAt,
         openWait: waiting !== null && waiting >= 0 ? waiting : null,
         lead,
+        statusDay: statusAttentionDay(task.status, statusEntered, now, projectZone),
       });
+      for (const credit of creditedCreations(own, task.assignee_id, names, periodStart, periodEnd, zone)) {
+        facts.push({
+          project,
+          assignee: credit.name,
+          title: '',
+          status: '',
+          day: 1,
+          reason: null,
+          created: true,
+          confirmed: false,
+          blocked: false,
+          actionHours: credit.hour === null ? [] : [credit.hour],
+          acted: true,
+          checkedAt: null,
+          openWait: null,
+          lead: leads.has(`${ref.id}:${credit.actorId}`),
+        });
+      }
     }
   }
   return facts;
@@ -1077,6 +1270,20 @@ function pictureStamp(pictures: readonly Buffer[]): string {
   const hash = createHash('sha256');
   for (const picture of pictures) hash.update(picture);
   return hash.digest('hex');
+}
+
+function deliveryStamp(delivery: { pictures: readonly Buffer[]; middle: readonly unknown[] }): string {
+  if (delivery.pictures.length > 0) return pictureStamp(delivery.pictures);
+  const hash = createHash('sha256');
+  hash.update(JSON.stringify(delivery.middle));
+  return hash.digest('hex');
+}
+
+function teamCard(
+  delivery: { pictures: readonly Buffer[]; middle: readonly unknown[] } | undefined,
+): delivery is { pictures: readonly Buffer[]; middle: readonly unknown[] } {
+  if (delivery === undefined) return false;
+  return delivery.pictures.length > 0 || delivery.middle.length > 0;
 }
 
 export interface LivingReport {
@@ -1220,30 +1427,28 @@ async function placeLivingEdit(
   pictureMemory.set(pictureMemoryKey(input.chatId, input.reportDate), { stamp: input.stamp, frames: input.frames, paintedAt: now });
 }
 
-/** Командный суточный отчёт: шапка, люди и репозитории картинкой. Личный остаётся текстом. */
-async function teamDelivery(
-  documents: readonly ReportDocument[],
-  nowMs: number,
-  profilePhoto: ReportProfilePhoto | undefined,
-): Promise<{ pictures: Buffer[]; middle: unknown[] } | undefined> {
+/** Командный отчёт: таблицы сообщения, как у личного канваса. Личный остаётся текстом. */
+async function teamDelivery(documents: readonly ReportDocument[]): Promise<{ pictures: Buffer[]; middle: unknown[] } | undefined> {
   if (!documents.some((document) => document.audience === 'team')) return undefined;
-  const pictures: Buffer[] = [];
   const middle: unknown[] = [];
   for (const document of documents) {
     if (document.audience !== 'team') continue;
+    const signals = attentionSignalsOf.get(document);
     if (document.weekColumns !== undefined) {
-      const painted = await paintWeekReport(
-        weekReportCard({ ...document, monday: teamPeriodOpening(document.date), friday: document.date, columns: document.weekColumns }),
-        weekPeople({
-          days: weekDayDates(document.date),
-          projects: document.projects.map((project) => project.name),
-          tasks: weekTasksOf.get(document) ?? [],
-          avatars: await avatarSources(portraitsOf.get(document) ?? new Map(), profilePhoto),
-        }),
-        nowMs,
-      );
-      if (painted === null) return undefined;
-      pictures.push(...painted);
+      const days = weekDayDates(document.date);
+      const monday = days[0];
+      const friday = days[days.length - 1];
+      if (monday === undefined || friday === undefined) {
+        throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'неделя отчёта не дошла до пятницы');
+      }
+      const card = weekReportCard({ ...document, monday, friday, columns: document.weekColumns });
+      const people = weekPeople({
+        days,
+        projects: document.projects.map((project) => project.name),
+        tasks: weekTasksOf.get(document) ?? [],
+        ...(signals === undefined ? {} : { signals }),
+      });
+      middle.push(...weeklyReportBlocks(card, people));
       continue;
     }
     const card = teamReportCard({
@@ -1258,14 +1463,12 @@ async function teamDelivery(
             projects: document.projects.map((project) => project.name),
             tasks: facts.tasks,
             members: facts.members,
-            avatars: await avatarSources(portraitsOf.get(document) ?? new Map(), profilePhoto),
+            ...(signals === undefined ? {} : { signals }),
           });
-    const painted = await paintTeamReport(card, people, nowMs);
-    if (painted === null) return undefined;
-    pictures.push(...painted);
+    middle.push(...dailyReportBlocks(card, people));
   }
-  if (pictures.length === 0 && middle.length === 0) return undefined;
-  return { pictures, middle };
+  if (middle.length === 0) return undefined;
+  return { pictures: [], middle };
 }
 
 /** `/report` в личке или в группе. Текст — проекция фактов, повтор ключа молчит. */
@@ -1274,7 +1477,6 @@ export function createReportCommands(
   logger: Logger,
   clock: Clock,
   render: ReportRenderer,
-  profilePhoto?: ReportProfilePhoto,
   editor?: TeamReportEditor,
 ): ReportCommands {
   return {
@@ -1326,8 +1528,8 @@ export function createReportCommands(
       if (decideLivingMove('team', living !== null) === 'edit') {
         if (living === null || editor === undefined) return null;
         const documents = await documentsOf(db, command.sections, now);
-        const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
-        if (delivery !== undefined && delivery.pictures.length > 0) {
+        const delivery = await teamDelivery(documents);
+        if (teamCard(delivery)) {
           await placeLivingEdit(db, logger, now, {
             living,
             message: messageOf(command.telegramChatId, command.topicId, render(documents), delivery),
@@ -1336,7 +1538,7 @@ export function createReportCommands(
             cause: input.idempotencyKey,
             causationId: null,
             editor,
-            stamp: pictureStamp(delivery.pictures),
+            stamp: deliveryStamp(delivery),
             frames: delivery.pictures.length,
           });
         }
@@ -1345,7 +1547,7 @@ export function createReportCommands(
       const documents = await documentsOf(db, command.sections, now);
       const applied = await commitReport(db, logger, now, command);
       if (!applied) return null;
-      const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+      const delivery = await teamDelivery(documents);
       return messageOf(
         command.telegramChatId,
         command.topicId,
@@ -1362,8 +1564,8 @@ function liveMark(
   reportDate: string,
   delivery: { pictures: Buffer[]; middle: unknown[] } | undefined,
 ): ReportMessage['live'] | undefined {
-  if (delivery === undefined || delivery.pictures.length === 0 || reportDate.length === 0) return undefined;
-  return { chatId, reportDate, frames: delivery.pictures.length, stamp: pictureStamp(delivery.pictures) };
+  if (!teamCard(delivery) || reportDate.length === 0 || delivery === undefined) return undefined;
+  return { chatId, reportDate, frames: delivery.pictures.length, stamp: deliveryStamp(delivery) };
 }
 
 interface SlotRow {
@@ -1384,7 +1586,6 @@ export async function deliverDueReports(
   now: Date,
   render: ReportRenderer,
   send: ReportSender,
-  profilePhoto?: ReportProfilePhoto,
   editor?: TeamReportEditor,
 ): Promise<void> {
   const slots = await sql<SlotRow>`
@@ -1422,10 +1623,14 @@ export async function deliverDueReports(
               db,
               decision.telegramChatId,
               decision.topicId,
-              previousLocalDate(decision.date, slot.timezone),
+              earlierOther.reportDate,
               slot.timezone,
             );
-      const carry = teamCardCarry(earlierOther !== null, heard);
+      const carry = teamCardCarry(
+        earlierOther !== null,
+        heard,
+        earlierOther !== null && weekCardStays(earlierOther.reportDate, decision.date),
+      );
       const documents = await documentsOf(
         db,
         [
@@ -1458,7 +1663,7 @@ export async function deliverDueReports(
       if (!applied) continue;
       sent.add(decision.idempotencyKey);
       try {
-        const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
+        const delivery = await teamDelivery(documents);
         const message = messageOf(
           decision.telegramChatId,
           decision.topicId,
@@ -1466,7 +1671,7 @@ export async function deliverDueReports(
           delivery,
           liveMark(decision.chatId, decision.date, delivery),
         );
-        if (living !== null && editor !== undefined && delivery !== undefined && delivery.pictures.length > 0) {
+        if (living !== null && editor !== undefined && teamCard(delivery)) {
           const sentId = await scheduledEventId(db, decision.idempotencyKey);
           await placeLivingEdit(db, logger, now, {
             living,
@@ -1476,7 +1681,7 @@ export async function deliverDueReports(
             cause: sentId ?? decision.idempotencyKey,
             causationId: sentId,
             editor,
-            stamp: pictureStamp(delivery.pictures),
+            stamp: deliveryStamp(delivery),
             frames: delivery.pictures.length,
           });
           continue;
@@ -1490,13 +1695,14 @@ export async function deliverDueReports(
             topicId: decision.topicId,
             messageId: outcome.messageId,
             frames,
-            stamp: frames > 0 && delivery !== undefined ? pictureStamp(delivery.pictures) : `text:${decision.date}`,
+            stamp: teamCard(delivery) ? deliveryStamp(delivery) : `text:${decision.date}`,
           });
           continue;
         }
         if (carry === 'repost' && earlierOther !== null && editor !== undefined) {
           await editor.discard(decision.telegramChatId, earlierOther.messageId);
         }
+        // post и follow ставят новое сообщение. follow оставляет недельную карточку.
         const messageId = await send(message);
         if (typeof messageId === 'number') {
           const kept = await rememberPosted(db, logger, now, {
@@ -1560,7 +1766,6 @@ export async function redrawOpenTeamReport(
   causationId: string | null,
   render: ReportRenderer,
   editor: TeamReportEditor,
-  profilePhoto?: ReportProfilePhoto,
 ): Promise<void> {
   const slot = await sql<SlotRow>`
     SELECT id::text AS id, telegram_chat_id, timezone, daily_cron, reports_topic_id FROM chats WHERE id = ${chatId}::uuid
@@ -1587,8 +1792,8 @@ export async function redrawOpenTeamReport(
     ],
     now,
   );
-  const delivery = await teamDelivery(documents, now.getTime(), profilePhoto);
-  if (delivery === undefined || delivery.pictures.length === 0) return;
+  const delivery = await teamDelivery(documents);
+  if (!teamCard(delivery)) return;
   const telegramChatId = asText(row.telegram_chat_id, 'telegram_chat_id');
   await placeLivingEdit(db, logger, now, {
     living,
@@ -1598,7 +1803,7 @@ export async function redrawOpenTeamReport(
     cause,
     causationId,
     editor,
-    stamp: pictureStamp(delivery.pictures),
+    stamp: deliveryStamp(delivery),
     frames: delivery.pictures.length,
   });
 }

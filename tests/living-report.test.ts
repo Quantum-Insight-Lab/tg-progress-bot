@@ -12,6 +12,7 @@ import {
   reportFrameFits,
   reportPictureHeld,
   teamCardCarry,
+  weekCardStays,
 } from '../src/domain/projects/living-report.ts';
 import { EVENT_TYPES, type EventJournal, type EventRow } from '../src/events/index.ts';
 import { teamReportWindows } from '../src/infrastructure/zoned-day.ts';
@@ -138,13 +139,16 @@ describe('живая карточка командного отчёта', () => 
     expect(livingReportOpen('2026-10-15', fridayMidnight.date)).toBe(false);
   });
 
-  it('R-1231 пятница жива до полуночи понедельника, выходные по расписанию молчат', () => {
+  it('R-1302 суббота жива до полуночи понедельника, воскресенье по расписанию молчит', () => {
     const saturday = teamReportWindows(new Date('2026-10-17T04:35:14.014Z'))('+420');
-    expect(saturday.date).toBe('2026-10-16');
-    expect(livingReportOpen('2026-10-16', saturday.date)).toBe(true);
+    expect(saturday.date).toBe('2026-10-17');
+    expect(livingReportOpen('2026-10-17', saturday.date)).toBe(true);
+    const sunday = teamReportWindows(new Date('2026-10-18T04:00:00.000Z'))('+420');
+    expect(sunday.date).toBe('2026-10-17');
+    expect(livingReportOpen('2026-10-17', sunday.date)).toBe(true);
     const mondayMidnight = teamReportWindows(new Date('2026-10-18T17:00:00.000Z'))('+420');
     expect(mondayMidnight.date).toBe('2026-10-19');
-    expect(livingReportOpen('2026-10-16', mondayMidnight.date)).toBe(false);
+    expect(livingReportOpen('2026-10-17', mondayMidnight.date)).toBe(false);
     const slot = {
       chatId: CHAT,
       telegramChatId: '-100',
@@ -152,8 +156,8 @@ describe('живая карточка командного отчёта', () => 
       dailyTime: '18:00',
       reportsTopicId: 108,
     };
-    const sent = new Set([scheduledReportKey(CHAT, '2026-10-16')]);
-    expect(scheduledReport(slot, [], new Date('2026-10-17T11:00:00.000Z'), sent, teamReportWindows(new Date('2026-10-17T11:00:00.000Z')))).toBeNull();
+    const sent = new Set([scheduledReportKey(CHAT, '2026-10-17')]);
+    expect(scheduledReport(slot, [], new Date('2026-10-18T11:00:00.000Z'), sent, teamReportWindows(new Date('2026-10-18T11:00:00.000Z')))).toBeNull();
   });
 
   it('R-1263 тихий топик оставляет карточку, переписка ставит её снова', () => {
@@ -161,6 +165,10 @@ describe('живая карточка командного отчёта', () => 
     expect(teamCardCarry(false, true)).toBe('post');
     expect(teamCardCarry(true, false)).toBe('roll');
     expect(teamCardCarry(true, true)).toBe('repost');
+    expect(weekCardStays('2026-11-14', '2026-11-16')).toBe(true);
+    expect(weekCardStays('2026-11-16', '2026-11-17')).toBe(false);
+    expect(teamCardCarry(true, true, true)).toBe('follow');
+    expect(teamCardCarry(true, false, true)).toBe('follow');
   });
 
   it('R-1232 карточку будят факты отчёта, не речь, не CI и не пустая сверка', () => {

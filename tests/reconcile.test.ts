@@ -224,6 +224,7 @@ describe('сверка пропущенной доставки', () => {
           mergedAt: null,
           mergedByLogin: null,
           headBranch: 'feature',
+          baseBranch: 'main',
         },
       ],
       commits: [{ sha: 'ABC', message: 'Сделано', authorLogin: 'ada', createdAt: inside }],

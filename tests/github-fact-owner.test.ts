@@ -84,6 +84,32 @@ describe('принадлежность факта GitHub', () => {
     ]);
   });
 
+  it('INV-13 R-1372 одна почта у двоих в проекте никому не клеится, в разных проектах клеится каждому', () => {
+    const mail = 'jane@acme.dev';
+    const shared = ownGithubFacts(
+      [pullRequest(mail)],
+      projects,
+      [
+        { projectId: projectA, userId: adaId, githubLogin: null, originLogin: mail },
+        { projectId: projectA, userId: graceId, githubLogin: null, originLogin: mail },
+      ],
+    );
+    expect(shared.lines).toEqual([]);
+    expect(shared.mirrorAuthors).toEqual([{ kind: GITHUB_FACT_PULL_REQUEST, repositoryId: repo, key: '12', login: mail }]);
+    const apart = ownGithubFacts(
+      [pullRequest(mail)],
+      projects,
+      [
+        { projectId: projectA, userId: adaId, githubLogin: null, originLogin: mail },
+        { projectId: projectB, userId: graceId, githubLogin: null, originLogin: mail },
+      ],
+    );
+    expect(apart.lines.map((line) => ({ projectId: line.projectId, userId: line.userId }))).toEqual([
+      { projectId: projectA, userId: adaId },
+      { projectId: projectB, userId: graceId },
+    ]);
+  });
+
   it('INV-13 смена логина снимает сопоставление, автор остаётся в зеркале', () => {
     const before = ownGithubFacts([pullRequest('ada')], projects, [ada(projectA)]);
     expect(before.lines.map((line) => line.projectId)).toEqual([projectA]);

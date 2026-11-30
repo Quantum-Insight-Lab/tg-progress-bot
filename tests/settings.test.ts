@@ -537,11 +537,11 @@ describe('INV-24 сутки и застой по таймзоне проекта
   });
 
   it('INV-24 смена таймзоны не переписывает канвас; новые сутки и новый застой считаются по новой зоне', async () => {
-    const earlier = new Date('2026-09-27T20:00:00.000Z');
-    const later = new Date('2026-09-29T22:00:00.000Z');
+    const earlier = new Date('2026-09-28T20:00:00.000Z');
+    const later = new Date('2026-09-30T22:00:00.000Z');
     const sentCanvasDate = projectCalendarDate(later, 'Europe/Moscow');
-    expect(sentCanvasDate).toBe('2026-09-30');
-    expect(projectCalendarDate(later, 'Etc/UTC')).toBe('2026-09-29');
+    expect(sentCanvasDate).toBe('2026-10-01');
+    expect(projectCalendarDate(later, 'Etc/UTC')).toBe('2026-09-30');
     expect(projectDaysBetween(earlier, later, 'Europe/Moscow')).toBe(STALE_DAYS);
     expect(projectDaysBetween(earlier, later, 'Etc/UTC')).toBe(STALE_DAYS - 1);
     expect(staleByProjectZone(earlier, later, 'Europe/Moscow')).toBe(true);
@@ -591,7 +591,7 @@ describe('INV-24 сутки и застой по таймзоне проекта
     `.execute(fixture.db);
     expect(topicsAfter.rows).toEqual(topics.rows);
     expect(await canvasEvents(fixture.db)).toBe(0);
-    expect(projectCalendarDate(later, alpha.timezone)).toBe('2026-09-29');
+    expect(projectCalendarDate(later, alpha.timezone)).toBe('2026-09-30');
     expect(projectCalendarDate(later, alpha.timezone)).not.toBe(sentCanvasDate);
     expect(staleByProjectZone(earlier, later, alpha.timezone)).toBe(false);
     expect(staleByProjectZone(earlier, later, 'Europe/Moscow')).toBe(true);

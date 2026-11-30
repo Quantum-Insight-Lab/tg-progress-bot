@@ -540,7 +540,7 @@ describe('R-1260 R-1263 карточка в час рассылки', () => {
     await deliverDueReports(quiet.db, silentLogger, atHour, renderReportDocuments, async () => {
       sent.push(1);
       return 501;
-    }, undefined, editorOf(edits, discards));
+    }, editorOf(edits, discards));
     expect(sent).toEqual([]);
     expect(discards).toEqual([]);
     expect(edits).toEqual([77]);
@@ -567,10 +567,63 @@ describe('R-1260 R-1263 карточка в час рассылки', () => {
     await deliverDueReports(loud.db, silentLogger, atHour, renderReportDocuments, async () => {
       againSent.push(1);
       return 88;
-    }, undefined, editorOf(againEdits, againDiscards));
+    }, editorOf(againEdits, againDiscards));
     expect(againEdits).toEqual([]);
     expect(againDiscards).toEqual([77]);
     expect(againSent).toEqual([1]);
     expect((await findLivingReport(loud.db, loudChat, '2026-10-20'))?.messageId).toBe(88);
+  });
+
+  it('R-1351 в понедельник суточная встаёт следом, недельная остаётся', async () => {
+    const monday = new Date('2026-11-15T17:00:00.000Z');
+    const quiet = await seed(true);
+    opened.push(quiet);
+    await placeSchedule(quiet.db, '+420', '00:00', reportsTopicId);
+    const quietChat = await chatIdOf(quiet.db);
+    await publishReportPosted(createEventJournal(quiet.db, silentLogger), {
+      chatId: quietChat,
+      topicId: reportsTopicId,
+      reportDate: '2026-11-14',
+      messageId: 2773,
+      occurredAt: new Date('2026-11-13T17:00:00.000Z'),
+    });
+    const quietEdits: number[] = [];
+    const quietDiscards: number[] = [];
+    const quietSent: number[] = [];
+    await deliverDueReports(quiet.db, silentLogger, monday, renderReportDocuments, async () => {
+      quietSent.push(1);
+      return 2801;
+    }, editorOf(quietEdits, quietDiscards));
+    expect(quietEdits).toEqual([]);
+    expect(quietDiscards).toEqual([]);
+    expect(quietSent).toEqual([1]);
+    expect((await findLivingReport(quiet.db, quietChat, '2026-11-16'))?.messageId).toBe(2801);
+
+    const loud = await seed(true);
+    opened.push(loud);
+    await placeSchedule(loud.db, '+420', '00:00', reportsTopicId);
+    const loudChat = await chatIdOf(loud.db);
+    await publishReportPosted(createEventJournal(loud.db, silentLogger), {
+      chatId: loudChat,
+      topicId: reportsTopicId,
+      reportDate: '2026-11-14',
+      messageId: 2773,
+      occurredAt: new Date('2026-11-13T17:00:00.000Z'),
+    });
+    await sql`
+      INSERT INTO topic_speech (telegram_chat_id, topic_id, spoken_at)
+      VALUES (${telegramChatId}::bigint, ${reportsTopicId}, ${'2026-11-14T10:06:00.000Z'}::timestamptz)
+    `.execute(loud.db);
+    const edits: number[] = [];
+    const discards: number[] = [];
+    const sent: number[] = [];
+    await deliverDueReports(loud.db, silentLogger, monday, renderReportDocuments, async () => {
+      sent.push(1);
+      return 2800;
+    }, editorOf(edits, discards));
+    expect(edits).toEqual([]);
+    expect(discards).toEqual([]);
+    expect(sent).toEqual([1]);
+    expect((await findLivingReport(loud.db, loudChat, '2026-11-16'))?.messageId).toBe(2800);
   });
 });

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Kysely } from 'kysely';
+import { BACKLOG_TAIL_DAYS } from '../config/constants.ts';
 import {
+  backlogTailShift,
   dueSnapshots,
   progressDynamics,
   publishProgressSnapshot,
@@ -8,6 +10,8 @@ import {
   type SnapshotDecision,
   type SnapshotProject,
 } from '../domain/progress/snapshot.ts';
+import type { BacklogShare } from '../domain/progress/backlog-share.ts';
+import { shiftCalendarDate } from '../domain/shared/project-time.ts';
 import { EVENT_TYPES } from '../events/index.ts';
 import type { Logger } from '../domain/shared/logger.ts';
 import type { Database } from './database.ts';
@@ -91,6 +95,7 @@ async function publishOne(
               id: row.id,
               project_id: row.projectId,
               progress: row.progress,
+              remaining: row.remaining,
               created_at: row.createdAt,
             })
             .execute();
@@ -155,4 +160,42 @@ export async function loadProgressDynamics(db: Kysely<Database>, projectId: stri
       progress: ratioOf(row.progress),
     })),
   );
+}
+
+function missingTailStore(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : '';
+  return message.includes('does not exist') && (message.includes('remaining') || message.includes('progress_snapshots'));
+}
+
+/** Остаток снимка на календарную дату. Нет строки или старый снимок без остатка — пусто. */
+export async function loadSnapshotRemaining(db: Kysely<Database>, projectId: string, date: string): Promise<number | null> {
+  try {
+    const found = await sql<{ remaining: number | string | null }>`
+      SELECT progress_snapshots.remaining AS remaining
+      FROM progress_snapshots
+      JOIN events
+        ON events.subject_id = progress_snapshots.id::text
+       AND events.event_type = ${EVENT_TYPES.PROGRESS_SNAPSHOT_TAKEN}
+      WHERE progress_snapshots.project_id = ${projectId}::uuid
+        AND events.payload->>'date' = ${date}
+      LIMIT 1
+    `.execute(db);
+    return ratioOf(found.rows[0]?.remaining ?? null);
+  } catch (error) {
+    if (missingTailStore(error)) return null;
+    throw error;
+  }
+}
+
+/** Сдвиг хвоста к дате канваса. Нет доли или нет снимка остатка на начало окна — пусто. */
+export async function loadBacklogTailShift(
+  db: Kysely<Database>,
+  projectId: string,
+  canvasDate: string,
+  share: BacklogShare | null,
+): Promise<number | null> {
+  if (share === null || share.ratio === null) return null;
+  const then = await loadSnapshotRemaining(db, projectId, shiftCalendarDate(canvasDate, -BACKLOG_TAIL_DAYS));
+  if (then === null) return null;
+  return backlogTailShift(share.remaining, then);
 }

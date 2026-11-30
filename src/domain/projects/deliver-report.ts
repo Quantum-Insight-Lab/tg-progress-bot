@@ -1,6 +1,6 @@
 import { emit, EVENT_TYPES, type EventJournal } from '../../events/index.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
-import { projectClock, teamReportFriday } from '../shared/project-time.ts';
+import { projectClock, teamWeekCardDate } from '../shared/project-time.ts';
 import { defineDailyCron, defineReportsTopicId } from './chat.ts';
 import { LEAD_ROLE, MEMBER_ROLE, type ProjectRole } from './member.ts';
 
@@ -142,6 +142,10 @@ export interface ReportRepositoryFacts {
   ci: 'success' | 'failure' | 'cancelled' | 'other' | null;
   commits: number;
   mergedPullRequests: number;
+  /** Открытые pull request. Нет числа — ноль. */
+  openPullRequests?: number;
+  /** Текст «Движение». Пусто — прочерк. */
+  movement: string | null;
 }
 
 /** Доля на одну границу суток. Пустой `ratio` — числа нет, это не ноль. */
@@ -170,6 +174,10 @@ export interface ReportBacklogFacts {
   remainderAtEnd: ReportRemainderFact | null;
   closed: readonly ReportIssueFact[];
   openedNew: readonly ReportIssueFact[];
+  /** Сколько issues открыто за период, включая закрытые в том же окне. */
+  flowOpened: number;
+  /** Сколько issues закрыто за период, включая открытые в том же окне. */
+  flowClosed: number;
 }
 
 /** Доли нет: знаменатель пуст. */
@@ -183,6 +191,8 @@ export function emptyReportBacklog(): ReportBacklogFacts {
     remainderAtEnd: null,
     closed: [],
     openedNew: [],
+    flowOpened: 0,
+    flowClosed: 0,
   };
 }
 
@@ -197,10 +207,17 @@ export interface ReportProjectFacts {
   backlog: ReportBacklogFacts;
   now: readonly ReportNowFact[];
   next: readonly ReportNextFact[];
-  planned: readonly { title: string; assigneeName: string | null }[];
   reasons: readonly { text: string }[];
   divergence: boolean;
   repository: ReportRepositoryFacts | null;
+  /** Текущие задачи `DONE`. */
+  done?: number;
+  /** `IN_PROGRESS`, `BLOCKED` и `REVIEW`. */
+  inWork?: number;
+  /** Текущие задачи `PLANNED`. */
+  planned?: number;
+  /** Текст «Актив.». Пусто — прочерк. */
+  activity?: string | null;
 }
 
 /** Факты одного текста. Проекция печатает их и ничего не пересчитывает. */
@@ -217,6 +234,8 @@ export interface ReportDocument {
   weekColumns?: readonly number[];
   /** Действия команды по часам окна суток. Есть у командного отчёта пн–чт. */
   dayHours?: readonly number[];
+  /** Местное время пузыря, `ЧЧ:ММ`. */
+  clock?: string;
 }
 
 /** Куда уходит уже собранный текст. Картинки командного отчёта заменяют текст, не дополняют его. */
@@ -301,12 +320,12 @@ export function reportHourReached(now: Date, timezone: string, dailyTime: string
 
 /**
  * В эти сутки расписание ждёт свою карточку.
- * Суббота и воскресенье новую не шлют: дата остаётся пятницей, и ключ пятницы уже проверен.
+ * Воскресенье новую не шлёт: дата остаётся субботой, и ключ субботы уже проверен.
  */
 export function scheduledReportExpected(date: string): boolean {
   const day = calendarDay(date);
-  const friday = teamReportFriday(day);
-  return friday === null || friday === day;
+  const card = teamWeekCardDate(day);
+  return card === null || card === day;
 }
 
 /** Ключ рассылки: чат и календарный день группы. Повтор в те же сутки второй факт не пишет. */

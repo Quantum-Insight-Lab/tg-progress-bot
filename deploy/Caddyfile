@@ -6,6 +6,9 @@
 	handle /github/webhook {
 		reverse_proxy app:8080
 	}
+	handle /origin/webhook {
+		reverse_proxy app:8080
+	}
 	handle {
 		respond 404
 	}

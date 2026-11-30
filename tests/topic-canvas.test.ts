@@ -22,6 +22,9 @@ import { canvasDeliveryBlocks } from '../src/telegram/canvas-message.ts';
 import { prepareTopicCanvas } from '../src/telegram/canvas-fit.ts';
 import {
   ATTENTION_HEADING,
+  EMPTY_CANVAS_LINE,
+  REVIEW_WAIT_LINE,
+  topicCanvasEmpty,
   topicCanvasRows,
   topicDivergenceShown,
   topicTempoLine,
@@ -48,6 +51,7 @@ function project(patch: Partial<TopicProjectView> & Pick<TopicProjectView, 'proj
     divergence: false,
     defaultBranchCiRed: false,
     stalledPullRequests: [],
+    tailShift: null,
     ...patch,
   };
 }
@@ -121,20 +125,20 @@ describe('канвас топика', () => {
     expect(text).not.toMatch(/\d+ ПРОЕКТ/);
     expect(text).not.toContain('ПРОЕКТ:');
     expect(text).not.toContain('2026-');
-    expect(text).toContain('осталось 2');
-    expect(text).not.toContain('осталось 2 из');
+    expect(text).not.toContain('Движение');
+    expect(text).not.toContain('осталось 2');
+    expect(text).toContain('Комм.');
     expect(text).not.toContain('Сделано');
     expect(text).not.toContain('Без исполнителя');
     expect(text).toContain(ATTENTION_HEADING);
     expect(text).toContain('«нет доступа»');
-    expect(text).toContain('Собрать · progress-bot');
+    expect(text).toContain('Собрать · Максим');
     expect(text).not.toContain('milestone');
     expect(text).not.toContain('M8');
     expect(text).toContain('нет доступа');
     expect(text).not.toContain('🔴 нет доступа');
-    expect(text).toContain('Нет данных');
-    expect(text).toContain('80');
     expect(text).not.toContain('80%');
+    expect(text).not.toContain(JSON.stringify({ type: 'bold', text: '80' }));
     expect(text).toContain('🟥');
     expect(text).not.toContain('8️⃣');
     expect(text).toContain('progress-bot');
@@ -171,8 +175,8 @@ describe('канвас топика', () => {
     ];
     const spoken = textOf(topicCanvasRows(named, 1, true, 'Максим'));
     expect(spoken).toContain(ATTENTION_HEADING);
-    expect(spoken).toContain('«страшно»\nНачать по плану · conveyor');
-    expect(spoken).toContain('«нет данных»\nЖдать · fast-money-med');
+    expect(spoken).toContain('«страшно»\nНачать по плану · Максим');
+    expect(spoken).toContain('«нет данных»\nЖдать · Максим');
     expect(spoken).not.toContain('«  »');
     expect(spoken.indexOf('«страшно»')).toBeLessThan(spoken.indexOf('«нет данных»'));
     expect(boardHtml(named, 1, 'Максим', null)).not.toContain('страшно');
@@ -190,18 +194,20 @@ describe('канвас топика', () => {
     const text = textOf(rows);
     expect(text.indexOf('«страшно»')).toBeLessThan(text.indexOf('«PR #4 без движения, CI красный»'));
     expect(text.indexOf('«PR #4 без движения, CI красный»')).toBeLessThan(text.indexOf('«В репозитории есть движение, в задачах за сутки тишина»'));
-    expect(text).toContain('«PR #4 без движения, CI красный»\nconveyor');
-    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
+    expect(text).toContain('«PR #4 без движения, CI красный»\nconveyor · Максим');
+    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина» · conveyor');
     expect(text).not.toContain('conveyor: PR');
     expect(text).not.toContain('conveyor: В репозитории');
     expect(text).not.toContain('CI основной ветки красный');
     const attention = rows.find((row) => row.kind === 'attention-table');
     expect(attention?.kind).toBe('attention-table');
     if (attention?.kind === 'attention-table') {
-      expect(attention.rows[1]?.[0]?.pieces).toEqual([{ kind: 'text', text: '🔴' }]);
-      expect(attention.rows[1]?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'conveyor' });
-      expect(attention.rows.at(-1)?.[0]?.pieces).toEqual([{ kind: 'text', text: '🟡' }]);
-      expect(attention.rows.at(-1)?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'conveyor' });
+      expect(attention.rows[0]?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'Дни' });
+      expect(attention.rows[1]?.[0]?.pieces?.[0]).toEqual({ kind: 'text', text: '🔴 «страшно»' });
+      expect(attention.rows[1]?.[0]?.pieces).toContainEqual({ kind: 'bold', text: 'Максим' });
+      expect(attention.rows.at(-1)?.[0]?.pieces).toContainEqual({ kind: 'text', text: ' · ' });
+      expect(attention.rows.at(-1)?.[0]?.pieces).toContainEqual({ kind: 'bold', text: 'conveyor' });
+      expect(attention.rows.at(-1)?.[1]?.pieces).toContainEqual({ kind: 'text', text: '—' });
       expect(callbacks(rows).some((data) => data.startsWith('attention'))).toBe(false);
     }
     const prepared = prepareTopicCanvas(rows);
@@ -215,15 +221,59 @@ describe('канвас топика', () => {
     expect(tables.some((table) => table.includes('"text":"GitHub"'))).toBe(false);
     expect(JSON.stringify(blocks)).not.toContain('"type":"details"');
     expect(textOf(topicCanvasRows([project({ projectName: 'conveyor', tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }] })], 1, true, 'Максим'))).not.toContain(ATTENTION_HEADING);
+    const waiting = textOf(
+      topicCanvasRows(
+        [
+          project({
+            projectName: 'conveyor',
+            tasks: [{ number: 2, title: 'На проверке', status: TASK_STATUS_REVIEW, day: 4, priority: 'normal', projectId: alpha, reviewStale: true }],
+          }),
+        ],
+        1,
+        true,
+        'Максим',
+      ),
+    );
+    expect(waiting).toContain(`«${REVIEW_WAIT_LINE}»\nНа проверке · Максим`);
+    const freshReview = textOf(
+      topicCanvasRows(
+        [
+          project({
+            projectName: 'conveyor',
+            tasks: [{ number: 2, title: 'На проверке', status: TASK_STATUS_REVIEW, day: 1, priority: 'normal', projectId: alpha }],
+          }),
+        ],
+        1,
+        true,
+        'Максим',
+      ),
+    );
+    expect(freshReview).not.toContain(REVIEW_WAIT_LINE);
+    expect(freshReview).not.toContain(ATTENTION_HEADING);
   });
 
   it('R-1116 неизвестный CI — «Нет данных», без цветной точки', () => {
     const html = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
-    expect(html).toContain('Нет данных');
-    expect(html).not.toContain('milestone');
-    expect(html).not.toContain('GITHUB');
+    expect(html).not.toContain('Движение');
     expect(html).toContain('🟥');
-    expect(html).toContain('80');
+    const unknown = textOf(
+      topicCanvasRows(
+        [
+          project({
+            projectName: 'lab',
+            tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
+            github: { owner: 'org', name: 'lab', ci: null, openPullRequests: 0, commitsOnDay: 0, milestone: null },
+          }),
+        ],
+        0,
+        true,
+        'Максим',
+      ),
+    );
+    expect(unknown).toContain('Нет данных');
+    expect(unknown).not.toContain('🟩');
+    expect(unknown).not.toContain('🟥');
+    expect(html).not.toContain('Ост.');
     expect(html).not.toContain('80%');
     expect(html).not.toContain('CI основной ветки красный');
     expect(html).not.toContain('class="ci');
@@ -256,15 +306,17 @@ describe('канвас топика', () => {
     expect(board).toContain('dashed');
   });
 
-  it('R-1120 без задач на канвасе жёлтая строка пишется, событие сигнала не нужно', () => {
+  it('R-1120 без задач и плана своя жёлтая строка, событие сигнала не нужно', () => {
     const empty = project({ projectName: 'conveyor', share: null, github: null });
-    expect(topicDivergenceShown(empty)).toBe(true);
+    expect(topicDivergenceShown(empty)).toBe(false);
+    expect(topicCanvasEmpty(empty)).toBe(true);
     const yellow = textOf(topicCanvasRows([empty], 0, true, 'Максим'));
-    expect(yellow).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
+    expect(yellow).toContain(`«${EMPTY_CANVAS_LINE}»\nconveyor`);
+    expect(yellow).not.toContain('репозитории есть движение');
     expect(yellow).not.toContain('conveyor: В репозитории');
     expect(boardHtml([empty], 0, 'Максим', null)).not.toContain('репозитории есть движение');
-    expect(yellow).toContain('без репо');
-    expect(yellow).toContain('—');
+    expect(yellow).not.toContain('без репо');
+    expect(yellow).not.toContain('Движение');
     expect(yellow).not.toContain('репозиторий не подключён');
     const busy = project({
       projectName: 'progress-bot',
@@ -284,7 +336,8 @@ describe('канвас топика', () => {
     );
     const text = textOf(rows);
     expect(text).toContain('progress-bot');
-    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
+    expect(text).toContain(`«${EMPTY_CANVAS_LINE}»\nconveyor`);
+    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина» · sensor');
     expect(text).not.toContain('⬇️');
     const prepared = prepareTopicCanvas(rows);
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
@@ -366,10 +419,8 @@ describe('канвас топика', () => {
     const pictured = textOf(topicCanvasRows(projects, 0, true, 'Максим'));
     expect(pictured).toContain('«PR #138 без движения, CI красный»');
     expect(pictured).toContain('«В репозитории есть движение, в задачах за сутки тишина»');
-    expect(pictured).toContain('80');
-    expect(pictured).not.toContain('80%');
-    expect(pictured).toContain('🟥');
-    expect(pictured).toContain('Нет данных');
+    expect(pictured).not.toContain('Движение');
+    expect(pictured).not.toContain('Ост.');
     expect(pictured).not.toContain('GitHub');
     expect(pictured).not.toContain('M8');
     expect(pictured).not.toContain('Quantum-Insight-Lab');
@@ -519,7 +570,8 @@ describe('канвас топика', () => {
     });
     const tasksAt = delivered.indexOf(tasks as never);
     const raw = JSON.stringify(delivered.slice(tasksAt));
-    expect(raw).not.toContain('пусто');
+    expect(JSON.stringify(tasks)).not.toContain('пусто');
+    expect(raw).toContain(JSON.stringify({ type: 'bold', text: 'пусто' }));
     expect(raw).not.toContain('💊');
     expect(raw).not.toContain('План');
     expect(raw).not.toContain('подтвердить');
@@ -537,29 +589,69 @@ describe('канвас топика', () => {
     expect(rings).toContain('⚙️');
   });
 
+  it('R-1340 таблица проектов уходит, CI стоит в строке проекта', () => {
+    const grown = project({
+      projectName: 'conveyor',
+      movement: '2 дн.',
+      tasks: [{ number: 1, title: 'Собрать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: alpha }],
+      github: { owner: 'org', name: 'conveyor', ci: 'failure', openPullRequests: 1, commitsOnDay: 4, milestone: null },
+    });
+    const bare = project({
+      projectName: 'fast-money-med',
+      github: null,
+      movement: '2 дн.',
+      tasks: [{ number: 2, title: 'Ждать', status: TASK_STATUS_IN_PROGRESS, day: 1, priority: 'normal', projectId: beta }],
+    });
+    const prepared = prepareTopicCanvas(topicCanvasRows([grown, bare], 0, false, 'Максим'));
+    if (prepared.status !== 'ready') throw new Error('канвас не собрался');
+    const blocks = canvasDeliveryBlocks(prepared.message).blocks;
+    const tasks = blocks.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Задачи'));
+    const git = blocks.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Merged'));
+    const tasksRaw = JSON.stringify(tasks);
+    const gitRaw = JSON.stringify(git);
+    expect(tasksRaw).not.toContain('🟥');
+    expect(tasksRaw).not.toContain('—');
+    expect(tasksRaw).not.toContain('Движение');
+    expect(gitRaw).toContain('🟥');
+    expect(gitRaw).not.toContain('Движение');
+    expect(gitRaw).not.toContain('2 дн.');
+    expect(gitRaw).toContain('"text":"PR"');
+    expect(gitRaw).toContain('Merged');
+    expect(gitRaw).toContain('Комм.');
+    expect(gitRaw).not.toContain('fast-money-med');
+    expect(tasksRaw).toContain('fast-money-med');
+    expect(gitRaw).not.toContain('без репо');
+    expect(JSON.stringify(blocks)).not.toContain('Ост.');
+    expect(JSON.stringify(blocks)).not.toContain('7 дн.');
+  });
+
   it('R-1249 подвал — таблица вместо картинки GitHub', () => {
     const prepared = prepareTopicCanvas(topicCanvasRows(projects, 0, true, 'Максим'));
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
     const delivered = canvasDeliveryBlocks(prepared.message).blocks;
-    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Проекты'));
+    const table = delivered.find((block) => blockType(block) === 'table' && JSON.stringify(block).includes('Задачи'));
     const raw = JSON.stringify(delivered);
     expect(table).toMatchObject({ type: 'table', is_bordered: true, is_compact: true });
-    expect(raw).toContain('Проекты');
-    expect(raw).toContain('%');
-    expect(raw).toContain('PR');
+    expect(raw).toContain('"text":"Репо"');
+    expect(raw).not.toContain('"text":"Проект"');
+    expect(raw).not.toContain('Движение');
+    expect(raw).toContain('"text":"PR"');
+    expect(raw).toContain('Merged');
     expect(raw).toContain('Комм.');
+    expect(raw).not.toContain('Ост.');
+    expect(raw).not.toContain('7 дн.');
+    expect(raw).not.toContain('"text":"%"');
     expect(raw).toContain(JSON.stringify({ type: 'bold', text: 'progress-bot' }));
     expect(raw).not.toContain('"type":"heading"');
-    expect(raw).toContain('"type":"italic"');
-    expect(raw).toContain('осталось 2');
+    expect(raw).toContain(JSON.stringify({ type: 'bold', text: 'Максим' }));
+    expect(raw).toContain('"text":"Дни"');
+    expect(raw).not.toContain('осталось 2');
     expect(raw).toContain('"type":"marked"');
-    expect(raw).toContain(JSON.stringify({ type: 'bold', text: '80' }));
-    expect(raw).toContain(JSON.stringify({ type: 'bold', text: '%' }));
+    expect(raw).not.toContain(JSON.stringify({ type: 'bold', text: '80' }));
     expect(raw).not.toContain('80%');
     expect(raw).not.toContain('"style":"success"');
     expect(raw).toContain('🟥');
     expect(raw).not.toContain('8️⃣');
-    expect(raw).toContain('Нет данных');
     expect(raw).not.toContain('GitHub');
     expect(raw).not.toContain('% CI');
     expect(delivered.some((block) => blockType(block) === 'photo')).toBe(false);

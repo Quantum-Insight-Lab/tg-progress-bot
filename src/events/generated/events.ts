@@ -23,6 +23,7 @@ export const EVENT_TYPES = {
   DIVERGENCE_DETECTED: 'divergence.detected',
   USER_REGISTERED: 'user.registered',
   USER_GITHUB_LOGIN_SET: 'user.github_login_set',
+  USER_ORIGIN_LOGIN_SET: 'user.origin_login_set',
   PROJECT_CREATED: 'project.created',
   PROJECT_CHAT_BOUND: 'project.chat_bound',
   PROJECT_REPOSITORY_CONNECTED: 'project.repository_connected',
@@ -81,6 +82,7 @@ export const EVENT_VERSIONS = {
   'divergence.detected': 1,
   'user.registered': 1,
   'user.github_login_set': 1,
+  'user.origin_login_set': 1,
   'project.created': 1,
   'project.chat_bound': 1,
   'project.repository_connected': 1,
@@ -94,14 +96,14 @@ export const EVENT_VERSIONS = {
   'chat.schedule_cleared': 1,
   'access.denied': 1,
   'github.issue_changed': 1,
-  'github.pull_request_changed': 1,
+  'github.pull_request_changed': 2,
   'github.commits_pushed': 1,
   'github.workflow_completed': 1,
   'github.milestone_changed': 1,
   'github.issue_links_changed': 1,
   'github.reconciled': 1,
   'repo.pr_stalled': 1,
-  'progress.snapshot_taken': 1,
+  'progress.snapshot_taken': 2,
   'report.sent': 1,
   'report.posted': 1,
   'report.edited': 1,
@@ -247,6 +249,11 @@ export interface UserGithubLoginSetPayload {
   github_login: string | null;
 }
 
+export interface UserOriginLoginSetPayload {
+  user_id: string;
+  origin_login: string | null;
+}
+
 export interface ProjectCreatedPayload {
   project_id: string;
   name: string;
@@ -337,6 +344,7 @@ export interface GithubPullRequestChangedPayload {
   updated_at: string;
   merged_at: string | null;
   merged_by_login: string | null;
+  base_branch: string | null;
 }
 
 export interface GithubCommitsPushedPayload {
@@ -388,6 +396,7 @@ export interface RepoPrStalledPayload {
 export interface ProgressSnapshotTakenPayload {
   project_id: string;
   progress: number | null;
+  remaining: number | null;
   date: string;
 }
 
@@ -491,6 +500,7 @@ export interface PayloadByType {
   'divergence.detected': DivergenceDetectedPayload;
   'user.registered': UserRegisteredPayload;
   'user.github_login_set': UserGithubLoginSetPayload;
+  'user.origin_login_set': UserOriginLoginSetPayload;
   'project.created': ProjectCreatedPayload;
   'project.chat_bound': ProjectChatBoundPayload;
   'project.repository_connected': ProjectRepositoryConnectedPayload;
@@ -657,6 +667,11 @@ export const UserGithubLoginSetPayloadSchema = z.strictObject({
   github_login: z.union([z.string(), z.null()]),
 });
 
+export const UserOriginLoginSetPayloadSchema = z.strictObject({
+  user_id: z.string(),
+  origin_login: z.union([z.string(), z.null()]),
+});
+
 export const ProjectCreatedPayloadSchema = z.strictObject({
   project_id: z.string(),
   name: z.string(),
@@ -747,6 +762,7 @@ export const GithubPullRequestChangedPayloadSchema = z.strictObject({
   updated_at: z.string(),
   merged_at: z.union([z.string(), z.null()]),
   merged_by_login: z.union([z.string(), z.null()]),
+  base_branch: z.union([z.string(), z.null()]),
 });
 
 export const GithubCommitsPushedPayloadSchema = z.strictObject({
@@ -798,6 +814,7 @@ export const RepoPrStalledPayloadSchema = z.strictObject({
 export const ProgressSnapshotTakenPayloadSchema = z.strictObject({
   project_id: z.string(),
   progress: z.union([z.number(), z.null()]),
+  remaining: z.union([z.number().int(), z.null()]),
   date: z.string(),
 });
 
@@ -901,6 +918,7 @@ export const payloadSchemaByType = {
   'divergence.detected': DivergenceDetectedPayloadSchema,
   'user.registered': UserRegisteredPayloadSchema,
   'user.github_login_set': UserGithubLoginSetPayloadSchema,
+  'user.origin_login_set': UserOriginLoginSetPayloadSchema,
   'project.created': ProjectCreatedPayloadSchema,
   'project.chat_bound': ProjectChatBoundPayloadSchema,
   'project.repository_connected': ProjectRepositoryConnectedPayloadSchema,

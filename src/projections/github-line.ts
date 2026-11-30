@@ -30,6 +30,8 @@ export interface GithubLineView {
   ci: GithubLineCi;
   openPullRequests: number;
   commitsOnDay: number;
+  /** Смерженные pull request за сутки канваса. Пусто — ноль. */
+  mergedOnDay?: number;
   milestone: GithubLineMilestone | null;
 }
 

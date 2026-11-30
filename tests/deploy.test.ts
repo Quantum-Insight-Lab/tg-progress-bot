@@ -137,14 +137,17 @@ describe('развёртывание', () => {
     expect(new URL(urls.telegramUrl).host).toBe(new URL(urls.githubUrl).host);
     expect(urls.telegramUrl).toBe('https://bot.example.com/telegram/webhook');
     expect(urls.githubUrl).toBe('https://bot.example.com/github/webhook');
+    expect(urls.originUrl).toBe('https://bot.example.com/origin/webhook');
     expect(() => webhookUrls('http://bot.example.com', TELEGRAM_WEBHOOK_PATH, GITHUB_WEBHOOK_PATH)).toThrow('только TLS');
     const called: string[] = [];
     await registerBotWebhook(urls, 'tg-secret', 'gh-secret', async (url) => {
       called.push(url);
     });
-    expect(called).toEqual([urls.telegramUrl]);
+    await registerBotWebhook(urls, 'tg-secret', '', async (url) => {
+      called.push(url);
+    });
+    expect(called).toEqual([urls.telegramUrl, urls.telegramUrl]);
     await expect(registerBotWebhook(urls, '', 'gh-secret', async () => undefined)).rejects.toThrow('TELEGRAM_WEBHOOK_SECRET не задан');
-    await expect(registerBotWebhook(urls, 'tg-secret', '', async () => undefined)).rejects.toThrow('GITHUB_WEBHOOK_SECRET не задан');
   });
 
   it('INV-21 регистрация webhook не пишет в GitHub', () => {

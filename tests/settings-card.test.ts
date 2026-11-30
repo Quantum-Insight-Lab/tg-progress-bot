@@ -173,13 +173,19 @@ describe('карточка настроек группы', () => {
     expect(text).toContain(`sc:add:${projectId}`);
     expect(text.indexOf('Репо:')).toBeLessThan(maxim);
     expect(text.indexOf(`sc:add:${projectId}`)).toBeGreaterThan(andrew);
+    expect(text).toContain('GitHub: —');
+    expect(text).toContain('Origin: —');
+    expect(text).toContain(`sc:github:${projectId}:457051957`);
+    expect(text).toContain(`sc:origin:${projectId}:7620103880`);
   });
 
-  it('R-1143 под карточкой «Назад» и «Добавить проект», не «Добавить задачу»', () => {
-    expect(settingsCardFooter().map((item) => item.label)).toEqual(['Назад', 'Добавить проект']);
-    expect(settingsCardFooter()[0]?.callbackData).toBe('sc:close');
+  it('R-1143 R-1349 под карточкой «←», «🔄» и «+проект»', () => {
+    expect(settingsCardFooter().map((item) => item.label)).toEqual(['←', '🔄', '+проект']);
+    expect(settingsCardFooter().map((item) => item.callbackData)).toEqual(['sc:close', 'sc:refresh', 'canvas:settings:project']);
     expect(settingsCardFooter().map((item) => item.label)).not.toContain('Добавить задачу');
     expect(settingsCardFooter().map((item) => item.label)).not.toContain('Настройки');
+    expect(settingsCardFooter().map((item) => item.label)).not.toContain('Назад');
+    expect(settingsCardFooter().map((item) => item.label)).not.toContain('Добавить проект');
   });
 
   it('R-1144 действия — кнопки в тексте со стилем ссылки', () => {

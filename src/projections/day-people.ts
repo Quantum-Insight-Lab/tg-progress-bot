@@ -1,4 +1,5 @@
 import { HOURS_PER_DAY, MINUTES_PER_HOUR, REPORT_NEXT_TASKS, STALE_DAYS } from '../config/constants.ts';
+import { attentionPeople, teamAttentionRows, type TeamAttentionRow, type TeamAttentionSignals } from './team-attention.ts';
 import { taskDayMark } from './tasks-block.ts';
 import { hourMarks } from './team-report-card.ts';
 
@@ -27,6 +28,8 @@ export interface DayTaskFact {
   openWait: number | null;
   /** Руководитель проекта этой задачи. Подтверждения он не ждёт. */
   lead: boolean;
+  /** Календарные дни в текущем статусе. Нет числа — берётся `day`. */
+  statusDay?: number;
 }
 
 export interface DayPersonCard {
@@ -54,11 +57,35 @@ export interface DayQuietPerson {
   name: string;
 }
 
+/** Строка таблицы «Люди». */
+export interface DayPersonRow {
+  name: string;
+  tempo: number;
+  confirmed: number;
+  created: number;
+  inProgress: number;
+  /** «часы 12–23, пик 20» или «часы 16». Нет действий — null. */
+  hours: string | null;
+}
+
+/** Строка «Сделано»: отмеченные задачи одного человека. */
+export interface DayDoneRow {
+  name: string;
+  titles: string;
+  more: string | null;
+}
+
+/** Строка «Внимание». У расхождения и пустого канваса дней нет. */
+export type DayAttentionRow = TeamAttentionRow;
+
 /** Карточки людей суток. Нет карточек и тихих — картинки нет. */
 export interface DayPeopleView {
   cards: readonly DayPersonCard[];
   legend: string | null;
   quiet: readonly DayQuietPerson[];
+  rows: readonly DayPersonRow[];
+  done: readonly DayDoneRow[];
+  attention: readonly DayAttentionRow[];
 }
 
 interface PersonFold {
@@ -70,11 +97,12 @@ interface PersonFold {
   confirmed: number;
   created: number;
   blocked: number;
+  inProgress: number;
   standing: { title: string; day: number }[];
   current: { title: string; day: number }[];
   blocks: { title: string; day: number; reason: string | null }[];
   checked: { title: string; at: number }[];
-  waits: { title: string; hours: number }[];
+  waits: { title: string; hours: number; days: number }[];
 }
 
 function blockWord(count: number): string {
@@ -125,6 +153,7 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
         confirmed: 0,
         created: 0,
         blocked: 0,
+        inProgress: 0,
         standing: [],
         current: [],
         blocks: [],
@@ -138,7 +167,8 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
     if (task.created) person.created += 1;
     if (task.confirmed) person.confirmed += 1;
     if (task.blocked) person.blocked += 1;
-    if (task.status === BLOCKED) person.blocks.push({ title: task.title.trim(), day: task.day, reason: task.reason });
+    if (task.status === IN_PROGRESS) person.inProgress += 1;
+    if (task.status === BLOCKED) person.blocks.push({ title: task.title.trim(), day: task.statusDay ?? task.day, reason: task.reason });
     if (worked(task) && !person.seen.has(task.project)) {
       person.seen.add(task.project);
       person.projects.push(task.project);
@@ -151,8 +181,12 @@ function foldTasks(tasks: readonly DayTaskFact[], order: ReadonlyMap<string, num
       person.current.push({ title, day: task.day });
     }
     if (task.checkedAt !== null) person.checked.push({ title: task.title.trim(), at: task.checkedAt });
-    if (!task.lead && task.openWait !== null && task.openWait >= millisecondsPerHour()) {
-      person.waits.push({ title: task.title.trim(), hours: Math.floor(task.openWait / millisecondsPerHour()) });
+    if (!task.lead && task.openWait !== null && task.openWait > HOURS_PER_DAY * millisecondsPerHour()) {
+      person.waits.push({
+        title: task.title.trim(),
+        hours: Math.floor(task.openWait / millisecondsPerHour()),
+        days: task.statusDay ?? task.day,
+      });
     }
   }
   for (const person of people.values()) {
@@ -247,8 +281,104 @@ function cardOf(person: PersonFold, avatars: ReadonlyMap<string, string> | undef
   };
 }
 
-function hasCard(person: PersonFold): boolean {
-  return person.moved || person.standing.length > 0;
+/** Диапазон часов с действиями. Один час — без пика. */
+export function hourCaption(hours: readonly number[]): string | null {
+  const counts = personHourCounts(hours);
+  let first = -1;
+  let last = -1;
+  let peak = 0;
+  let peakHour = -1;
+  counts.forEach((count, hour) => {
+    if (count < 1) return;
+    if (first < 0) first = hour;
+    last = hour;
+    if (count > peak) {
+      peak = count;
+      peakHour = hour;
+    }
+  });
+  if (first < 0 || peakHour < 0) return null;
+  if (first === last) return `часы ${String(first)}`;
+  return `часы ${String(first)}–${String(last)}, пик ${String(peakHour)}`;
+}
+
+function doneOf(person: PersonFold): DayDoneRow | null {
+  const ordered = [...person.checked].sort((left, right) => left.at - right.at);
+  const titles: string[] = [];
+  const seen = new Set<string>();
+  for (const task of ordered) {
+    if (task.title.length === 0 || seen.has(task.title)) continue;
+    seen.add(task.title);
+    titles.push(task.title);
+  }
+  const shown = titles.slice(0, REPORT_NEXT_TASKS);
+  if (shown.length === 0) return null;
+  const rest = titles.length - shown.length;
+  return { name: person.name, titles: shown.join(' · '), more: rest > 0 ? `ещё ${String(rest)}` : null };
+}
+
+function attentionOf(people: readonly PersonFold[]): DayAttentionRow[] {
+  const blocked: DayAttentionRow[] = [];
+  const review: DayAttentionRow[] = [];
+  for (const person of people) {
+    for (const block of person.blocks) {
+      const reason = block.reason?.trim() ?? '';
+      if (block.title.length === 0) continue;
+      blocked.push({
+        kind: 'blocked',
+        headline: reason.length === 0 ? block.title : `«${reason}»`,
+        detail: `${block.title} · ${person.name}`,
+        person: person.name,
+        days: block.day,
+      });
+    }
+    for (const wait of person.waits) {
+      if (wait.title.length === 0) continue;
+      review.push({
+        kind: 'review',
+        headline: `ждёт подтверждения ${String(wait.hours)} ч`,
+        detail: `${wait.title} · ${person.name}`,
+        person: person.name,
+        days: wait.days,
+      });
+    }
+  }
+  const byDays = (left: DayAttentionRow, right: DayAttentionRow): number =>
+    (right.days ?? 0) - (left.days ?? 0) || left.detail.localeCompare(right.detail, 'ru');
+  blocked.sort(byDays);
+  review.sort(byDays);
+  return [...blocked, ...review];
+}
+
+function blankPerson(name: string): PersonFold {
+  return {
+    name,
+    projects: [],
+    seen: new Set(),
+    hours: [],
+    moved: false,
+    confirmed: 0,
+    created: 0,
+    blocked: 0,
+    inProgress: 0,
+    standing: [],
+    current: [],
+    blocks: [],
+    checked: [],
+    waits: [],
+  };
+}
+
+function listed(person: PersonFold): boolean {
+  return (
+    person.moved ||
+    person.confirmed > 0 ||
+    person.created > 0 ||
+    person.inProgress > 0 ||
+    person.checked.length > 0 ||
+    person.blocks.length > 0 ||
+    person.waits.length > 0
+  );
 }
 
 /** Карточки людей суток. Темп — целое число действий за все часы суток. */
@@ -257,16 +387,33 @@ export function dayPeople(input: {
   tasks: readonly DayTaskFact[];
   members: readonly string[];
   avatars?: ReadonlyMap<string, string>;
+  signals?: TeamAttentionSignals;
 }): DayPeopleView {
   const order = new Map(input.projects.map((name, index) => [name, index]));
-  const people = foldTasks(input.tasks, order).filter(hasCard);
+  const people = foldTasks(input.tasks, order).filter(listed);
+  for (const name of attentionPeople(input.signals)) {
+    if (!people.some((person) => person.name === name)) people.push(blankPerson(name));
+  }
   people.sort((left, right) => tempoOf(right.hours) - tempoOf(left.hours) || left.name.localeCompare(right.name, 'ru'));
   const cards = people.map((person) => cardOf(person, input.avatars));
+  const rows = people.map((person) => ({
+    name: person.name,
+    tempo: tempoOf(person.hours),
+    confirmed: person.confirmed,
+    created: person.created,
+    inProgress: person.inProgress,
+    hours: hourCaption(person.hours),
+  }));
+  const done = people.flatMap((person) => {
+    const row = doneOf(person);
+    return row === null ? [] : [row];
+  });
+  const attention = [...attentionOf(people), ...teamAttentionRows(input.signals)];
   const shown = new Set(cards.map((card) => card.name));
   const quietNames = [...new Set(input.members.map((name) => name.trim()).filter((name) => name.length > 0 && !shown.has(name)))];
   quietNames.sort((left, right) => left.localeCompare(right, 'ru'));
   const quiet = quietNames.map((name) => ({ name, avatar: avatarOf(name, input.avatars) }));
-  if (cards.length === 0 && quiet.length === 0) return { cards, legend: null, quiet };
+  if (cards.length === 0 && quiet.length === 0) return { cards, legend: null, quiet, rows, done, attention };
   if (cards[0] !== undefined && cards[0].ticks.length !== HOURS_PER_DAY) throw new Error('штрихи суток — все часы дня');
-  return { cards, legend: cards.length === 0 ? null : LEGEND, quiet };
+  return { cards, legend: cards.length === 0 ? null : LEGEND, quiet, rows, done, attention };
 }

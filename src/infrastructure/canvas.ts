@@ -6,7 +6,6 @@ import {
   CANVAS_FULL_SCHEDULE,
   decideCanvasMove,
   pressedCanvasMove,
-  quietTopicKeepsCanvas,
   recordEditedCanvas,
   recordFullCanvas,
   recordPostedCanvas,
@@ -24,15 +23,19 @@ import { EVENT_TYPES } from '../events/index.ts';
 import { countsTowardTempo, tempoEventTypes } from './action-tempo.ts';
 import { zonedDayStart } from './zoned-day.ts';
 import { tasksBlock } from '../domain/tasks/github-link.ts';
-import { orderPlan, taskPriority, taskStatus, tasksStandingInBlock } from '../domain/tasks/status.ts';
-import { taskCanvasDay } from '../domain/tasks/task-day.ts';
+import { reviewWaitsTooLong } from '../domain/tasks/remind-review.ts';
+import type { TaskJournalMark } from '../domain/tasks/detect-blocker.ts';
+import { orderPlan, TASK_STATUS_REVIEW, taskPriority, taskStatus, tasksStandingInBlock } from '../domain/tasks/status.ts';
+import { taskRingDay, type RingPlanMark } from '../domain/tasks/task-day.ts';
 import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { loadCanvasBlockers, type CanvasBlockers } from './canvas-blockers.ts';
 import { loadCanvasDivergence } from './canvas-divergence.ts';
 import { loadGithubCanvasLine } from './github-canvas.ts';
+import { loadBacklogTailShift } from './progress-snapshot.ts';
+import { loadProjectRepositoryReadings } from './repository-share.ts';
 import { loadCanvasPerson, type CanvasPerson } from './person-canvas.ts';
-import { heardSinceCanvasDay } from './topic-speech.ts';
+import { movementText } from './repository-movement.ts';
 
 /** Задача на канвасе этого исполнителя: первая строка абзаца и приоритет для второй. */
 export interface CanvasTaskLine {
@@ -42,6 +45,7 @@ export interface CanvasTaskLine {
   day: number;
   priority: string;
   projectId?: string;
+  reviewStale?: boolean;
 }
 
 /** Проект внутри общего канваса топика. */
@@ -57,6 +61,10 @@ export interface CanvasTopicProject {
   divergence: boolean;
   defaultBranchCiRed: boolean;
   stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
+  /** Сдвиг открытых issues за окно. Пусто — прочерк, не ноль. */
+  tailShift: number | null;
+  /** Текст «Движение». Пусто — прочерк. */
+  movement: string | null;
 }
 
 export interface CanvasHome {
@@ -170,19 +178,55 @@ interface AssigneeTaskRow {
 }
 
 function taskLine(
-  task: { number: number; title: string; status: string; priority: string; createdAt: string },
+  task: { id: string; number: number; title: string; status: string; priority: string; createdAt: string },
   canvasDate: string,
   timezone: string,
   projectId: string,
+  marks: readonly RingPlanMark[],
 ): CanvasTaskLine {
   return {
     number: task.number,
     title: task.title,
     status: task.status,
-    day: taskCanvasDay(projectCalendarDate(instant(task.createdAt), timezone), canvasDate),
+    day: taskRingDay(projectCalendarDate(instant(task.createdAt), timezone), canvasDate, marks),
     priority: task.priority,
     projectId,
   };
+}
+
+async function ringPlanMarks(
+  db: Kysely<Database> | Transaction<Database>,
+  taskIds: readonly string[],
+  timezone: string,
+): Promise<Map<string, RingPlanMark[]>> {
+  const marks = new Map<string, RingPlanMark[]>();
+  if (taskIds.length === 0) return marks;
+  const found = await sql<{ task_id: string; event_type: string; created_at: Date | string }>`
+    SELECT payload->>'task_id' AS task_id, event_type, created_at
+    FROM events
+    WHERE payload->>'task_id' IN (${sql.join(taskIds.map((id) => sql`${id}`))})
+      AND event_type IN (
+        ${EVENT_TYPES.TASK_PLANNED},
+        ${EVENT_TYPES.TASK_RESUMED},
+        ${EVENT_TYPES.TASK_CHECKED},
+        ${EVENT_TYPES.TASK_UNCHECKED},
+        ${EVENT_TYPES.TASK_RETURNED},
+        ${EVENT_TYPES.TASK_CONFIRMED},
+        ${EVENT_TYPES.TASK_CANCELLED},
+        ${EVENT_TYPES.BLOCKER_DETECTED},
+        ${EVENT_TYPES.BLOCKER_DISMISSED}
+      )
+    ORDER BY created_at, id
+  `.execute(db);
+  for (const row of found.rows) {
+    const list = marks.get(row.task_id) ?? [];
+    list.push({
+      on: projectCalendarDate(instant(row.created_at), timezone),
+      planned: row.event_type === EVENT_TYPES.TASK_PLANNED,
+    });
+    marks.set(row.task_id, list);
+  }
+  return marks;
 }
 
 /**
@@ -190,12 +234,48 @@ function taskLine(
  * «Задачи» — `IN_PROGRESS`, `BLOCKED`, `REVIEW`. «План» — его `PLANNED` в порядке `orderPlan`.
  * Факты GitHub, подтверждённое и снятое строку не занимают.
  */
+async function reviewStaleIds(
+  db: Kysely<Database> | Transaction<Database>,
+  tasks: readonly { id: string; status: string }[],
+  timezone: string,
+  now: Date,
+): Promise<Set<string>> {
+  const ids = tasks.filter((task) => task.status === TASK_STATUS_REVIEW).map((task) => task.id);
+  const stale = new Set<string>();
+  if (ids.length === 0) return stale;
+  const found = await sql<{ task_id: string | null; event_type: string; created_at: Date | string }>`
+    SELECT payload->>'task_id' AS task_id, event_type, created_at
+    FROM events
+    WHERE payload->>'task_id' IN (${sql.join(ids.map((id) => sql`${id}`))})
+      AND event_type IN (
+        ${EVENT_TYPES.TASK_CHECKED},
+        ${EVENT_TYPES.TASK_UNCHECKED},
+        ${EVENT_TYPES.TASK_RETURNED},
+        ${EVENT_TYPES.TASK_CONFIRMED}
+      )
+    ORDER BY created_at, id
+  `.execute(db);
+  const marks = new Map<string, TaskJournalMark[]>();
+  for (const row of found.rows) {
+    const taskId = row.task_id?.trim() ?? '';
+    if (taskId.length === 0) continue;
+    const list = marks.get(taskId) ?? [];
+    list.push({ type: row.event_type, occurredAt: instant(row.created_at) });
+    marks.set(taskId, list);
+  }
+  for (const id of ids) {
+    if (reviewWaitsTooLong({ status: TASK_STATUS_REVIEW, marks: marks.get(id) ?? [], now, timezone })) stale.add(id);
+  }
+  return stale;
+}
+
 async function assigneeCanvasLines(
   db: Kysely<Database> | Transaction<Database>,
   projectId: string,
   assigneeId: string,
   canvasDate: string,
   timezone: string,
+  now: Date,
 ): Promise<{ tasks: CanvasTaskLine[]; plan: CanvasTaskLine[] }> {
   const found = await sql<AssigneeTaskRow>`
     SELECT id::text AS id,
@@ -213,6 +293,11 @@ async function assigneeCanvasLines(
       AND assignee_id = ${assigneeId}::uuid
     ORDER BY number
   `.execute(db);
+  const planMarks = await ringPlanMarks(
+    db,
+    found.rows.map((row) => row.id),
+    timezone,
+  );
   const visible = tasksBlock(
     found.rows.map((row) => ({
       source: 'task' as const,
@@ -230,9 +315,14 @@ async function assigneeCanvasLines(
       },
     })),
   );
+  const standing = tasksStandingInBlock(visible);
+  const stale = await reviewStaleIds(db, standing, timezone, now);
   return {
-    tasks: tasksStandingInBlock(visible).map((task) => taskLine(task, canvasDate, timezone, projectId)),
-    plan: orderPlan(visible).map((task) => taskLine(task, canvasDate, timezone, projectId)),
+    tasks: standing.map((task) => ({
+      ...taskLine(task, canvasDate, timezone, projectId, planMarks.get(task.id) ?? []),
+      ...(stale.has(task.id) ? { reviewStale: true } : {}),
+    })),
+    plan: orderPlan(visible).map((task) => taskLine(task, canvasDate, timezone, projectId, planMarks.get(task.id) ?? [])),
   };
 }
 
@@ -370,7 +460,7 @@ async function canvasFacts(
   timezone: string,
   now: Date,
 ): Promise<Pick<CanvasHome, 'tasks' | 'plan' | 'backlogShare' | 'person' | 'github' | 'blockers' | 'divergence'>> {
-  const lines = await assigneeCanvasLines(db, projectId, assigneeId, canvasDate, timezone);
+  const lines = await assigneeCanvasLines(db, projectId, assigneeId, canvasDate, timezone, now);
   const person = await loadCanvasPerson(db, projectId, assigneeId);
   return {
     tasks: lines.tasks,
@@ -381,6 +471,20 @@ async function canvasFacts(
     blockers: await loadCanvasBlockers(db, projectId, assigneeId, now),
     divergence: await loadCanvasDivergence(db, projectId, canvasDate, timezone),
   };
+}
+
+/** `undefined` — колонки репозитория в этой базе нет. `null` — репозиторий не подключён. */
+async function repositoryIdOf(db: Kysely<Database>, projectId: string): Promise<string | null | undefined> {
+  try {
+    const found = await sql<{ repository_id: string | null }>`
+      SELECT repository_id FROM projects WHERE id = ${projectId}::uuid
+    `.execute(db);
+    return found.rows[0]?.repository_id ?? null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('repository_id') && message.includes('does not exist')) return undefined;
+    throw error;
+  }
 }
 
 async function topicPaint(
@@ -402,11 +506,23 @@ async function topicPaint(
   const topicProjects: CanvasTopicProject[] = [];
   for (const row of found.rows) {
     const facts = await canvasFacts(db, row.project_id, assigneeId, canvasDate, row.timezone, now);
+    const repositoryId = await repositoryIdOf(db, row.project_id);
+    const repositoryShare =
+      repositoryId === undefined
+        ? facts.backlogShare
+        : ((await loadProjectRepositoryReadings(db, [
+            { projectId: row.project_id, repositoryId, memberKeys: [] },
+          ]))[0]?.share ?? null);
     topicProjects.push({
       projectId: row.project_id,
       projectName: row.name,
       emoji: row.emoji,
-      share: facts.backlogShare,
+      share: repositoryShare,
+      tailShift:
+        repositoryId === undefined
+          ? null
+          : await loadBacklogTailShift(db, row.project_id, canvasDate, repositoryShare),
+      movement: repositoryId === undefined || repositoryId === null ? null : await movementText(db, repositoryId, now),
       tasks: facts.tasks,
       plan: facts.plan,
       reasons: facts.blockers.reasons.flatMap((item) => {
@@ -492,15 +608,6 @@ async function tempoOf(
   } catch {
     return 0;
   }
-}
-
-function rowsUnchanged(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : '';
-  const description =
-    typeof error === 'object' && error !== null && 'description' in error && typeof error.description === 'string'
-      ? error.description
-      : message;
-  return description.toLowerCase().includes('not modified');
 }
 
 function rejectedFull(recorded: 'applied' | 'duplicate'): never {
@@ -653,7 +760,11 @@ async function dropEarlierCanvases(
       AND canvas_date < ${canvasDate}::date
   `.execute(db);
   for (const row of found.rows) {
-    await drop(telegramChatId, whole(row.message_id, 'message_id')).catch(() => undefined);
+    try {
+      await drop(telegramChatId, whole(row.message_id, 'message_id'));
+    } catch {
+      // Отказ Telegram удалить прежнее новое сообщение не отменяет.
+    }
   }
 }
 
@@ -745,8 +856,8 @@ export async function showCanvasForTopic(
 }
 
 /**
- * Новые сутки: у кого топик и привязанная группа, а канваса на сегодня нет — новое сообщение,
- * если в топике была речь. Тихий топик то же сообщение переводит на сегодня.
+ * Новые сутки: у кого топик и привязанная группа, а канваса на сегодня нет — новое сообщение.
+ * Прежнее удаляется. Тишина сообщение не оставляет.
  * Канвас, который уже на сегодня, не переписывается.
  */
 export async function ensureTodayCanvases(
@@ -755,7 +866,6 @@ export async function ensureTodayCanvases(
   now: Date,
   send: (home: CanvasHome) => Promise<CanvasSendResult>,
   drop?: ShowCanvasInput['drop'],
-  edit?: (home: CanvasHome, messageId: number) => Promise<CanvasEditResult>,
 ): Promise<void> {
   const members = await sql<MemberRow>`
     SELECT project_members.project_id::text AS project_id,
@@ -777,29 +887,6 @@ export async function ensureTodayCanvases(
       const topicId = whole(member.topic_id, 'topic_id');
       const existing = await readCanvas(db, topicId, member.user_id, canvasDate, member.project_id);
       if (existing !== null) continue;
-      const earlier = await sql<{ id: string; project_id: string; message_id: string; canvas_date: string }>`
-        SELECT id::text AS id,
-               project_id::text AS project_id,
-               message_id::text AS message_id,
-               canvas_date::text AS canvas_date
-        FROM canvases
-        WHERE topic_id = ${topicId}
-          AND assignee_id = ${member.user_id}::uuid
-          AND canvas_date < ${canvasDate}::date
-        ORDER BY canvas_date DESC
-        LIMIT 1
-      `.execute(db);
-      const hanging = earlier.rows[0];
-      const heard =
-        hanging === undefined
-          ? false
-          : await heardSinceCanvasDay(db, member.telegram_chat_id, topicId, hanging.canvas_date, member.timezone);
-      if (quietTopicKeepsCanvas(hanging !== undefined, heard)) {
-        if (edit !== undefined && hanging !== undefined) {
-          await rollHangingCanvas(db, logger, member, topicId, canvasDate, hanging, now, edit);
-        }
-        continue;
-      }
       const facts = await canvasFacts(db, member.project_id, member.user_id, canvasDate, member.timezone, now);
       const sent = sentOf(
         await send({
@@ -868,80 +955,7 @@ export async function ensureTodayCanvases(
 export interface CanvasPlacement {
   show(input: Omit<ShowCanvasInput, 'now'> & { now?: Date }): Promise<ShownCanvas>;
   showForTopic(input: Omit<Parameters<typeof showCanvasForTopic>[2], 'now'>): Promise<ShownCanvas>;
-  ensureToday(
-    now: Date,
-    send: (home: CanvasHome) => Promise<CanvasSendResult>,
-    edit: (home: CanvasHome, messageId: number) => Promise<CanvasEditResult>,
-  ): Promise<void>;
-}
-
-/** Тихий топик: то же сообщение становится канвасом сегодня. Новое не пишется, прежнее не удаляется. */
-async function rollHangingCanvas(
-  db: Kysely<Database>,
-  logger: Logger,
-  member: MemberRow,
-  topicId: number,
-  canvasDate: string,
-  hanging: { id: string; project_id: string; message_id: string },
-  now: Date,
-  edit: (home: CanvasHome, messageId: number) => Promise<CanvasEditResult>,
-): Promise<void> {
-  const facts = await canvasFacts(db, hanging.project_id, member.user_id, canvasDate, member.timezone, now);
-  const home: CanvasHome = {
-    telegramChatId: member.telegram_chat_id,
-    topicId,
-    projectName: member.project_name,
-    canvasDate,
-    ...facts,
-    ...(await topicPaint(db, topicId, member.user_id, canvasDate, member.telegram_chat_id, now)),
-  };
-  const messageId = whole(hanging.message_id, 'message_id');
-  let edited: { status: 'full' } | { status: 'edited'; shrunk: boolean };
-  try {
-    edited = editedOf(await edit(home, messageId));
-  } catch (error) {
-    if (!rowsUnchanged(error)) throw error;
-    edited = { status: 'edited', shrunk: false };
-  }
-  if (edited.status === 'full') {
-    await noteFull(db, logger, {
-      projectId: hanging.project_id,
-      assigneeId: member.user_id,
-      canvasId: hanging.id,
-      canvasDate,
-      cause: CANVAS_FULL_SCHEDULE,
-      now,
-    });
-    return;
-  }
-  const canvas: Canvas = {
-    id: randomUUID(),
-    projectId: hanging.project_id,
-    assigneeId: member.user_id,
-    topicId,
-    messageId,
-    canvasDate,
-  };
-  await db.transaction().execute(async (trx) => {
-    await sql`
-      INSERT INTO canvases (id, project_id, assignee_id, topic_id, message_id, canvas_date)
-      VALUES (
-        ${canvas.id}::uuid,
-        ${canvas.projectId}::uuid,
-        ${canvas.assigneeId}::uuid,
-        ${canvas.topicId},
-        ${canvas.messageId},
-        ${canvas.canvasDate}::date
-      )
-    `.execute(trx);
-    await recordEditedCanvas(createEventJournal(trx, logger), {
-      canvas,
-      causationId: randomUUID(),
-      occurredAt: now,
-      shrunk: edited.shrunk,
-    });
-  });
-  await carryAssigneeDay(db, logger, hanging.project_id, member.user_id, now);
+  ensureToday(now: Date, send: (home: CanvasHome) => Promise<CanvasSendResult>): Promise<void>;
 }
 
 /** Удаление прежнего сообщения канваса. Реализация — у адаптера Telegram. */
@@ -960,8 +974,8 @@ export function createCanvasPlacement(db: Kysely<Database>, logger: Logger, cloc
       if (drop === undefined) return showCanvasForTopic(db, logger, { ...input, now });
       return showCanvasForTopic(db, logger, { ...input, now, drop });
     },
-    ensureToday(now, send, edit) {
-      return ensureTodayCanvases(db, logger, now, send, drop, edit);
+    ensureToday(now, send) {
+      return ensureTodayCanvases(db, logger, now, send, drop);
     },
   };
 }

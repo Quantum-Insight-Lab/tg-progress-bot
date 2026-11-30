@@ -234,6 +234,7 @@ describe('строка GitHub на канвасе', () => {
     expect(Object.keys(mockLine).sort()).toEqual([
       'ci',
       'commitsOnDay',
+      'mergedOnDay',
       'milestone',
       'name',
       'openPullRequests',
@@ -265,6 +266,16 @@ describe('строка GitHub на канвасе', () => {
       commits: [{ createdAt: outside }, { createdAt: onDay }, { createdAt: onDay }],
     });
     expect(line.commitsOnDay).toBe(2);
+    const merged = githubCanvasLine({
+      ...mirror,
+      pullRequests: [
+        { state: 'merged', mergedAt: onDay },
+        { state: 'merged', mergedAt: outside },
+        { state: 'merged' },
+        { state: 'open', mergedAt: onDay },
+      ],
+    });
+    expect(merged.mergedOnDay).toBe(1);
     const text = githubLineText(line);
     expect(text).toContain('коммитов за сутки 2');
     expect(text).not.toContain('sha');

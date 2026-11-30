@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely';
-import { matchesCurrentGithubLogin } from '../domain/shared/github-login-match.ts';
+import { matchesMemberLogin, soleProjectMember } from '../domain/shared/github-login-match.ts';
 import {
   STALL_LINE_DEFAULT_BRANCH,
   STALL_LINE_PULL_REQUEST,
@@ -62,6 +62,8 @@ async function columnPresent(db: Kysely<Database>, table: string, column: string
 export function selectCanvasBlockers(input: {
   projectId: string;
   githubLogin: string | null;
+  originLogin?: string | null;
+  members?: readonly { projectId: string; githubLogin: string | null; originLogin?: string | null }[];
   reasons: readonly CanvasBlockerReason[];
   lines: readonly StallLine[];
 }): CanvasBlockers {
@@ -75,7 +77,9 @@ export function selectCanvasBlockers(input: {
       continue;
     }
     if (line.kind !== STALL_LINE_PULL_REQUEST) continue;
-    if (!matchesCurrentGithubLogin(input.githubLogin, line.authorLogin)) continue;
+    const person = { githubLogin: input.githubLogin, originLogin: input.originLogin ?? null };
+    if (!matchesMemberLogin(person, line.authorLogin)) continue;
+    if (input.members !== undefined && soleProjectMember(input.members, projectId, line.authorLogin) === null) continue;
     pullRequests.push({ pullRequestNumber: line.pullRequestNumber, ciRed: line.ciRed });
   }
   return { reasons: input.reasons, pullRequests, defaultBranchCiRed };
@@ -96,12 +100,42 @@ async function reasonsOf(db: Kysely<Database>, projectId: string, assigneeId: st
   return found.rows.map((row) => ({ taskNumber: taskNumber(row.number), reason: row.reason }));
 }
 
-async function loginOf(db: Kysely<Database>, assigneeId: string): Promise<string | null> {
-  if (!(await columnPresent(db, 'users', 'github_login'))) return null;
-  const found = await sql<{ github_login: string | null }>`
-    SELECT github_login FROM users WHERE id = ${assigneeId}::uuid
-  `.execute(db);
-  return found.rows[0]?.github_login ?? null;
+async function membersOf(
+  db: Kysely<Database>,
+  projectId: string,
+): Promise<{ projectId: string; githubLogin: string | null; originLogin: string | null }[]> {
+  const origin = await columnPresent(db, 'users', 'origin_login');
+  const found = origin
+    ? await sql<{ project_id: string; github_login: string | null; origin_login: string | null }>`
+        SELECT pm.project_id::text AS project_id, u.github_login, u.origin_login
+        FROM project_members pm
+        JOIN users u ON u.id = pm.user_id
+        WHERE pm.project_id = ${projectId}::uuid
+      `.execute(db)
+    : await sql<{ project_id: string; github_login: string | null; origin_login: string | null }>`
+        SELECT pm.project_id::text AS project_id, u.github_login, NULL::text AS origin_login
+        FROM project_members pm
+        JOIN users u ON u.id = pm.user_id
+        WHERE pm.project_id = ${projectId}::uuid
+      `.execute(db);
+  return found.rows.map((row) => ({
+    projectId: row.project_id,
+    githubLogin: row.github_login,
+    originLogin: row.origin_login,
+  }));
+}
+
+async function loginOf(db: Kysely<Database>, assigneeId: string): Promise<{ githubLogin: string | null; originLogin: string | null }> {
+  if (!(await columnPresent(db, 'users', 'github_login'))) return { githubLogin: null, originLogin: null };
+  const origin = await columnPresent(db, 'users', 'origin_login');
+  const found = origin
+    ? await sql<{ github_login: string | null; origin_login: string | null }>`
+        SELECT github_login, origin_login FROM users WHERE id = ${assigneeId}::uuid
+      `.execute(db)
+    : await sql<{ github_login: string | null; origin_login: string | null }>`
+        SELECT github_login, NULL::text AS origin_login FROM users WHERE id = ${assigneeId}::uuid
+      `.execute(db);
+  return { githubLogin: found.rows[0]?.github_login ?? null, originLogin: found.rows[0]?.origin_login ?? null };
 }
 
 async function mirrorReady(db: Kysely<Database>): Promise<boolean> {
@@ -127,11 +161,14 @@ export async function loadCanvasBlockers(
   now: Date,
 ): Promise<CanvasBlockers> {
   const reasons = await reasonsOf(db, projectId, assigneeId);
-  if (!(await mirrorReady(db))) return selectCanvasBlockers({ projectId, githubLogin: null, reasons, lines: [] });
+  if (!(await mirrorReady(db))) return selectCanvasBlockers({ projectId, githubLogin: null, originLogin: null, reasons, lines: [] });
   const facts = await readRepositoryStall(db, now);
+  const login = await loginOf(db, assigneeId);
   return selectCanvasBlockers({
     projectId,
-    githubLogin: await loginOf(db, assigneeId),
+    githubLogin: login.githubLogin,
+    originLogin: login.originLogin,
+    members: await membersOf(db, projectId),
     reasons,
     lines: facts.lines,
   });

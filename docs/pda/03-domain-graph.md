@@ -18,7 +18,7 @@
 
 | ID | Сущность | Описание | Таблица | Поля | Ключ | Контекст | Источник | Из ТЗ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-1 | Пользователь | человек в двух мирах: аккаунт Telegram и, если записан, логин GitHub | `users` | `id`, `telegram_user_id`, `github_login`, `name`, `is_root` | `id`; уникальны `telegram_user_id` и непустой `github_login`; `is_root` ровно у одного | `projects` | `/start` в личке | R-075, R-284, R-285, R-290, R-790, R-791, R-289, R-793 |
+| E-1 | Пользователь | человек в двух мирах: аккаунт Telegram и, если записаны, логин GitHub и почта Origin | `users` | `id`, `telegram_user_id`, `github_login`, `origin_login`, `name`, `is_root` | `id`; уникальны `telegram_user_id` и непустой `github_login`; непустой `origin_login` может повторяться; `is_root` ровно у одного | `projects` | `/start` в личке | R-075, R-284, R-285, R-290, R-790, R-791, R-289, R-793, R-1366, R-1371 |
 | E-2 | Группа | супергруппа с топиками, в которой живут проекты; на ней расписание отчёта | `chats` | `id`, `telegram_chat_id`, `reports_topic_id`, `timezone`, `daily_cron` | `id` | `projects` | привязка группы в личке | R-764, R-765, R-766, R-797, R-799, R-805 |
 | E-3 | Проект | единица людей и учёта | `projects` | `id`, `chat_id`, `name`, `emoji`, `description`, `repository_id`, `timezone`, `created_at` | `id` | `projects` | «Новый проект» в личке | R-156, R-157, R-158, R-159, R-160, R-076 |
 | E-4 | Участник проекта | пользователь в проекте с ролью и своим топиком | `project_members` | `id`, `project_id`, `user_id`, `role`, `topic_id` | `id`; уникально `project_id + user_id` | `projects` | корень добавляет | R-295, R-297, R-102, R-621, R-828, R-806, R-570, R-830 |
@@ -26,14 +26,14 @@
 | E-6 | Блокер | причина, по которой задача стоит | `blockers` | `id`, `task_id`, `reason`, `asked_at`, `resolved_at`, `message_id` | `id` | `tasks` | вопрос бота и reply исполнителя | R-263, R-850, R-851, R-1015 |
 | E-7 | Канвас | одно rich-сообщение в топике исполнителя на дату | `canvases` | `id`, `project_id`, `assignee_id`, `topic_id`, `message_id`, `canvas_date` | `id`; уникально топик исполнителя, исполнитель и дата | `tasks` | бот, первое событие дня | R-859, R-618, R-1094, R-1095 |
 | E-8 | Пункт канваса | задача, нарисованная на канвасе, и её место | `canvas_items` | `id`, `canvas_id`, `task_id`, `position`, `carried_from_canvas_id` | `id` | `tasks` | бот | R-866, R-867, R-868 |
-| E-9 | Репозиторий | репозиторий установки GitHub App и состояние CI основной git-ветки | `repositories` | `id`, `owner`, `name`, `default_branch_ci` | `id` | `github` | установка GitHub App | R-367, R-172, R-354 |
+| E-9 | Репозиторий | репозиторий установки GitHub App и состояние CI основной git-ветки | `repositories` | `id`, `owner`, `name`, `default_branch_ci`, `default_branch`, `default_branch_sha` | `id` | `github` | установка GitHub App | R-367, R-172, R-354, R-1333, R-1339, R-1354, R-1359 |
 | E-10 | Issue | единица бэклога, из которой считается доля | `issues` | `id`, `repository_id`, `issue_number`, `title`, `state`, `state_reason`, `closed_by_login`, `updated_at`, `closed_at` | `id`; природный `repository_id + issue_number` | `github` | webhook `issues`, сверка | R-371, R-883, R-879 |
 | E-11 | Assignee issue | логин, назначенный на issue | `issue_assignees` | `issue_id`, `login` | `issue_id + login` | `github` | webhook `issues` | R-888, R-889 |
 | E-12 | Связь issues | `blocked by` или sub-issue между двумя issues | `issue_dependencies` | `issue_id`, `depends_on_issue_id`, `link_type` | `issue_id + depends_on_issue_id + link_type` | `github` | события связей issues | R-384, R-385 |
 | E-13 | Milestone | факт GitHub с названием и сроком | `milestones` | `id`, `repository_id`, `milestone_number`, `title`, `state`, `due_on` | `id`; природный `repository_id + milestone_number` | `github` | webhook `milestone` | R-189, R-372, R-193 |
-| E-14 | Pull request | открытый или смерженный PR с CI и автором | `pull_requests` | `id`, `repository_id`, `pull_request_number`, `title`, `author_login`, `state`, `ci_status`, `updated_at`, `merged_at`, `merged_by_login` | `id`; природный `repository_id + pull_request_number` | `github` | webhook `pull_request`, `workflow_run` | R-368, R-369 |
+| E-14 | Pull request | открытый или смерженный PR с CI и автором | `pull_requests` | `id`, `repository_id`, `pull_request_number`, `title`, `author_login`, `state`, `ci_status`, `updated_at`, `merged_at`, `merged_by_login`, `base_branch` | `id`; природный `repository_id + pull_request_number` | `github` | webhook `pull_request`, `workflow_run` | R-368, R-369, R-1332 |
 | E-15 | Коммит | хвост коммитов всех git-веток, а не вся история | `commits` | `id`, `repository_id`, `sha`, `message`, `author_login`, `created_at` | `id`; природный `repository_id + sha` | `github` | webhook `push`, сверка | R-370, R-920, R-921, R-1084 |
-| E-16 | Снимок доли | доля бэклога проекта на сутки | `progress_snapshots` | `id`, `project_id`, `progress`, `created_at` | `id` | `progress` | раз в сутки | R-466, R-188 |
+| E-16 | Снимок доли | доля бэклога проекта на сутки | `progress_snapshots` | `id`, `project_id`, `progress`, `remaining`, `created_at` | `id` | `progress` | раз в сутки | R-466, R-188, R-1299 |
 | E-17 | Событие | факт в журнале, только дополняется | `events` | `id`, `source`, `event_type`, `payload`, `created_at` | `id` | `events` | все контексты | R-934 |
 
 Зеркальные сущности имеют природный ключ из GitHub рядом со своим `id`: по нему повторная доставка webhook не создаёт дубль. Контракт события шаг 6 дополнит ключом идемпотентности и полями причинности — это решение архитектуры, в ТЗ его нет.
@@ -44,7 +44,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | L-1 | `is` | Участник проекта | Пользователь | N:1 | один человек может состоять в нескольких проектах | `project.member_added` | R-292 |
 | L-2 | `member_of` | Участник проекта | Проект | N:1 | роль задаётся в каждом проекте отдельно | `project.member_added`, `project.settings_changed` | R-293 |
-| L-3 | `lives_in` | Проект | Группа | N:1 | новый проект может сесть в группу, к которой уже привязан другой | `project.chat_bound` | R-541 |
+| L-3 | `lives_in` | Проект | Группа | N:1 | новый проект может сесть в группу, к которой уже привязан другой | `project.chat_bound` | R-541, R-1330 |
 | L-4 | `mirrors` | Проект | Репозиторий | N:0..1 | у проекта не больше одного репозитория, один репозиторий — у нескольких проектов, без репозитория допустимо | `project.repository_connected`, `project.repository_changed` | R-165, R-166, R-176, R-814 |
 | L-5 | `belongs_to` | Задача | Проект | N:1 | задачи, роли и канвасы у проектов одного репозитория свои | `task.created` | R-167, R-168, R-169 |
 | L-6 | `assigned_to` | Задача | Пользователь | N:1 | исполнитель — хозяин топика и участник этого проекта | `task.created` | R-227, R-232 |
@@ -58,7 +58,7 @@
 | L-14 | `in_repo` | Pull request | Репозиторий | N:1 | зеркало открытых и смерженных PR | `github.*` | R-368 |
 | L-15 | `in_repo` | Коммит | Репозиторий | N:1 | хвост коммитов всех git-веток | `github.*` | R-370, R-1084 |
 | L-16 | `measures` | Снимок доли | Проект | N:1 | у проектов одного репозитория доля одна | `progress.snapshot_taken` | R-466, R-174 |
-| L-17 | `known_as` | Пользователь | логины зеркала | по значению | `github_login` сопоставляется с логинами зеркала в момент показа, без внешнего ключа; несопоставленный логин остаётся логином | — | R-422, R-287, R-288 |
+| L-17 | `known_as` | Пользователь | логины зеркала | по значению | `github_login` сопоставляется с логинами факта GitHub, `origin_login` — с почтой автора факта Origin, в момент показа, без внешнего ключа; в одном проекте двое с тем же логином факт к человеку не клеят; несопоставленный логин остаётся логином | — | R-422, R-287, R-288, R-1367, R-1372 |
 | L-18 | нет связи | Задача | зеркало GitHub | — | задача не ссылается на issue, PR и коммит; номер issue в названии связью не считается | — | R-074, R-077, R-214, R-242, R-781 |
 
 ## Правила графа

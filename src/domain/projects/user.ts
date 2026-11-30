@@ -7,6 +7,8 @@ export interface User {
   id: string;
   telegramUserId: string;
   githubLogin: string | null;
+  /** Почта аккаунта Origin. Пусто — сопоставления фактов Origin нет. */
+  originLogin?: string | null;
   name: string;
   isRoot: boolean;
 }

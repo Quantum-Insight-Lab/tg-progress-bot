@@ -29,6 +29,8 @@ import {
   GITHUB_LOGIN_TAKEN,
   githubLoginSavedReply,
   githubLoginSkipKeyboard,
+  ORIGIN_LOGIN_ASK,
+  ORIGIN_LOGIN_HEADING,
   parseGithubLoginMessage,
   replyToGithubLogin,
 } from '../src/telegram/github-login.ts';
@@ -248,6 +250,9 @@ describe('INV-19 свой логин GitHub человек меняет сам',
       async set() {
         throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_ACTOR, 'логин GitHub меняет сам человек');
       },
+      async setMember() {
+        throw new DomainError(DOMAIN_ERROR.GITHUB_LOGIN_ACTOR, 'логин с карточки записывает корень');
+      },
     })).toBe(GITHUB_LOGIN_SELF);
   });
 });
@@ -261,6 +266,9 @@ describe('INV-20 шаг логина можно пропустить, логин
 
   it('INV-20 пропуск не требует логина и не заводит его на каждый проект', async () => {
     expect(parseGithubLoginMessage(`${GITHUB_LOGIN_HEADING}\nada`)).toEqual({ login: 'ada' });
+    expect(parseGithubLoginMessage(`${ORIGIN_LOGIN_HEADING}\njane@acme.dev`)).toEqual({ login: 'jane@acme.dev' });
+    expect(ORIGIN_LOGIN_ASK).toContain('Шаг можно пропустить.');
+    expect(ORIGIN_LOGIN_ASK).toContain('Почта аккаунта Cursor');
     expect(parseGithubLoginMessage(`${GITHUB_LOGIN_HEADING}\n`)).toEqual({ login: '' });
     expect(parseGithubLoginMessage('привет')).toBeNull();
     expect(isMemberAddedReply(addedReply('Борис', 'Альфа'))).toBe(true);

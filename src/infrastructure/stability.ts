@@ -17,6 +17,7 @@ import {
   type ReportDeliveryTarget,
 } from '../domain/shared/observe.ts';
 import { projectCalendarDate } from '../domain/shared/project-time.ts';
+import { isGithubRepositoryId } from '../domain/shared/repository-id.ts';
 import { EVENT_TYPES } from '../events/index.ts';
 import {
   ROOT_NOT_ONE,
@@ -327,6 +328,7 @@ export async function notifyRoot(
     FROM repositories AS r
   `.execute(db);
   for (const row of mirrors.rows) {
+    if (!isGithubRepositoryId(row.id)) continue;
     const lastRun = row.last_run === null ? null : new Date(row.last_run);
     if (!reconcileIsSilent(lastRun, now, RECONCILE_INTERVAL * MILLISECONDS_PER_MINUTE)) continue;
     await alert(db, logger, now, root, { metric: METRIC_LAG, text: reconcileSilencePhrase(row.name) }, row.id, 'day', day, send);

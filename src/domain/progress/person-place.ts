@@ -1,4 +1,5 @@
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
+import { acceptedMirrorRepositoryId } from '../shared/repository-id.ts';
 import { matchesCurrentGithubLogin, normalizeGithubLogin } from '../shared/github-login-match.ts';
 import {
   backlogShare,
@@ -70,7 +71,7 @@ type IssueSlot = 'open' | 'completed' | 'outside';
 
 function githubId(value: string): string {
   const id = value.trim();
-  if (!/^[1-9][0-9]*$/.test(id)) {
+  if (!acceptedMirrorRepositoryId(id)) {
     throw new DomainError(DOMAIN_ERROR.REPOSITORY_ID, 'id репозитория — id GitHub');
   }
   return id;

@@ -27,6 +27,8 @@ export interface TaskFirstLine {
   priority: string;
   /** Проект строки. В callback, чтобы номер не перепутал соседний проект того же топика. */
   projectId?: string;
+  /** `REVIEW` дольше порога. Строка «Внимание» есть только тогда. */
+  reviewStale?: boolean;
 }
 
 /** «в план» — запасной знак иконки. Слова на канвасе нет. */
@@ -39,17 +41,37 @@ export const TASK_CONFIRM_LABEL = 'подтвердить';
 export const TASK_RETURN_LABEL = '↩️';
 
 /** Кнопка под задачами. Проект — тот, чей канвас нажали. */
-export const ADD_TASK_LABEL = 'Добавить задачу';
+export const ADD_TASK_LABEL = '+задача';
 
 /** Бот просит формулировку следующим сообщением. */
-export const ADD_TASK_PROMPT = 'Напишите формулировку.';
+export const ADD_TASK_PROMPT = 'Напишите формулировку.\n— ответом на это сообщение.';
 
 /** Callback кнопки. Номера задачи нет: канвас уже называет проект. */
 export const ADD_TASK_DATA = 'task:add';
 
-export const CANVAS_SETTINGS_LABEL = '🔐 Настройки';
+/** Кнопка под канвасом: только замок, без подписи. Тот же callback, что у старых канвасов. */
+export const CANVAS_SETTINGS_MARK = '🔐';
 
 export const CANVAS_SETTINGS_DATA = 'canvas:settings';
+
+/** Кнопка под канвасом вместо «Настройки». Настройки открывает команда `/settings`. */
+export const ADD_BLOCKER_LABEL = '+блокер';
+
+export const ADD_BLOCKER_DATA = 'blocker:add';
+
+/** Несколько проектов в топике: сначала имя, потом задача. */
+export const ADD_BLOCKER_PICK_PROJECT = 'Куда записать блокер?';
+
+export const ADD_BLOCKER_PICK_TASK = 'К какой задаче блокер?';
+
+/** После выбора задачи следующее сообщение в топике — причина. */
+export const ADD_BLOCKER_PROMPT = 'Что мешает?\n— ответом на это сообщение.';
+
+export const ADD_BLOCKER_EMPTY = 'Нет задач, к которым можно добавить блокер.';
+
+export const ADD_BLOCKER_NEED_REASON = 'Напишите, что мешает.';
+
+export const ADD_BLOCKER_EXISTS = 'Блокер уже записан.';
 
 const TASK_CANVAS_ACTIONS = {
   plan: TASK_PLAN_LABEL,

@@ -191,6 +191,21 @@ describe('отбор строк блока «Блокеры»', () => {
     expect(selected.reasons).toEqual([{ taskNumber: 7, reason }]);
   });
 
+  it('R-1372 общая почта проекта не вешает PR ни на чей канвас', () => {
+    const selected = selectCanvasBlockers({
+      projectId,
+      githubLogin: null,
+      originLogin: 'jane@acme.dev',
+      members: [
+        { projectId, githubLogin: null, originLogin: 'jane@acme.dev' },
+        { projectId, githubLogin: null, originLogin: 'Jane@acme.dev' },
+      ],
+      reasons: [],
+      lines: linesOfStall.map((line) => (line.kind === STALL_LINE_PULL_REQUEST && line.projectId === projectId ? { ...line, authorLogin: 'jane@acme.dev' } : line)),
+    });
+    expect(selected.pullRequests).toEqual([]);
+  });
+
   it('R-264 причина без ответа в отбор печати не добавляет строку', () => {
     const selected = selectCanvasBlockers({
       projectId,

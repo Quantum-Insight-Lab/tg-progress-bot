@@ -1,5 +1,5 @@
 import type { ReportWindow, ReportWindows } from '../domain/projects/deliver-report.ts';
-import { projectCalendarDate, projectClock, teamPeriodOpening, teamReportFriday } from '../domain/shared/project-time.ts';
+import { projectCalendarDate, projectClock, teamPeriodOpening, teamWeekCardDate } from '../domain/shared/project-time.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 
 const CALENDAR_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -17,12 +17,6 @@ function zoneOffsetMs(instant: Date, timezone: string): number {
     throw new DomainError(DOMAIN_ERROR.SETTINGS_TIMEZONE, 'таймзона не распознана');
   }
   return Date.UTC(year, month - 1, day, hour, minute, 0) - instant.getTime();
-}
-
-/** Календарный день перед `date` в той же таймзоне. */
-export function previousLocalDate(date: string, timezone: string): string {
-  const start = zonedDayStart(date, timezone);
-  return projectCalendarDate(new Date(start.getTime() - 1), timezone);
 }
 
 /** Начало календарных суток `YYYY-MM-DD` в таймзоне. */
@@ -53,13 +47,13 @@ export function reportWindows(now: Date): ReportWindows {
   };
 }
 
-/** Окно командного отчёта. Пятница и выходные после неё — неделя до момента запроса. В понедельник снова сутки с местной полуночи. */
+/** Окно командного отчёта. Суббота и воскресенье — неделя с понедельника до момента запроса. Пятница и понедельник–четверг — сутки. */
 export function teamReportWindows(now: Date): ReportWindows {
   const daily = reportWindows(now);
   return (timezone) => {
     const window = daily(timezone);
-    const friday = teamReportFriday(window.date);
-    if (friday === null) return window;
-    return { date: friday, periodStart: zonedDayStart(teamPeriodOpening(friday), timezone).toISOString(), periodEnd: window.periodEnd };
+    const card = teamWeekCardDate(window.date);
+    if (card === null) return window;
+    return { date: card, periodStart: zonedDayStart(teamPeriodOpening(card), timezone).toISOString(), periodEnd: window.periodEnd };
   };
 }

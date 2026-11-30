@@ -66,6 +66,10 @@ export interface PeriodBacklog {
   remainderAtEnd: PeriodRemainder | null;
   closed: PeriodIssueLine[];
   openedNew: PeriodIssueLine[];
+  /** Issues, которых не было на начало. В том числе открытые и тут же закрытые. */
+  flowOpened: number;
+  /** Issues, которые за период перестали быть открытыми. В том числе открытые и тут же закрытые. */
+  flowClosed: number;
 }
 
 function issueKey(value: string): string {
@@ -142,6 +146,8 @@ export function periodBacklog(facts: readonly PeriodFact[]): PeriodBacklog {
 
   const closed: PeriodIssueLine[] = [];
   const openedNew: PeriodIssueLine[] = [];
+  let flowOpened = 0;
+  let flowClosed = 0;
   for (const issue of issues) {
     const end = issue.atEnd;
     if (end !== null && completed(end) && (issue.atStart === null || !completed(issue.atStart))) {
@@ -150,6 +156,8 @@ export function periodBacklog(facts: readonly PeriodFact[]): PeriodBacklog {
     if (issue.atStart === null && end !== null && stillOpen(end)) {
       openedNew.push(lineOf(issue));
     }
+    if (issue.atStart === null && end !== null) flowOpened += 1;
+    if (end !== null && !stillOpen(end) && (issue.atStart === null || stillOpen(issue.atStart))) flowClosed += 1;
   }
   closed.sort(byNumber);
   openedNew.sort(byNumber);
@@ -163,5 +171,7 @@ export function periodBacklog(facts: readonly PeriodFact[]): PeriodBacklog {
         : { remaining: shareAtEnd.remaining, total: shareAtEnd.remaining + shareAtEnd.completed },
     closed,
     openedNew,
+    flowOpened,
+    flowClosed,
   };
 }

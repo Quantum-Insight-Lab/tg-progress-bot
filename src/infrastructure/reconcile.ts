@@ -7,6 +7,7 @@ import {
   publishGithubReconciled,
   reconcileIdempotencyKey,
   reconcileIsDue,
+  selectGithubReconcileTargets,
   RECONCILE_FACT_COMMIT,
   RECONCILE_FACT_DEFAULT_BRANCH_CI,
   RECONCILE_FACT_ISSUE,
@@ -247,6 +248,7 @@ async function applyMissed(
           updated_at: fact.pullRequest.updatedAt,
           merged_at: fact.pullRequest.mergedAt,
           merged_by_login: fact.pullRequest.mergedByLogin,
+          base_branch: 'baseBranch' in fact.pullRequest && typeof fact.pullRequest.baseBranch === 'string' && fact.pullRequest.baseBranch.trim().length > 0 ? fact.pullRequest.baseBranch : null,
         },
         nextId(),
       );
@@ -286,6 +288,27 @@ async function applyMissed(
   }
 }
 
+async function rememberBranches(
+  trx: Transaction<Database>,
+  repositoryId: string,
+  remote: { defaultBranch: string; pullRequests: readonly { number: number; baseBranch: string }[] },
+): Promise<void> {
+  const branch = remote.defaultBranch.trim();
+  if (branch.length > 0) {
+    await sql`UPDATE repositories SET default_branch = ${branch} WHERE id = ${repositoryId}`.execute(trx);
+  }
+  for (const pull of remote.pullRequests) {
+    const base = pull.baseBranch.trim();
+    if (base.length === 0) continue;
+    await sql`
+      UPDATE pull_requests
+      SET base_branch = ${base}
+      WHERE repository_id = ${repositoryId}
+        AND pull_request_number = ${pull.number}
+    `.execute(trx);
+  }
+}
+
 async function reconcileOne(
   db: Kysely<Database>,
   logger: Logger,
@@ -305,6 +328,7 @@ async function reconcileOne(
     const mirror = await snapshotOf(trx, repository.id);
     const missed = missedMirrorFacts(repository.id, mirror, remote, now);
     await applyMissed(trx, repository.id, missed, now, nextId);
+    await rememberBranches(trx, repository.id, remote);
     await publishGithubReconciled(createEventJournal(trx, logger), {
       repositoryId: repository.id,
       restoredFacts: missed.length,
@@ -342,7 +366,7 @@ export async function reconcileGithubMirror(
   onRestored?: (repositoryId: string, restoredFacts: number) => Promise<void>,
   onReportFacts?: (repositoryId: string) => Promise<void>,
 ): Promise<void> {
-  const repositories = await repositoriesOf(db);
+  const repositories = selectGithubReconcileTargets(await repositoriesOf(db));
   const runs = await lastRuns(db);
   const failures: unknown[] = [];
   for (const repository of repositories) {

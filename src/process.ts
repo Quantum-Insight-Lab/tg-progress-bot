@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, type JsonWebKey } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { GithubReconcileSource } from './domain/github/reconcile.ts';
 import type { InstallationRepositorySource } from './domain/github/repository.ts';
@@ -8,11 +8,15 @@ import type { ReportMessage } from './domain/projects/deliver-report.ts';
 import type { Logger } from './domain/shared/logger.ts';
 import { telegramFailureOccurrence } from './domain/shared/observe.ts';
 import { createGithubAppClient, readGithubAppCredentials } from './github/client.ts';
+import { combineInstallationSources, createOriginAppClient, readOriginAppCredentials } from './github/origin-client.ts';
 import { createGithubReconcileSource } from './github/reconcile.ts';
 import { acceptGithubWebhookHttp, GITHUB_WEBHOOK_PATH } from './github/webhook.ts';
+import { acceptOriginWebhookHttp, ORIGIN_WEBHOOK_PATH } from './github/origin-webhook.ts';
+import { ORIGIN_FIVE_MINUTES_SECONDS } from './config/constants.ts';
 import type { Database } from './infrastructure/database.ts';
 import { databaseResponds } from './infrastructure/db.ts';
 import { createProcessLogger } from './infrastructure/logger.ts';
+import { originApi } from './infrastructure/origin-api.ts';
 import { createScheduler, currentSystemSlot, startSchedulerLoop, type Scheduler } from './infrastructure/scheduler.ts';
 import { createAccessGate } from './infrastructure/access.ts';
 import { createChatBinding } from './infrastructure/chats.ts';
@@ -62,7 +66,7 @@ import { mirrorGithubIssue } from './infrastructure/issue-mirror.ts';
 import { mirrorGithubMilestone } from './infrastructure/milestone-mirror.ts';
 import { mirrorGithubPullRequest } from './infrastructure/pull-request-mirror.ts';
 import { reconcileGithubMirror, reconcileIntervalMs, startReconcileLoop } from './infrastructure/reconcile.ts';
-import { mirrorGithubWorkflow } from './infrastructure/workflow-mirror.ts';
+import { defaultBranchOfTip, mirrorGithubWorkflow, rememberDefaultBranchTip, rememberRepositoryDefaultBranch, rememberRepositoryDefaultBranchIfEmpty } from './infrastructure/workflow-mirror.ts';
 import { createProgressEngine, type ProgressEngine } from './progress-engine.ts';
 import { attachAccessGuard } from './telegram/access-guard.ts';
 import { createTelegramBot, type TelegramBotInfo } from './telegram/bot.ts';
@@ -73,19 +77,19 @@ import { attachSchedule } from './telegram/schedule.ts';
 import { attachReport, editReportMessage, renderReportDocuments, reportFramesRejected, reportMessageMissing, sendReportMessage } from './telegram/report.ts';
 import { attachProjectRepository, deliverProjectRepositoryStep } from './telegram/connect-repository.ts';
 import { attachInstallationRepositories } from './telegram/installation-repositories.ts';
-import { attachCanvasSettings, attachCanvasSettingsGate } from './telegram/canvas-settings.ts';
+import { attachCanvasSettings, attachCanvasSettingsGate, SETTINGS_ORIGIN_LOGIN_QUESTION } from './telegram/canvas-settings.ts';
 import { attachSettings } from './telegram/settings.ts';
-import { attachGithubLogin, deliverGithubLoginPrompt } from './telegram/github-login.ts';
+import { attachGithubLogin, deliverGithubLoginPrompt, ORIGIN_LOGIN_ASK } from './telegram/github-login.ts';
 import { attachParticipants } from './telegram/members.ts';
 import { attachNewProject } from './telegram/new-project.ts';
 import { attachStartCommand } from './telegram/start.ts';
-import { editCanvasMessage, rememberPressedCanvasPhotos, sendCanvasMessage } from './telegram/canvas-message.ts';
+import { botPinnedNotice, editCanvasMessage, pinCanvasMessage, rememberPressedCanvasPhotos, sendCanvasMessage } from './telegram/canvas-message.ts';
 import { createCanvasRefresh } from './telegram/canvas-refresh.ts';
 import type { CanvasRichMessage } from './projections/canvas-message.ts';
-import { telegramProfilePhoto } from './telegram/profile-photo.ts';
 import { blockerAnswerRelay } from './projections/blocker-question.ts';
 import { prepareTopicCanvas } from './telegram/canvas-fit.ts';
 import { topicCanvasRows } from './projections/topic-canvas.ts';
+import { attachBlockerAdd } from './telegram/blocker-add.ts';
 import { attachTaskAdd, eraseTaskAddTrail } from './telegram/task-add.ts';
 import { findTaskAddPrompt } from './infrastructure/task-add-prompt.ts';
 import { canvasRetryAfter, createCanvasFollow } from './telegram/canvas-follow.ts';
@@ -93,6 +97,7 @@ import { attachTaskCommand, CANVAS_FULL_REPLY, canvasRedrawFailure } from './tel
 import { attachRebuild } from './telegram/rebuild.ts';
 import { bindRejectionNote } from './telegram/rejection.ts';
 import { rebuildTodayCanvas } from './infrastructure/rebuild-canvas.ts';
+import { refreshGroupCanvases } from './infrastructure/refresh-group-canvases.ts';
 import { observeTelegramFailure, stabilityActions } from './infrastructure/stability.ts';
 import { recordCommandRejection } from './domain/shared/observe.ts';
 import { attachTaskMark } from './telegram/task-mark.ts';
@@ -186,9 +191,13 @@ function reconcileSourceOf(config: ProcessConfig): GithubReconcileSource | null 
 
 function installationSourceOf(config: ProcessConfig): InstallationRepositorySource {
   if (config.installationSource !== undefined) return config.installationSource;
-  const credentials = readGithubAppCredentials(process.env);
-  if (credentials === null) return unconfiguredInstallationSource();
-  return createGithubAppClient(credentials, { logger: config.logger, clock: config.clock });
+  const githubCredentials = readGithubAppCredentials(process.env);
+  const originCredentials = readOriginAppCredentials(process.env);
+  const github = githubCredentials === null ? null : createGithubAppClient(githubCredentials, { logger: config.logger, clock: config.clock });
+  const origin =
+    originCredentials === null ? null : createOriginAppClient(originCredentials, { logger: config.logger, clock: config.clock }, originApi());
+  if (github === null && origin === null) return unconfiguredInstallationSource();
+  return combineInstallationSources({ github, origin });
 }
 
 let running: RunningProcess | undefined;
@@ -196,7 +205,7 @@ let running: RunningProcess | undefined;
 /**
  * Один процесс backend: webhook Telegram, планировщик актов системы, Progress Engine.
  * Слот A-28 переводит застоявшуюся задачу в `BLOCKED` и спрашивает исполнителя.
- * Слот A-29 напоминает руководителям о задаче на подтверждении.
+ * Слот A-29 напоминает руководителям в личку о задаче другого участника на подтверждении.
  * Слот A-30 переносит незакрытые задачи на канвас новых суток.
  * Слот A-31 выставляет канвас на сегодня.
  * Слот A-32 снимает снимок доли на календарные сутки проекта.
@@ -219,6 +228,15 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
   bindTelegramFailure((input) => {
     if (config.db === undefined) return Promise.resolve();
     return observeTelegramFailure(config.db, logger, config.clock.now(), { ...input, scope: telegramFailureScope(config.clock.now()) });
+  });
+  bot.use(async (ctx, next) => {
+    if (!botPinnedNotice(ctx.message, ctx.me.id)) {
+      await next();
+      return;
+    }
+    await ctx.deleteMessage().catch((error: unknown) => {
+      logger.warn('canvas.pin_notice', { chatId: String(ctx.chat?.id ?? ''), messageId: ctx.message?.message_id ?? null }, error);
+    });
   });
   bot.use((ctx, next) => {
     rememberPressedCanvasPhotos(ctx.callbackQuery?.message, ctx.chat?.id);
@@ -265,6 +283,13 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       logger.error('canvas.picture', {}, error);
     },
   });
+  async function pinCurrentCanvas(chatId: string, messageId: number): Promise<void> {
+    try {
+      await pinCanvasMessage(bot.api, chatId, messageId);
+    } catch (error) {
+      logger.warn('canvas.pin', { chatId, messageId }, error);
+    }
+  }
   const deliverCanvas = {
     async send(home: CanvasHome) {
       const painted = await paint(home);
@@ -272,6 +297,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       const messageId = await callTelegram('sendRichMessage', home.telegramChatId, null, () =>
         sendCanvasMessage(bot.api, { chatId: home.telegramChatId, messageThreadId: home.topicId }, painted.message),
       );
+      await pinCurrentCanvas(home.telegramChatId, messageId);
       return { status: 'sent' as const, messageId, shrunk: painted.shrunk };
     },
     async edit(home: CanvasHome, messageId: number) {
@@ -285,6 +311,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         messageId,
         message: painted.message,
       });
+      await pinCurrentCanvas(home.telegramChatId, messageId);
       return { status: 'edited' as const, shrunk: painted.shrunk };
     },
   };
@@ -310,7 +337,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     const canvas = createCanvasPlacement(config.db, logger, config.clock, (chatId, messageId) =>
       callTelegram('deleteMessage', chatId, messageId, () => bot.api.deleteMessage(chatId, messageId).then(() => undefined)),
     );
-    ensureToday = (now) => canvas.ensureToday(now, deliverCanvas.send, deliverCanvas.edit);
+    ensureToday = (now) => canvas.ensureToday(now, deliverCanvas.send);
     carryToday = (now) => carryOpenCanvases(database, logger, now);
     const binding = createChatBinding(config.db, logger, config.clock);
     attachAccessGuard(bot, createAccessGate(config.db, logger, config.clock));
@@ -325,9 +352,10 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     );
     const githubLogin = createGithubLogin(config.db, logger, config.clock);
     attachGithubLogin(bot, githubLogin);
+    const originAccount = readOriginAppCredentials(process.env) !== null;
     const membership = createMembership(config.db, logger, config.clock);
     attachParticipants(bot, membership, async (telegramUserId, send) => {
-      await deliverGithubLoginPrompt(await githubLogin.find(telegramUserId), send);
+      await deliverGithubLoginPrompt(await githubLogin.find(telegramUserId), send, originAccount ? ORIGIN_LOGIN_ASK : undefined);
     });
     const topicCanvas = {
       posted(input: { telegramUserId: string; topicId: number; causationId: string }) {
@@ -358,7 +386,6 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     attachReportsTopic(bot, reports);
     const schedule = createChatSchedule(config.db, logger, config.clock);
     attachSchedule(bot, schedule);
-    const profilePhoto = (telegramUserId: string) => telegramProfilePhoto(config.botToken, telegramUserId);
     async function replaceTeamReport(message: ReportMessage, previousId: number): Promise<{ messageId: number; replaced: boolean }> {
       try {
         await callTelegram('deleteMessage', message.telegramChatId, previousId, () =>
@@ -390,7 +417,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         ).catch(() => undefined);
       },
     };
-    attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments, profilePhoto, reportEditor));
+    attachReport(bot, createReportCommands(config.db, logger, config.clock, renderReportDocuments, reportEditor));
     deliverReports = (now) =>
       deliverDueReports(
         database,
@@ -404,7 +431,6 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
           const method = rich ? 'sendRichMessage' : 'sendMessage';
           return callTelegram(method, message.telegramChatId, null, () => sendReportMessage(bot.api, config.botToken, message));
         },
-        profilePhoto,
         reportEditor,
       );
     bindRejectionNote({
@@ -438,6 +464,24 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
       schedule,
       githubLogin,
       canvas: topicCanvas,
+      ...(originAccount ? { loginQuestion: SETTINGS_ORIGIN_LOGIN_QUESTION } : {}),
+      refreshCanvases(input) {
+        return refreshGroupCanvases(database, logger, config.clock, {
+          telegramChatId: input.telegramChatId,
+          edit: (home, messageId) => deliverCanvas.edit({ ...home, refreshPictures: false }, messageId),
+          redrawReport: (chatId) =>
+            redrawOpenTeamReport(
+              database,
+              logger,
+              config.clock.now(),
+              chatId,
+              randomUUID(),
+              null,
+              renderReportDocuments,
+              reportEditor,
+            ),
+        });
+      },
     });
     attachProjectRepository(bot, projectRepository, installation);
     attachInstallationRepositories(bot, installation);
@@ -491,7 +535,6 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         wake.causationId,
         renderReportDocuments,
         reportEditor,
-        profilePhoto,
       );
     });
     async function wakeReportChat(chatId: string, eventId: string): Promise<void> {
@@ -558,6 +601,7 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     };
     const taskActions = createTaskActions(config.db, logger, config.clock);
     attachTaskAdd(bot, config.db, taskActions, redrawTaskCanvas);
+    attachBlockerAdd(bot, database, logger, config.clock, redrawTaskCanvas);
     attachTaskCommand(bot, taskActions, redrawTaskCanvas, {
       async pendingTitle(input) {
         if (input.topicId === undefined) return null;
@@ -639,9 +683,9 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     remindReviews = (now) =>
       remindStaleReviews(database, logger, now, async (hit) => {
         await sendReviewReminder(bot.api, {
-          chatId: hit.telegramChatId,
-          messageThreadId: hit.topicId,
           taskNumber: hit.taskNumber,
+          title: hit.title,
+          assigneeName: hit.assigneeName,
           leads: hit.leads,
         });
       });
@@ -724,6 +768,69 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
         }),
     });
   }
+  if (config.db !== undefined) {
+    const database = config.db;
+    let cachedKeys: { at: number; keys: readonly JsonWebKey[] } | undefined;
+    routes.push({
+      path: ORIGIN_WEBHOOK_PATH,
+      handle: (req, res) =>
+        acceptOriginWebhookHttp(req, res, {
+          clock: config.clock,
+          logger,
+          keys: async () => {
+            const now = config.clock.now().getTime();
+            if (cachedKeys !== undefined && now - cachedKeys.at < ORIGIN_FIVE_MINUTES_SECONDS * 2 * 1000) return cachedKeys.keys;
+            try {
+              const response = await fetch('https://api.cursor.com/v1/origin/keys');
+              if (!response.ok) return cachedKeys?.keys ?? [];
+              const body = (await response.json()) as { keys?: JsonWebKey[] };
+              const keys = Array.isArray(body.keys) ? body.keys : [];
+              cachedKeys = { at: now, keys };
+              return keys;
+            } catch {
+              return cachedKeys?.keys ?? [];
+            }
+          },
+          isolate: async (run) => {
+            const touched: string[] = [];
+            const status = await database.transaction().execute((trx) =>
+              run(
+                createEventJournal(trx, logger),
+                async (payload) => {
+                  await mirrorGithubPullRequest(trx, payload, randomUUID());
+                  touched.push(payload.repository_id);
+                },
+                async (payload) => {
+                  await mirrorGithubWorkflow(trx, payload);
+                  touched.push(payload.repository_id);
+                },
+                async (payload) => {
+                  await mirrorGithubCommits(trx, payload, config.clock.now(), randomUUID);
+                  touched.push(payload.repository_id);
+                },
+                async (repositoryId, branch, onlyIfEmpty) => {
+                  if (onlyIfEmpty === true) await rememberRepositoryDefaultBranchIfEmpty(trx, repositoryId, branch);
+                  else await rememberRepositoryDefaultBranch(trx, repositoryId, branch);
+                  touched.push(repositoryId);
+                },
+                async (repositoryId, branch, sha) => {
+                  await rememberDefaultBranchTip(trx, repositoryId, branch, sha);
+                },
+                (repositoryId, sha) => defaultBranchOfTip(trx, repositoryId, sha),
+              ),
+            );
+            if (wakeRepository !== undefined) {
+              for (const repositoryId of new Set(touched)) {
+                await wakeRepository(repositoryId).catch((error: unknown) => {
+                  logger.error('canvas.wake_failed', { repositoryId }, error);
+                });
+              }
+            }
+            return status;
+          },
+        }),
+    });
+  }
   const database = config.db;
   const webhook: WebhookServer = await startTelegramWebhook({
     bot,
@@ -766,10 +873,12 @@ export async function startProcess(config: ProcessConfig): Promise<RunningProces
     host: config.host,
     telegramWebhookPath: config.webhookPath,
     githubWebhookPath: routes.some((route) => route.path === GITHUB_WEBHOOK_PATH) ? GITHUB_WEBHOOK_PATH : null,
+    originWebhookPath: routes.some((route) => route.path === ORIGIN_WEBHOOK_PATH) ? ORIGIN_WEBHOOK_PATH : null,
     healthPath: HEALTH_PATH,
     schedulerIntervalMs: config.schedulerIntervalMs,
     reconcileIntervalMs: reconcileLoop === undefined ? null : reconcileIntervalMs(),
     githubApp: reconcileSource !== null,
+    originApp: readOriginAppCredentials(process.env) !== null,
   });
   let stopped = false;
   running = {

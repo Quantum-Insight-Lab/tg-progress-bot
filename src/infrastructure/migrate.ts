@@ -8,7 +8,7 @@ export function readEventsMigration(root = process.cwd()): string {
 
 /** Таблица пользователей: поля и constraint'ы корня, затем текущий `github_login`. */
 export function readUsersMigration(root = process.cwd()): string {
-  return `${readFileSync(join(root, 'migrations', '002_users.sql'), 'utf8')}\n${readGithubLoginMigration(root)}`;
+  return `${readFileSync(join(root, 'migrations', '002_users.sql'), 'utf8')}\n${readGithubLoginMigration(root)}\n${readFileSync(join(root, 'migrations', '042_origin_login.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '043_origin_login_shared.sql'), 'utf8')}`;
 }
 
 /** Поле `github_login`: пустое не уникально, непустое — одно на бота. */
@@ -48,12 +48,12 @@ export function readMemberTopicMigration(root = process.cwd()): string {
 
 /** Таблица репозиториев установки GitHub App: `id`, `owner`, `name` и constraint'ы. */
 export function readRepositoriesMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '009_repositories.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '009_repositories.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '035_origin_repository_id.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '036_origin_repository_id_prefix.sql'), 'utf8')}`;
 }
 
 /** `projects.repository_id`: пусто допустимо, непустое — id из `repositories`, не уникально. */
 export function readProjectRepositoryMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '010_project_repository.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '010_project_repository.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '037_project_repository_origin_id.sql'), 'utf8')}`;
 }
 
 /** Таблица задач: поля, перечень статуса и приоритета, уникальный номер в проекте. */
@@ -123,7 +123,7 @@ export function readPullRequestsMigration(root = process.cwd()): string {
 
 /** CI зеркала: `repositories.default_branch_ci` и поля состояния pull request. */
 export function readCiMirrorMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '022_ci_mirror.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '022_ci_mirror.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '040_branch_names.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '041_default_branch_sha.sql'), 'utf8')}`;
 }
 
 /** Таблица commits: хвост коммитов и природный ключ. Проекта и задачи в строке нет. */
@@ -133,5 +133,5 @@ export function readCommitsMigration(root = process.cwd()): string {
 
 /** Таблица `progress_snapshots`: доля проекта на сутки. Строка только добавляется. */
 export function readProgressSnapshotsMigration(root = process.cwd()): string {
-  return readFileSync(join(root, 'migrations', '024_progress_snapshots.sql'), 'utf8');
+  return `${readFileSync(join(root, 'migrations', '024_progress_snapshots.sql'), 'utf8')}\n${readFileSync(join(root, 'migrations', '038_snapshot_remaining.sql'), 'utf8')}`;
 }

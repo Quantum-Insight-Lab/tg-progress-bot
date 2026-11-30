@@ -11,7 +11,7 @@ import type { ScheduleActions } from '../domain/projects/schedule.ts';
 import type { ProjectSettings } from '../domain/projects/settings.ts';
 import type { Database } from '../infrastructure/database.ts';
 import { CANVAS_SETTINGS_DATA } from '../projections/tasks-block.ts';
-import { renderSettingsCard, SETTINGS_CARD_BACK, settingsCardAction, settingsCardFooter, type SettingsCardView } from '../projections/settings-card.ts';
+import { renderSettingsCard, SETTINGS_CARD_BACK, SETTINGS_CARD_REFRESH, settingsCardAction, settingsCardFooter, type SettingsCardView } from '../projections/settings-card.ts';
 import { offsetLabel, isLocalHour } from '../domain/shared/utc-offset.ts';
 import { openProjectRepositoryStep, bindRepositoryCardRefresh } from './connect-repository.ts';
 import {
@@ -22,7 +22,7 @@ import {
   type CanvasNotice,
   type TopicChannel,
 } from './executor-topic.ts';
-import { replyToGithubLogin } from './github-login.ts';
+import { ORIGIN_LOGIN_HEADING, replyToGithubLogin } from './github-login.ts';
 import { replyToParticipantsMessage, removeConfirmText, bindMembershipCardRefresh } from './members.ts';
 import { replyToNewProject } from './new-project.ts';
 import {
@@ -33,7 +33,7 @@ import {
   type ReportsChannel,
 } from './reports-topic.ts';
 import { replyToClearSchedule, replyToScheduleMessage } from './schedule.ts';
-import { replyToSettings, SETTINGS_HEADING, SETTINGS_NEED_EMOJI } from './settings.ts';
+import { replyToSettings, SETTINGS_HEADING, SETTINGS_HINT, SETTINGS_NEED_EMOJI } from './settings.ts';
 import { traceHandler } from './update-log.ts';
 
 export const SETTINGS_BACK_LABEL = 'Назад';
@@ -64,23 +64,33 @@ export function settingsQuestion(wait: string, example: string): string {
   return `${wait}\n${SETTINGS_EXAMPLE} ${example}`;
 }
 
-export const NEW_PROJECT_NAME_QUESTION = settingsQuestion('Как назвать проект?', 'conveyor');
-export const NEW_PROJECT_DESCRIPTION_QUESTION = settingsQuestion('Опишите проект одной строкой', 'лента задач');
-export const NEW_PROJECT_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
-export const TOPIC_NUMBER_QUESTION = settingsQuestion('Номер топика — целое число больше нуля', '58');
-export const REPORTS_NUMBER_QUESTION = settingsQuestion('Номер топика — целое число больше нуля', '12');
-export const SETTINGS_NAME_QUESTION = settingsQuestion('Новое имя проекта', 'conveyor');
-export const SETTINGS_DESCRIPTION_QUESTION = settingsQuestion('Новое описание', 'лента задач');
-export const SETTINGS_HOUR_QUESTION = settingsQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
-export const SETTINGS_CHAT_QUESTION = settingsQuestion('Номер супергруппы начинается с -100', '-1002757819468');
-export const SETTINGS_LOGIN_QUESTION = settingsQuestion('Ваш логин GitHub', 'drost-dev');
+/** Вопрос, на который отвечают реплаем. Третья строка говорит об этом. */
+export const SETTINGS_REPLY_LINE = '— ответом на это сообщение.';
+
+export function settingsTextQuestion(wait: string, example: string): string {
+  return `${settingsQuestion(wait, example)}\n${SETTINGS_REPLY_LINE}`;
+}
+
+export const NEW_PROJECT_NAME_QUESTION = settingsTextQuestion('Как назвать проект?', 'conveyor');
+export const NEW_PROJECT_DESCRIPTION_QUESTION = settingsTextQuestion('Опишите проект одной строкой', 'лента задач');
+export const NEW_PROJECT_HOUR_QUESTION = settingsTextQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
+export const TOPIC_NUMBER_QUESTION = settingsTextQuestion('Номер топика — целое число больше нуля', '58');
+export const REPORTS_NUMBER_QUESTION = settingsTextQuestion('Номер топика — целое число больше нуля', '12');
+export const SETTINGS_NAME_QUESTION = settingsTextQuestion('Новое имя проекта', 'conveyor');
+export const SETTINGS_DESCRIPTION_QUESTION = settingsTextQuestion('Новое описание', 'лента задач');
+export const SETTINGS_HOUR_QUESTION = settingsTextQuestion('Сколько сейчас часов у проекта, от 0 до 23?', '16');
+export const SETTINGS_CHAT_QUESTION = settingsTextQuestion('Номер супергруппы начинается с -100', '-1002757819468');
+export const SETTINGS_LOGIN_QUESTION = settingsTextQuestion('Ваш логин GitHub', 'drost-dev');
+
+/** Вопрос логина, когда репозиторий читается через Origin. */
+export const SETTINGS_ORIGIN_LOGIN_QUESTION = settingsTextQuestion(ORIGIN_LOGIN_HEADING, 'jane@acme.dev');
 
 const SETTINGS_EMOJI_CLEAR = 'убрать';
 const SETTINGS_EMOJI_EXAMPLE = '⚙️';
 
 /** Вопрос эмодзи: чего ждут, пример и что ответ — на это сообщение. */
 export function settingsEmojiPrompt(): string {
-  return `${settingsQuestion('Эмодзи проекта', SETTINGS_EMOJI_EXAMPLE)}\n— ответом на это сообщение.`;
+  return settingsTextQuestion('Эмодзи проекта', SETTINGS_EMOJI_EXAMPLE);
 }
 
 function settingsEmojiClearData(projectId: string): string {
@@ -153,7 +163,8 @@ type Flow =
   | { kind: 'people'; projectName: string }
   | { kind: 'repos'; projectName: string }
   | { kind: 'repo-login'; projectName: string }
-  | { kind: 'role'; projectId: string; projectName: string; memberName: string };
+  | { kind: 'role'; projectId: string; projectName: string; memberName: string }
+  | { kind: 'member-login'; field: 'github' | 'origin'; name: string; telegramUserId: string };
 
 function withBack(markup?: InlineKeyboard): InlineKeyboard {
   return (markup ?? new InlineKeyboard()).row().text(SETTINGS_BACK_LABEL, BACK);
@@ -169,16 +180,15 @@ function expectsText(flow: Flow): boolean {
     flow.kind === 'field-text' ||
     flow.kind === 'other-hour' ||
     flow.kind === 'group-zone' ||
-    flow.kind === 'repo-login'
+    flow.kind === 'repo-login' ||
+    flow.kind === 'member-login'
   );
 }
 
-/** Имя, час и таймзона записываются только ответом на вопрос бота. */
+/** Текст хода настроек записывается только ответом на вопрос бота. */
 export function settingsReplyCounts(promptId: number | undefined, replyToId: number | undefined): boolean {
   return promptId !== undefined && replyToId === promptId;
 }
-
-const REPLY_FLOWS = new Set<Flow['kind']>(['field-text', 'other-hour', 'group-zone']);
 
 export const REPORT_HOUR_OTHER = 'другой час';
 export const SETTINGS_BACK_TO_CARD = '← к настройкам';
@@ -255,6 +265,20 @@ export function chatPickData(telegramChatId: string): string {
 /** Корень открывает меню. Чужое нажатие сообщения не пишет. */
 export function canvasSettingsDecision(isRoot: boolean): 'menu' | 'silent' {
   return isRoot ? 'menu' : 'silent';
+}
+
+/**
+ * `/settings` в топике супергруппы открывает ту же карточку, что раньше открывала кнопка.
+ * Корень вне топика получает подсказку. Чужой человек — тишина.
+ */
+export function settingsCommandOpensCard(input: {
+  isRoot: boolean;
+  chatType: string | undefined;
+  topicId: number | undefined;
+}): 'card' | 'silent' | 'hint' {
+  if (!input.isRoot) return 'silent';
+  if (input.chatType === 'supergroup' && input.topicId !== undefined && input.topicId > 0) return 'card';
+  return 'hint';
 }
 
 /** Вопрос топика. Записанный номер виден, кнопки смены остаются. */
@@ -387,7 +411,7 @@ export function attachCanvasSettingsGate(bot: Bot): void {
       await next();
       return;
     }
-    if (REPLY_FLOWS.has(flow.kind) && !settingsReplyCounts(promptId, message.reply_to_message?.message_id)) {
+    if (!settingsReplyCounts(promptId, message.reply_to_message?.message_id)) {
       await next();
       return;
     }
@@ -575,12 +599,16 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
     name: string;
     role: string;
     topic_id: string | null;
+    github_login: string | null;
+    origin_login: string | null;
   }>`
     SELECT pm.project_id::text AS project_id,
            u.telegram_user_id::text AS telegram_user_id,
            btrim(u.name) AS name,
            pm.role,
-           pm.topic_id::text AS topic_id
+           pm.topic_id::text AS topic_id,
+           u.github_login,
+           u.origin_login
     FROM project_members AS pm
     JOIN users AS u ON u.id = pm.user_id
     WHERE pm.project_id IN (
@@ -615,6 +643,8 @@ async function cardOf(db: Kysely<Database>, telegramChatId: string, openId: stri
       role: row.role,
       topicName: null,
       topicNumber: row.topic_id === null ? null : Number(row.topic_id),
+      githubLogin: row.github_login,
+      originLogin: row.origin_login,
     })),
   };
 }
@@ -660,6 +690,10 @@ export interface CanvasSettingsDeps {
   schedule: ScheduleActions;
   githubLogin: GithubLoginActions;
   canvas?: CanvasNotice;
+  /** Текст шага логина. Без него остаётся вопрос про логин GitHub. */
+  loginQuestion?: string;
+  /** «🔄»: правит канвасы группы на месте. Нет — кнопка молчит. */
+  refreshCanvases?: (input: { telegramChatId: string }) => Promise<void>;
 }
 
 interface Slot {
@@ -673,6 +707,7 @@ interface Slot {
 
 /** Кнопка «Настройки» в топике канваса. Выбор — кнопки. Текст — вопрос и пример. */
 export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
+  const loginQuestion = deps.loginQuestion ?? SETTINGS_LOGIN_QUESTION;
   const channel: TopicChannel = {
     async create(telegramChatId, name) {
       const topic = await bot.api.createForumTopic(telegramChatId, name);
@@ -797,7 +832,12 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await forget(slot);
       return;
     }
-    if (flow.kind === 'report-time' || flow.kind === 'other-hour' || flow.kind === 'group-zone') {
+    if (
+      flow.kind === 'report-time' ||
+      flow.kind === 'other-hour' ||
+      flow.kind === 'group-zone' ||
+      flow.kind === 'member-login'
+    ) {
       await forget(slot);
       await showCard(slot);
       return;
@@ -907,9 +947,11 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       String(slot.updateId),
       { name, description, timezone: hour.trim() },
       deps.creation,
+      { telegramChatId: String(slot.chatId), topicId: slot.topicId },
     );
     if (reply === null || reply.startsWith('Проект «')) {
       await closeStep(slot);
+      if (reply !== null) await refreshTopicRows(slot);
       return;
     }
     await ask(slot, { kind: 'new-hour', name, description }, NEW_PROJECT_HOUR_QUESTION);
@@ -1051,16 +1093,54 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       await closeStep(slot, input.messageId);
       return;
     }
+    if (flow.kind === 'member-login') {
+      await applyMemberLogin(slot, flow, text, input.messageId);
+      return;
+    }
     if (flow.kind === 'field-text') {
       await applyField(slot, flow.projectName, flow.field, text, input.messageId);
     }
   };
 
+  async function applyMemberLogin(
+    slot: Slot,
+    flow: Extract<Flow, { kind: 'member-login' }>,
+    text: string,
+    answerId: number,
+  ): Promise<void> {
+    if (text.trim().length === 0) {
+      await askMemberLogin(slot, flow);
+      return;
+    }
+    try {
+      await deps.githubLogin.setMember({
+        actorTelegramUserId: String(slot.from.id),
+        memberTelegramUserId: flow.telegramUserId,
+        chat: 'supergroup',
+        field: flow.field,
+        login: text,
+        idempotencyKey: String(slot.updateId),
+      });
+    } catch {
+      await askMemberLogin(slot, flow);
+      return;
+    }
+    await closeStep(slot, answerId);
+  }
+
+  async function askMemberLogin(slot: Slot, flow: Extract<Flow, { kind: 'member-login' }>): Promise<void> {
+    const question =
+      flow.field === 'github'
+        ? settingsTextQuestion(`Логин GitHub для ${flow.name}`, 'drost-dev')
+        : settingsTextQuestion(`Почта Origin для ${flow.name}`, 'jane@acme.dev');
+    await ask(slot, flow, question, new InlineKeyboard().text(SETTINGS_BACK_TO_CARD, 'sc:back'), false);
+  }
+
   async function askLogin(slot: Slot, projectName: string): Promise<void> {
     await ask(
       slot,
       { kind: 'repo-login', projectName },
-      SETTINGS_LOGIN_QUESTION,
+      loginQuestion,
       new InlineKeyboard().text(SKIP_LOGIN_LABEL, SKIP_LOGIN),
     );
   }
@@ -1078,11 +1158,6 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
   }
 
   async function repositoryAfterProject(slot: Slot, projectName: string): Promise<void> {
-    const person = await deps.githubLogin.find(String(slot.from.id));
-    if (githubLoginNeeded(person?.githubLogin ?? null)) {
-      await askLogin(slot, projectName);
-      return;
-    }
     await openRepository(slot, projectName);
   }
 
@@ -1261,7 +1336,11 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         await showCard(slot);
         return;
       }
-      if (data === SETTINGS_CARD_BACK || data === 'sc:refresh') {
+      if (data === SETTINGS_CARD_REFRESH) {
+        await deps.refreshCanvases?.({ telegramChatId: String(slot.chatId) });
+        return;
+      }
+      if (data === SETTINGS_CARD_BACK) {
         const key = cardKey(slot.chatId, slot.topicId);
         const tracked = cardIds.get(key);
         const pressed = ctx.callbackQuery.message?.message_id;
@@ -1389,7 +1468,7 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
         }
         return;
       }
-      const member = /^sc:(role|topic|drop):([0-9a-f-]{36}):([1-9]\d*)$/.exec(data);
+      const member = /^sc:(role|topic|drop|github|origin):([0-9a-f-]{36}):([1-9]\d*)$/.exec(data);
       const which = member?.[1];
       const memberProject = member?.[2];
       const telegramUserId = member?.[3];
@@ -1399,6 +1478,10 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
       if (project === undefined || person === undefined) return;
       if (which === 'drop') {
         await ask(slot, { kind: 'people', projectName: project.name }, removeConfirmText(person.name), new InlineKeyboard().text('убрать', `sc:yes:${project.id}:${person.telegramUserId}`), false);
+        return;
+      }
+      if (which === 'github' || which === 'origin') {
+        await askMemberLogin(slot, { kind: 'member-login', field: which, name: person.name, telegramUserId });
         return;
       }
       if (which === 'role') {
@@ -1431,6 +1514,32 @@ export function attachCanvasSettings(bot: Bot, deps: CanvasSettingsDeps): void {
     } finally {
       await ctx.answerCallbackQuery();
     }
+  });
+
+  bot.command('settings', async (ctx) => {
+    traceHandler('settings');
+    const topicId = ctx.message?.message_thread_id;
+    const chat = ctx.chat;
+    const from = ctx.from;
+    if (chat === undefined || from === undefined || from.is_bot) return;
+    const action = settingsCommandOpensCard({
+      isRoot: await isRoot(deps.db, String(from.id)),
+      chatType: chat.type,
+      topicId,
+    });
+    if (action === 'silent') return;
+    if (action === 'hint' || topicId === undefined) {
+      await ctx.reply(SETTINGS_HINT);
+      return;
+    }
+    await showMenu({
+      key: sessionKey(chat.id, topicId, from.id),
+      chatId: chat.id,
+      topicId,
+      from,
+      api: ctx.api,
+      updateId: ctx.update.update_id,
+    });
   });
 
   bot.callbackQuery(BACK, async (ctx) => {

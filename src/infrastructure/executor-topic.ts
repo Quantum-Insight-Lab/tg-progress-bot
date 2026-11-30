@@ -107,7 +107,7 @@ const memberColumns = [
   'users.github_login',
 ] as const;
 
-function storeOf(trx: Transaction<Database>): ExecutorTopicStore {
+export function executorTopicStore(trx: Transaction<Database>): ExecutorTopicStore {
   return {
     async hasMembership(userId) {
       const row = await trx.selectFrom('project_members').select('id').where('user_id', '=', userId).executeTakeFirst();
@@ -188,14 +188,14 @@ export function createExecutorTopics(db: Kysely<Database>, logger: Logger, clock
     show(input): Promise<TopicBoard> {
       return db.transaction().execute(async (trx) => {
         const actor = await findUser(trx, input.telegramUserId);
-        return describeExecutorTopics(storeOf(trx), { actor, projectName: input.projectName, chat: input.chat });
+        return describeExecutorTopics(executorTopicStore(trx), { actor, projectName: input.projectName, chat: input.chat });
       });
     },
     prompt(input) {
       return db.transaction().execute(async (trx) => {
         const actor = await findUser(trx, input.telegramUserId);
         const target = await findUser(trx, input.targetTelegramUserId);
-        return describeTopicPrompt(storeOf(trx), { actor, chat: input.chat, projectId: input.projectId, target });
+        return describeTopicPrompt(executorTopicStore(trx), { actor, chat: input.chat, projectId: input.projectId, target });
       });
     },
     planCreate(input) {
@@ -206,14 +206,14 @@ export function createExecutorTopics(db: Kysely<Database>, logger: Logger, clock
         if (duplicate !== undefined) throw new DomainError(DOMAIN_ERROR.TOPIC_DUPLICATE, 'member.topic_set уже записан');
         const actor = await findUser(trx, input.telegramUserId);
         const target = await findUser(trx, input.targetTelegramUserId);
-        return claimNewExecutorTopic(storeOf(trx), { actor, chat: input.chat, projectId: input.projectId, target });
+        return claimNewExecutorTopic(executorTopicStore(trx), { actor, chat: input.chat, projectId: input.projectId, target });
       });
     },
     assign(input): Promise<AssignedTopic> {
       return db.transaction().execute(async (trx) => {
         const actor = await findUser(trx, input.telegramUserId);
         const target = await findUser(trx, input.targetTelegramUserId);
-        return assignExecutorTopic(storeOf(trx), createEventJournal(trx, logger), clock, {
+        return assignExecutorTopic(executorTopicStore(trx), createEventJournal(trx, logger), clock, {
           actor,
           chat: input.chat,
           projectId: input.projectId,
@@ -227,7 +227,7 @@ export function createExecutorTopics(db: Kysely<Database>, logger: Logger, clock
     specify(input): Promise<AssignedTopic> {
       return db.transaction().execute(async (trx) => {
         const actor = await findUser(trx, input.telegramUserId);
-        return assignNamedExecutorTopic(storeOf(trx), createEventJournal(trx, logger), clock, {
+        return assignNamedExecutorTopic(executorTopicStore(trx), createEventJournal(trx, logger), clock, {
           actor,
           chat: input.chat,
           projectName: input.projectName,

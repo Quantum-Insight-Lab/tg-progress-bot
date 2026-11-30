@@ -26,6 +26,8 @@ export interface SnapshotProject {
 export interface SnapshotDecision {
   projectId: string;
   progress: number | null;
+  /** Открытые issues. Пустая доля — пусто, не ноль. */
+  remaining: number | null;
   date: string;
   idempotencyKey: string;
 }
@@ -40,6 +42,7 @@ export interface SnapshotInsert {
   id: string;
   projectId: string;
   progress: number | null;
+  remaining: number | null;
   createdAt: Date;
 }
 
@@ -69,6 +72,28 @@ function progressOf(value: number | null): number | null {
   return value;
 }
 
+function storedRemaining(value: number | null): number | null {
+  if (value === null) return null;
+  if (!Number.isInteger(value) || value < 0) {
+    throw new DomainError(DOMAIN_ERROR.SNAPSHOT_REMAINING, 'Остаток снимка — целое от нуля или пусто');
+  }
+  return value;
+}
+
+/** Остаток снимка: целое от нуля либо пусто. Пустая доля сюда не кладёт ноль. */
+export function snapshotRemaining(share: { ratio: number | null; remaining: number } | null): number | null {
+  if (share === null || share.ratio === null) return null;
+  return storedRemaining(share.remaining);
+}
+
+/** Насколько хвост вырос. Положительное — открытых стало больше. */
+export function backlogTailShift(nowRemaining: number, thenRemaining: number): number {
+  if (!Number.isInteger(nowRemaining) || nowRemaining < 0 || !Number.isInteger(thenRemaining) || thenRemaining < 0) {
+    throw new DomainError(DOMAIN_ERROR.SNAPSHOT_REMAINING, 'Остаток снимка — целое от нуля или пусто');
+  }
+  return nowRemaining - thenRemaining;
+}
+
 /** Ключ `progress.snapshot_taken`: проект и дата. Повтор в те же сутки не пишет второй факт. */
 export function snapshotTakenKey(projectId: string, date: string): string {
   return `${EVENT_TYPES.PROGRESS_SNAPSHOT_TAKEN}+${projectIdOf(projectId)}+${calendarDate(date)}`;
@@ -96,6 +121,7 @@ export function dueSnapshots(
     due.push({
       projectId,
       progress: progressOf(projectShareRatio(project.share)),
+      remaining: snapshotRemaining(project.share),
       date,
       idempotencyKey,
     });
@@ -156,6 +182,7 @@ export async function publishProgressSnapshot(
   const projectId = projectIdOf(input.projectId);
   const date = calendarDate(input.date);
   const progress = progressOf(input.progress);
+  const remaining = storedRemaining(input.remaining);
   const idempotencyKey = snapshotTakenKey(projectId, date);
   if (input.idempotencyKey !== idempotencyKey) {
     throw new DomainError(DOMAIN_ERROR.SNAPSHOT_DATE, 'ключ снимка — проект и дата');
@@ -166,7 +193,7 @@ export async function publishProgressSnapshot(
     type: EVENT_TYPES.PROGRESS_SNAPSHOT_TAKEN,
     source: SNAPSHOT_SOURCE,
     idempotencyKey,
-    payload: { project_id: projectId, progress, date },
+    payload: { project_id: projectId, progress, remaining, date },
     actor: { id: SNAPSHOT_ACTOR_ID, role: SNAPSHOT_ACTOR_ROLE },
     subject: { entity: SNAPSHOT_SUBJECT, id: snapshotId },
     occurredAt: input.occurredAt,
@@ -174,6 +201,6 @@ export async function publishProgressSnapshot(
     correlationId: null,
   });
   if (published.status === 'duplicate') return { applied: false, eventId: published.row.id };
-  await store.insert({ id: snapshotId, projectId, progress, createdAt: input.occurredAt });
+  await store.insert({ id: snapshotId, projectId, progress, remaining, createdAt: input.occurredAt });
   return { applied: true, eventId: published.row.id };
 }

@@ -1,4 +1,4 @@
-import { DAYS_PER_WEEK, HOURS_PER_DAY, STALE_DAYS, STALE_SKIP_WEEKDAYS, UNIX_EPOCH_WEEKDAY, WEEKDAY_FRIDAY, WEEKDAY_MONDAY } from '../../config/constants.ts';
+import { DAYS_PER_WEEK, HOURS_PER_DAY, STALE_DAYS, STALE_SKIP_WEEKDAYS, UNIX_EPOCH_WEEKDAY, WEEKDAY_FRIDAY, WEEKDAY_MONDAY, WEEKDAY_SATURDAY } from '../../config/constants.ts';
 import { DOMAIN_ERROR, DomainError } from './errors.ts';
 import { zoneForClock } from './utc-offset.ts';
 
@@ -134,6 +134,28 @@ export function projectDayStart(canvasDate: string, timezone: string): number {
   return wall - offsetAtStart;
 }
 
+/** Календарная дата через `days` суток. Отрицательное число — назад. */
+export function shiftCalendarDate(isoDate: string, days: number): string {
+  const match = CALENDAR_DAY.exec(isoDate.trim());
+  if (match === null) throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'Дата канваса — календарный день');
+  const captured = match.slice(1);
+  const year = Number(captured[0]);
+  const month = Number(captured[1]);
+  const day = Number(captured[1 + 1]);
+  const bag = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(Date.UTC(year, month - 1, day + days));
+  const part = (type: Intl.DateTimeFormatPartTypes): string => {
+    const value = bag.find((item) => item.type === type)?.value;
+    if (value === undefined) throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'Дата канваса — календарный день');
+    return value;
+  };
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 /** Сколько календарных суток между двумя датами `YYYY-MM-DD`. Отрицательное — вторая раньше. */
 export function calendarDaysBetween(earlier: string, later: string): number {
   return (utcMidnight(later) - utcMidnight(earlier)) / millisecondsInDay();
@@ -152,6 +174,11 @@ export function projectDaysBetween(earlier: Date, later: Date, timezone: string)
 function weekdayNumber(isoDate: string): number {
   const index = UNIX_EPOCH_WEEKDAY + utcMidnight(isoDate) / millisecondsInDay();
   return index - Math.floor(index / DAYS_PER_WEEK) * DAYS_PER_WEEK;
+}
+
+/** Суббота и воскресенье в этом календаре не рабочие. */
+export function isWorkingDate(isoDate: string): boolean {
+  return !skippedWeekday(isoDate.trim());
 }
 
 function skippedWeekday(isoDate: string): boolean {
@@ -178,39 +205,51 @@ function isoFromEpoch(epochMs: number): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Следующие календарные сутки. */
+export function nextCalendarDate(isoDate: string): string {
+  return calendarDateAfter(isoDate, 1);
+}
+
 function calendarDateAfter(isoDate: string, days: number): string {
   return isoFromEpoch(utcMidnight(isoDate) + days * millisecondsInDay());
 }
 
-/** Пятница в календаре чата: командный отчёт за неделю, не за сутки. */
+/** Пятница в календаре чата: последний день окна недели. */
 export function isTeamFriday(date: string): boolean {
   return weekdayNumber(date.trim()) === WEEKDAY_FRIDAY;
 }
 
-/**
- * Пятница командного отчёта.
- * Суббота и воскресенье держат пятницу этой недели. Понедельник–четверг — null, остаётся суточный отчёт.
- */
-export function teamReportFriday(date: string): string | null {
-  let cursor = date.trim();
-  if (isTeamFriday(cursor)) return cursor;
-  if (!skippedWeekday(cursor)) return null;
-  while (!isTeamFriday(cursor)) cursor = calendarDateAfter(cursor, -1);
-  return cursor;
+/** Суббота: в этот день командный отчёт — карточка недели, не суточная. */
+export function isTeamWeekReport(date: string): boolean {
+  return weekdayNumber(date.trim()) === WEEKDAY_SATURDAY;
 }
 
-/** Понедельник той же недели, если день — пятница. Иначе тот же день. */
+/**
+ * Дата карточки недели.
+ * Суббота — сама суббота. Воскресенье держит эту субботу. Понедельник–пятница — null, остаётся суточный отчёт.
+ */
+export function teamWeekCardDate(date: string): string | null {
+  const cursor = date.trim();
+  if (isTeamWeekReport(cursor)) return cursor;
+  if (!skippedWeekday(cursor)) return null;
+  return calendarDateAfter(cursor, -1);
+}
+
+/** Понедельник той же недели, если день — суббота карточки. Иначе тот же день. */
 export function teamPeriodOpening(date: string): string {
   let cursor = date.trim();
-  if (!isTeamFriday(cursor)) return cursor;
+  if (!isTeamWeekReport(cursor)) return cursor;
   while (weekdayNumber(cursor) !== WEEKDAY_MONDAY) cursor = calendarDateAfter(cursor, -1);
   return cursor;
 }
 
-/** Календарные дни с понедельника по пятницу включительно. */
-export function weekDayDates(friday: string): readonly string[] {
+/** Календарные дни с понедельника по пятницу включительно. Якорь — пятница или суббота карточки. */
+export function weekDayDates(anchor: string): readonly string[] {
+  let cursor = anchor.trim();
+  if (isTeamWeekReport(cursor)) cursor = calendarDateAfter(cursor, -1);
+  if (!isTeamFriday(cursor)) throw new DomainError(DOMAIN_ERROR.CANVAS_DATE, 'неделя отчёта начинается с пятницы или субботы');
+  while (weekdayNumber(cursor) !== WEEKDAY_MONDAY) cursor = calendarDateAfter(cursor, -1);
   const dates: string[] = [];
-  let cursor = teamPeriodOpening(friday);
   while (dates.length < DAYS_PER_WEEK) {
     dates.push(cursor);
     if (weekdayNumber(cursor) === WEEKDAY_FRIDAY) return dates;
@@ -220,18 +259,27 @@ export function weekDayDates(friday: string): readonly string[] {
 }
 
 /**
+ * Рабочие сутки между двумя календарными датами.
+ * Суббота и воскресенье не входят. День начала не считается. Отрицательное — вторая дата раньше.
+ */
+export function workingDatesBetween(earlier: string, later: string): number {
+  const span = calendarDaysBetween(earlier, later);
+  if (span <= 0) return span;
+  let counted = 0;
+  for (let step = 1; step <= span; step += 1) {
+    if (!skippedWeekday(calendarDateAfter(earlier, step))) counted += 1;
+  }
+  return counted;
+}
+
+/**
  * Рабочие сутки между двумя моментами в таймзоне проекта.
  * Суббота и воскресенье не входят. Отрицательное — второй момент раньше, как у календарного счёта.
  */
 export function workingDaysBetween(earlier: Date, later: Date, timezone: string): number {
   const span = projectDaysBetween(earlier, later, timezone);
   if (span <= 0) return span;
-  const start = projectCalendarDate(earlier, timezone);
-  let counted = 0;
-  for (let step = 1; step <= span; step += 1) {
-    if (!skippedWeekday(calendarDateAfter(start, step))) counted += 1;
-  }
-  return counted;
+  return workingDatesBetween(projectCalendarDate(earlier, timezone), projectCalendarDate(later, timezone));
 }
 
 /**

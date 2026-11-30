@@ -56,6 +56,7 @@ function storeOf(trx: Transaction<Database>): RegistrationStore {
           id: user.id,
           telegram_user_id: user.telegramUserId,
           github_login: user.githubLogin,
+          origin_login: user.originLogin ?? null,
           name: user.name,
           is_root: user.isRoot,
         })

@@ -12,10 +12,12 @@ import {
   SETTINGS_LOGIN_QUESTION,
   githubLoginNeeded,
   SETTINGS_NAME_QUESTION,
+  SETTINGS_ORIGIN_LOGIN_QUESTION,
   SETTINGS_TIME_QUESTION,
   TOPIC_NUMBER_QUESTION,
   SETTINGS_BACK_LABEL,
   canvasSettingsDecision,
+  settingsCommandOpensCard,
   settingsCardUnchanged,
   settingsCardClosed,
   projectsInTopic,
@@ -78,6 +80,13 @@ describe('настройки с канваса', () => {
     expect(canvasSettingsDecision(true)).toBe('menu');
   });
 
+  it('R-1323 /settings в топике открывает карточку корню, чужому молчит', () => {
+    expect(settingsCommandOpensCard({ isRoot: false, chatType: 'supergroup', topicId: 7 })).toBe('silent');
+    expect(settingsCommandOpensCard({ isRoot: true, chatType: 'supergroup', topicId: 7 })).toBe('card');
+    expect(settingsCommandOpensCard({ isRoot: true, chatType: 'private', topicId: undefined })).toBe('hint');
+    expect(settingsCommandOpensCard({ isRoot: true, chatType: 'supergroup', topicId: undefined })).toBe('hint');
+  });
+
   it('R-1123 ход настроек — личка или топик супергруппы, не обычная группа', () => {
     expect(inSettingsPlace('private')).toBe(true);
     expect(inSettingsPlace('supergroup')).toBe(true);
@@ -87,6 +96,25 @@ describe('настройки с канваса', () => {
   it('R-1131 текст спрашивается двумя строками: чего ждут и пример', () => {
     expect(settingsQuestion('Как назвать проект?', 'conveyor')).toBe('Как назвать проект?\nНапример: conveyor');
     expect(NEW_PROJECT_NAME_QUESTION).toContain(SETTINGS_EXAMPLE);
+  });
+
+  it('R-1369 вопрос настроек говорит, что ответ — на это сообщение', () => {
+    for (const question of [
+      NEW_PROJECT_NAME_QUESTION,
+      NEW_PROJECT_DESCRIPTION_QUESTION,
+      NEW_PROJECT_HOUR_QUESTION,
+      TOPIC_NUMBER_QUESTION,
+      REPORTS_NUMBER_QUESTION,
+      SETTINGS_NAME_QUESTION,
+      SETTINGS_LOGIN_QUESTION,
+      SETTINGS_ORIGIN_LOGIN_QUESTION,
+      SETTINGS_CHAT_QUESTION,
+      settingsEmojiPrompt(),
+    ]) {
+      expect(question).toContain('— ответом на это сообщение.');
+    }
+    expect(SETTINGS_TIME_QUESTION).not.toContain('ответом на это сообщение');
+    expect(settingsReplyCounts(15, undefined)).toBe(false);
   });
 
   it('кнопки проектов — только проекты этого топика', () => {
@@ -166,6 +194,8 @@ describe('настройки с канваса', () => {
     expect(githubLoginNeeded('plyuschevmax')).toBe(false);
     expect(SETTINGS_LOGIN_QUESTION).toContain('Ваш логин GitHub');
     expect(SETTINGS_LOGIN_QUESTION).toContain('drost-dev');
+    expect(SETTINGS_ORIGIN_LOGIN_QUESTION).toContain('Почта аккаунта Cursor');
+    expect(SETTINGS_ORIGIN_LOGIN_QUESTION).toContain('jane@acme.dev');
   });
 
   it('R-1136 остальные поля спрашивают, чего ждут, и дают пример', () => {

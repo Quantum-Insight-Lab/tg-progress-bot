@@ -245,6 +245,7 @@ const mergedPull = {
     updated_at: at,
     merged_at: at,
     merged_by_login: 'boris',
+    base_branch: 'main',
   },
 } satisfies GithubFact;
 

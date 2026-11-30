@@ -8,10 +8,12 @@ export const STALE_SKIP_WEEKDAYS = [0, 6] as const;
 export const DAYS_PER_WEEK = 7;
 /** C-24, 1970-01-01 — четверг. Сдвиг номера дня от эпохи к дню недели. */
 export const UNIX_EPOCH_WEEKDAY = 4;
-/** C-26, понедельник. С него начинается окно пятничного отчёта. */
+/** C-26, понедельник. С него начинается окно недельного отчёта. */
 export const WEEKDAY_MONDAY = 1;
-/** C-27, пятница. В этот день командный отчёт — карточка недели. */
+/** C-27, пятница. Последний день окна недели, понедельник–пятница. */
 export const WEEKDAY_FRIDAY = 5;
+/** C-56, суббота. В этот день командный отчёт — карточка недели, на сутки позже пятницы. */
+export const WEEKDAY_SATURDAY = 6;
 /** C-3, названий в строке отчёта. */
 export const REPORT_LIST_LIMIT = 5;
 /** C-4, задач в строке «Дальше». */
@@ -26,6 +28,9 @@ export const RICH_MESSAGE_MAX_BLOCKS = 500;
 export const RECONCILE_INTERVAL = 15;
 /** C-11, дни коммитов в зеркале. */
 export const COMMITS_TAIL_DAYS = 7;
+
+/** Окно «7 дн.»: насколько изменилось число открытых issues. */
+export const BACKLOG_TAIL_DAYS = 7;
 /** C-12, проценты оставшегося лимита GitHub App: ниже — дневная сводка. */
 export const GITHUB_RATE_FLOOR = 20;
 /** C-13, во сколько интервалов сверки укладывается свежий факт зеркала. */
@@ -47,33 +52,33 @@ export const CANVAS_PICTURE_MAX_HEIGHT = 1440;
 /** C-21, миллисекунды между пересборками картинки канваса. */
 export const CANVAS_PICTURE_INTERVAL_MS = 120_000;
 /** C-30, кастомный эмодзи отметки «в работе». */
-export const CANVAS_MARK_IN_PROGRESS = '5373004602692117396';
+export const CANVAS_MARK_IN_PROGRESS = '5458751404258669963';
 /** C-31, кастомный эмодзи отметки блокера. */
-export const CANVAS_MARK_BLOCKED = '5373077252063929387';
+export const CANVAS_MARK_BLOCKED = '5461149104111397514';
 /** C-32, кастомный эмодзи отметки «на подтверждении». */
-export const CANVAS_MARK_REVIEW = '5373012252028872428';
+export const CANVAS_MARK_REVIEW = '5458594822635957160';
 /** C-33, кастомный эмодзи отметки плана. */
-export const CANVAS_MARK_PLANNED = '5373017625032961927';
+export const CANVAS_MARK_PLANNED = '5465509831651665498';
 /** C-34, кольцо второго календарного дня задачи в работе. */
-export const CANVAS_MARK_SECOND_DAY = '5375390517154587559';
+export const CANVAS_MARK_SECOND_DAY = '5458630762922291087';
 /** C-35, кольцо третьего календарного дня задачи в работе. */
-export const CANVAS_MARK_THIRD_DAY = '5373328426046371077';
+export const CANVAS_MARK_THIRD_DAY = '5458697279080803340';
 /** C-36, кольцо четвёртого календарного дня задачи в работе. */
-export const CANVAS_MARK_FOURTH_DAY = '5373010370833197686';
+export const CANVAS_MARK_FOURTH_DAY = '5458433911686212045';
 /** C-37, кольцо пятого и следующих календарных дней задачи в работе. */
-export const CANVAS_MARK_FIFTH_DAY = '5373038837876432781';
+export const CANVAS_MARK_FIFTH_DAY = '5456316316715624825';
 /** C-38, иконка «в план»: жёлтая стрелка вниз к пунктиру. */
-export const CANVAS_ACTION_PLAN = '5372811711415890436';
+export const CANVAS_ACTION_PLAN = '5458918907983208783';
 /** C-39, иконка «вернуть»: синяя стрелка назад. */
-export const CANVAS_ACTION_RETURN = '5372808588974664006';
+export const CANVAS_ACTION_RETURN = '5458788233603229228';
 /** C-40, первый час столбцов и штрихов суточного отчёта, в таймзоне чата. */
 export const REPORT_DAY_FIRST_HOUR = 9;
 /** C-41, последний час столбцов и штрихов суточного отчёта, в таймзоне чата. */
 export const REPORT_DAY_LAST_HOUR = 21;
 /** C-42, кастомный эмодзи зелёного CI. */
-export const CANVAS_CI_SUCCESS = '5408941019259511021';
+export const CANVAS_CI_SUCCESS = '5463130741892228780';
 /** C-43, кастомный эмодзи красного CI. */
-export const CANVAS_CI_FAILURE = '5409318272006921325';
+export const CANVAS_CI_FAILURE = '5463310872820625158';
 /** C-44, цифра 0 процента. Запасной знак 🔟. */
 export const CANVAS_DIGIT_ZERO = '5411372580634405073';
 /** C-45, цифра 1 процента. */
@@ -94,3 +99,5 @@ export const CANVAS_DIGIT_SEVEN = '5411237576927389317';
 export const CANVAS_DIGIT_EIGHT = '5411529900991490668';
 /** C-53, цифра 9 процента. */
 export const CANVAS_DIGIT_NINE = '5411401833656658192';
+/** C-54, секунды: свежесть подписи Origin и срок JWT приложения. */
+export const ORIGIN_FIVE_MINUTES_SECONDS = 300;

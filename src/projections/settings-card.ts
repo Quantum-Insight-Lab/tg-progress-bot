@@ -21,6 +21,8 @@ export interface SettingsCardMember {
   role: string;
   topicName: string | null;
   topicNumber: number | null;
+  githubLogin?: string | null;
+  originLogin?: string | null;
 }
 
 /** Факты карточки. Имена топиков пустые, если бот их не знает. */
@@ -34,6 +36,7 @@ export interface SettingsCardView {
 }
 
 export const SETTINGS_CARD_BACK = 'sc:close';
+export const SETTINGS_CARD_REFRESH = 'sc:refresh';
 export const SETTINGS_CARD_ADD = 'canvas:settings:project';
 
 function text(value: string): CanvasPiece {
@@ -61,11 +64,12 @@ export function settingsCardAction(messageId: number | undefined): 'edit' | 'sen
   return messageId === undefined ? 'send' : 'edit';
 }
 
-/** Под карточкой «Назад» стирает её. «Добавить задачу» сюда не входит. */
+/** Под карточкой три кнопки. «←» стирает её. «Добавить задачу» сюда не входит. */
 export function settingsCardFooter(): readonly { label: string; callbackData: string }[] {
   return [
-    { label: 'Назад', callbackData: SETTINGS_CARD_BACK },
-    { label: 'Добавить проект', callbackData: SETTINGS_CARD_ADD },
+    { label: '←', callbackData: SETTINGS_CARD_BACK },
+    { label: '🔄', callbackData: SETTINGS_CARD_REFRESH },
+    { label: '+проект', callbackData: SETTINGS_CARD_ADD },
   ];
 }
 
@@ -114,6 +118,22 @@ function memberLines(project: SettingsCardProject, members: readonly SettingsCar
   const lines: CanvasParagraph[] = [];
   for (const member of rows) {
     lines.push({ pieces: [text(`${member.name} ${member.role} ${memberTopic(member)}`)] });
+    const github = blank(member.githubLogin ?? null);
+    const origin = blank(member.originLogin ?? null);
+    lines.push({
+      pieces: [
+        text(`GitHub: ${github}`),
+        text(' '),
+        button(github === '—' ? 'задать' : 'сменить', `sc:github:${member.projectId}:${member.telegramUserId}`),
+      ],
+    });
+    lines.push({
+      pieces: [
+        text(`Origin: ${origin}`),
+        text(' '),
+        button(origin === '—' ? 'задать' : 'сменить', `sc:origin:${member.projectId}:${member.telegramUserId}`),
+      ],
+    });
     lines.push({
       pieces: [
         button('роль', `sc:role:${member.projectId}:${member.telegramUserId}`),

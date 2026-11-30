@@ -18,6 +18,8 @@ import {
   canvasPhotoFileIds,
   canvasPhotos,
   editCanvasMessage,
+  botPinnedNotice,
+  pinCanvasMessage,
   postRichCanvas,
   rememberPressedCanvasPhotos,
   sendCanvasMessage,
@@ -120,6 +122,22 @@ describe('B-6 канвас уходит в топик', () => {
     calls.length = 0;
   });
 
+  it('R-1303 последнее сообщение канваса закрепляется без звука', async () => {
+    await pinCanvasMessage(bot.api, '-1001', 9);
+    expect(calls.map((call) => call.method)).toEqual(['pinChatMessage']);
+    const payload = fieldsOf(calls[0]?.payload);
+    expect(payload.chat_id).toBe('-1001');
+    expect(payload.message_id).toBe(9);
+    expect(payload.disable_notification).toBe(true);
+  });
+
+  it('R-1322 служебное «бот закрепил» узнаётся, закрепление человека нет', () => {
+    const notice = { from: { id: 1, is_bot: true }, pinned_message: { message_id: 9 } };
+    expect(botPinnedNotice(notice, 1)).toBe(true);
+    expect(botPinnedNotice({ from: { id: 7, is_bot: false }, pinned_message: { message_id: 9 } }, 1)).toBe(false);
+    expect(botPinnedNotice({ from: { id: 1, is_bot: true } }, 1)).toBe(false);
+  });
+
   it('R-594 канвас — rich message sendRichMessage', async () => {
     const messageId = await sendCanvasMessage(bot.api, { chatId: '-1001', messageThreadId: 42 }, taskParagraph);
     expect(messageId).toBe(9);
@@ -154,8 +172,9 @@ describe('B-6 канвас уходит в топик', () => {
     expect(payload.rich_message).toEqual(taskParagraph);
     expect(payload.reply_markup).toEqual({
       inline_keyboard: [[
-        { text: 'Добавить задачу', callback_data: 'task:add' },
-        { text: '🔐 Настройки', callback_data: 'canvas:settings' },
+        { text: '+задача', callback_data: 'task:add' },
+        { text: '+блокер', callback_data: 'blocker:add' },
+        { text: '🔐', callback_data: 'canvas:settings' },
       ]],
     });
     expect(payload).not.toHaveProperty('text');
@@ -183,20 +202,22 @@ describe('B-6 канвас уходит в топик', () => {
     expect(JSON.stringify(calls[0]?.payload)).not.toContain('checklist');
   });
 
-  it('R-598 R-1037 R-1122 под канвасом «Добавить задачу» и «🔐 Настройки»', async () => {
+  it('R-598 R-1037 R-1323 R-1324 R-1329 R-1331 под канвасом «+задача», «+блокер» и замок', async () => {
     await sendCanvasMessage(bot.api, { chatId: '-1001', messageThreadId: 42 }, taskParagraph);
     const payload = fieldsOf(calls[0]?.payload);
     expect(payload.reply_markup).toEqual({
       inline_keyboard: [[
-        { text: 'Добавить задачу', callback_data: 'task:add' },
-        { text: '🔐 Настройки', callback_data: 'canvas:settings' },
+        { text: '+задача', callback_data: 'task:add' },
+        { text: '+блокер', callback_data: 'blocker:add' },
+        { text: '🔐', callback_data: 'canvas:settings' },
       ]],
     });
+    expect(JSON.stringify(payload.reply_markup)).not.toContain('Настройки');
     expect(JSON.stringify(payload.rich_message)).not.toContain('Добавить задачу');
     expect(calls.some((call) => call.method === 'sendMessage')).toBe(false);
   });
 
-  it('R-1209 R-1211 правка строк держит картинки по file_id и обе кнопки под сообщением', async () => {
+  it('R-1209 R-1211 правка строк держит картинки по file_id и ряд кнопок под сообщением', async () => {
     await editCanvasMessage(bot.api, { chatId: '-1001', messageThreadId: 42 }, 9, taskParagraph, { board: 'board-file' });
     const payload = fieldsOf(calls[0]?.payload);
     const rich = payload.rich_message as { blocks: { type: string; photo?: { media: string } }[] };
@@ -205,8 +226,9 @@ describe('B-6 канвас уходит в топик', () => {
     expect(JSON.stringify(rich)).not.toContain('attach://');
     expect(payload.reply_markup).toEqual({
       inline_keyboard: [[
-        { text: 'Добавить задачу', callback_data: 'task:add' },
-        { text: '🔐 Настройки', callback_data: 'canvas:settings' },
+        { text: '+задача', callback_data: 'task:add' },
+        { text: '+блокер', callback_data: 'blocker:add' },
+        { text: '🔐', callback_data: 'canvas:settings' },
       ]],
     });
   });
