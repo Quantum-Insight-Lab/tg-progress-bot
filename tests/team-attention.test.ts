@@ -161,6 +161,8 @@ describe('командное «Внимание»', () => {
     expect(raw.indexOf('ждёт подтверждения 26 ч')).toBeLessThan(raw.indexOf('PR #12 без движения'));
     expect(raw.indexOf('PR #12 без движения')).toBeLessThan(raw.indexOf(DIVERGENCE_LINE));
     expect(raw.indexOf(DIVERGENCE_LINE)).toBeLessThan(raw.indexOf(EMPTY_CANVAS_LINE));
+    expect(raw).toContain(`«${DIVERGENCE_LINE}» · `);
+    expect(raw).toContain(JSON.stringify({ type: 'bold', text: 'ритм' }));
     expect(raw).toContain('🔴');
     expect(raw).toContain('🟢');
     expect(raw).toContain('🟡');

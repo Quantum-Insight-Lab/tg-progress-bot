@@ -195,7 +195,7 @@ describe('канвас топика', () => {
     expect(text.indexOf('«страшно»')).toBeLessThan(text.indexOf('«PR #4 без движения, CI красный»'));
     expect(text.indexOf('«PR #4 без движения, CI красный»')).toBeLessThan(text.indexOf('«В репозитории есть движение, в задачах за сутки тишина»'));
     expect(text).toContain('«PR #4 без движения, CI красный»\nconveyor · Максим');
-    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
+    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина» · conveyor');
     expect(text).not.toContain('conveyor: PR');
     expect(text).not.toContain('conveyor: В репозитории');
     expect(text).not.toContain('CI основной ветки красный');
@@ -205,8 +205,8 @@ describe('канвас топика', () => {
       expect(attention.rows[0]?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'Дни' });
       expect(attention.rows[1]?.[0]?.pieces?.[0]).toEqual({ kind: 'text', text: '🔴 «страшно»' });
       expect(attention.rows[1]?.[0]?.pieces).toContainEqual({ kind: 'bold', text: 'Максим' });
-      expect(attention.rows.at(-1)?.[0]?.pieces).toContainEqual({ kind: 'text', text: '\nconveyor' });
-      expect(attention.rows.at(-1)?.[0]?.pieces).not.toContainEqual({ kind: 'bold', text: 'conveyor' });
+      expect(attention.rows.at(-1)?.[0]?.pieces).toContainEqual({ kind: 'text', text: ' · ' });
+      expect(attention.rows.at(-1)?.[0]?.pieces).toContainEqual({ kind: 'bold', text: 'conveyor' });
       expect(attention.rows.at(-1)?.[1]?.pieces).toContainEqual({ kind: 'text', text: '—' });
       expect(callbacks(rows).some((data) => data.startsWith('attention'))).toBe(false);
     }
@@ -337,7 +337,7 @@ describe('канвас топика', () => {
     const text = textOf(rows);
     expect(text).toContain('progress-bot');
     expect(text).toContain(`«${EMPTY_CANVAS_LINE}»\nconveyor`);
-    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nsensor');
+    expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина» · sensor');
     expect(text).not.toContain('⬇️');
     const prepared = prepareTopicCanvas(rows);
     if (prepared.status !== 'ready') throw new Error('канвас не собрался');
