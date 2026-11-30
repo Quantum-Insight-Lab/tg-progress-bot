@@ -65,9 +65,9 @@ const quietReviewId = '00000000-0000-4000-8000-0000000000b6';
 const blockerId = '00000000-0000-4000-8000-0000000000c1';
 
 const created = new Date('2026-09-28T20:00:00.000Z');
-const now = new Date('2026-09-29T22:00:00.000Z');
-const nextDay = new Date('2026-09-30T22:00:00.000Z');
-const twoDaysLater = new Date('2026-10-01T22:00:00.000Z');
+const now = new Date('2026-09-30T22:00:00.000Z');
+const nextDay = new Date('2026-10-04T22:00:00.000Z');
+const twoDaysLater = new Date('2026-10-05T22:00:00.000Z');
 const topic = 42;
 const telegramChatId = '-1001234567890';
 const questionDay = 3;
@@ -472,7 +472,7 @@ describe('напоминание руководителям', () => {
     })?.idempotencyKey).toBe(reviewRemindedKey(reviewId, projectCalendarDate(twoDaysLater, 'Europe/Moscow')));
   });
 
-  it('INV-10 R-261 R-1326 бот пишет руководителям в личку один раз за два дня', async () => {
+  it('INV-10 R-261 R-1326 бот пишет руководителям в личку один раз за три дня', async () => {
     const handle = await openDb();
     opened.push(handle);
     await seed(handle.db);

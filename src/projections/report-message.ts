@@ -141,7 +141,9 @@ function attentionTable(rows: readonly DayAttentionRow[]): unknown | null {
       cell(
         [
           { kind: 'text', text: `${attentionMark(row.kind)} ${row.headline}` },
-          ...withBoldName(`\n${row.detail}`, row.person),
+          ...(row.kind === 'divergence'
+            ? withBoldName(` · ${row.detail}`, row.detail)
+            : withBoldName(`\n${row.detail}`, row.person)),
         ],
         'left',
       ),

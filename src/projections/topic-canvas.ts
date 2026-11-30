@@ -139,10 +139,13 @@ function namedLine(title: string, name: string): CanvasPiece[] {
   ];
 }
 
-function plainLine(text: string): CanvasPiece[] {
-  const name = text.trim();
-  if (name.length === 0) return [];
-  return [{ kind: 'text', text: `\n${name}` }];
+function sameLineName(name: string): CanvasPiece[] {
+  const project = name.trim();
+  if (project.length === 0) return [];
+  return [
+    { kind: 'text', text: ' · ' },
+    { kind: 'bold', text: project },
+  ];
 }
 
 /** Плашки шапки одной таблицей, как «Внимание» суточного командного отчёта. */
@@ -182,7 +185,7 @@ function attentionTable(projects: readonly TopicProjectView[], owner: string): T
   }
   for (const project of projects) {
     if (!topicDivergenceShown(project)) continue;
-    push(ATTENTION_DOT_WARN, quoted(DIVERGENCE_LINE), plainLine(project.projectName), null);
+    push(ATTENTION_DOT_WARN, quoted(DIVERGENCE_LINE), sameLineName(project.projectName), null);
   }
   for (const project of projects) {
     if (!topicCanvasEmpty(project)) continue;
