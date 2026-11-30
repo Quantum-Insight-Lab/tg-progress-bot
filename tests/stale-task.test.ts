@@ -64,10 +64,10 @@ const uncheckedId = '00000000-0000-4000-8000-0000000000b7';
 
 const created = new Date('2026-09-28T20:00:00.000Z');
 const freshAt = new Date('2026-09-29T20:00:00.000Z');
-const now = new Date('2026-09-29T22:00:00.000Z');
+const now = new Date('2026-09-30T22:00:00.000Z');
 const uncheckedAt = new Date('2026-09-28T21:00:00.000Z');
-const nextDay = new Date('2026-09-30T22:00:00.000Z');
-const twoDaysLater = new Date('2026-10-01T22:00:00.000Z');
+const nextDay = new Date('2026-10-04T22:00:00.000Z');
+const twoDaysLater = new Date('2026-10-05T22:00:00.000Z');
 const topic = 42;
 const telegramChatId = '-1001234567890';
 
@@ -246,16 +246,16 @@ describe('застой задачи', () => {
     const thursday = new Date('2026-10-15T09:00:00.000Z');
     const friday = new Date('2026-10-16T09:00:00.000Z');
     const sunday = new Date('2026-10-18T09:00:00.000Z');
-    const monday = new Date('2026-10-19T09:00:00.000Z');
     const tuesday = new Date('2026-10-20T09:00:00.000Z');
+    const wednesday = new Date('2026-10-21T09:00:00.000Z');
     expect(workingDaysBetween(friday, sunday, 'Europe/Moscow')).toBe(0);
     expect(blockedByListSilence(friday, sunday, 'Europe/Moscow')).toBe(false);
-    expect(workingDaysBetween(friday, monday, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
-    expect(blockedByListSilence(friday, monday, 'Europe/Moscow')).toBe(false);
-    expect(workingDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS);
-    expect(blockedByListSilence(friday, tuesday, 'Europe/Moscow')).toBe(true);
-    expect(workingDaysBetween(thursday, monday, 'Europe/Moscow')).toBe(STALE_DAYS);
-    expect(blockedByListSilence(thursday, monday, 'Europe/Moscow')).toBe(true);
+    expect(workingDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS - 1);
+    expect(blockedByListSilence(friday, tuesday, 'Europe/Moscow')).toBe(false);
+    expect(workingDaysBetween(friday, wednesday, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(blockedByListSilence(friday, wednesday, 'Europe/Moscow')).toBe(true);
+    expect(workingDaysBetween(thursday, tuesday, 'Europe/Moscow')).toBe(STALE_DAYS);
+    expect(blockedByListSilence(thursday, tuesday, 'Europe/Moscow')).toBe(true);
     expect(projectDaysBetween(friday, tuesday, 'Europe/Moscow')).toBe(4);
   });
 
@@ -338,7 +338,7 @@ describe('застой задачи', () => {
     expect(noBlockerButton(7)).toEqual({ label: 'нет блокера', callbackData: 'task:noblock:7' });
   });
 
-  it('INV-10 IN_PROGRESS без галочки два дня становится BLOCKED, PLANNED и REVIEW — нет', async () => {
+  it('INV-10 IN_PROGRESS без галочки три дня становится BLOCKED, PLANNED и REVIEW — нет', async () => {
     const handle = await openDb();
     opened.push(handle);
     await seed(handle.db);
