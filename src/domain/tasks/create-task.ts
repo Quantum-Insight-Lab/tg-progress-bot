@@ -6,8 +6,14 @@ import { acceptedTaskText, defineUnlinked } from './github-link.ts';
 import { TASK_STATUS_IN_PROGRESS, taskPriority } from './status.ts';
 import type { Task } from './task.ts';
 
-/** Кто заводит задачу. В событии это роль исполнителя. */
+/** Кто заводит задачу. В событии это роль исполнителя, когда он ставит задачу себе. */
 export const TASK_ACTOR_ROLE = 'assignee';
+
+/** Постановка считается исполнителю, пока в факте нет другого действующего лица. */
+export function creationCountsForAssignee(actorId: string, assigneeId: string): boolean {
+  const actor = actorId.trim();
+  return actor.length === 0 || actor === assigneeId.trim();
+}
 
 export const TASK_SUBJECT = 'Task';
 
@@ -189,7 +195,7 @@ export async function openTask(
       assignee_id: task.assigneeId,
       priority: task.priority,
     },
-    actor: { id: owner.userId, role: TASK_ACTOR_ROLE },
+    actor: { id: sender.id, role: sender.id === owner.userId ? TASK_ACTOR_ROLE : TASK_ASSIGNEE_LEAD },
     subject: { entity: TASK_SUBJECT, id: task.id },
     occurredAt: now,
     causationId: null,

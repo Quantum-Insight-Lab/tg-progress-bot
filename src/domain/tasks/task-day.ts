@@ -15,6 +15,22 @@ export function taskCanvasDay(createdOn: string, canvasDate: string): number {
 }
 
 /**
+ * Дни ожидания подтверждения.
+ * День галочки — первый. Суббота и воскресенье не увеличивают число.
+ */
+export function reviewWorkDay(enteredOn: string, today: string): number {
+  if (calendarDaysBetween(enteredOn, today) < 0) return 1;
+  let day = 0;
+  let cursor = enteredOn;
+  for (;;) {
+    if (isWorkingDate(cursor)) day += 1;
+    if (cursor === today) break;
+    cursor = nextCalendarDate(cursor);
+  }
+  return day < 1 ? 1 : day;
+}
+
+/**
  * День кольца задачи в работе.
  * День создания — первый. Суббота и воскресенье цвет не двигают.
  */

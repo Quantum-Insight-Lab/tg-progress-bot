@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CANVAS_PICTURE_WIDTH, HOURS_PER_DAY } from '../src/config/constants.ts';
 import { PICTURE_ROOT_FONT } from '../src/infrastructure/canvas-picture.ts';
 import { dayPeopleHtml, dayPeoplePageHtmls } from '../src/infrastructure/report-card-picture.ts';
+import { reviewWorkDay } from '../src/domain/tasks/task-day.ts';
+import { creationCountsForAssignee } from '../src/domain/tasks/create-task.ts';
 import { dayPeople, type DayTaskFact } from '../src/projections/day-people.ts';
 import { dayHourCounts, dayHourSpan } from '../src/projections/team-report-card.ts';
 import { dailyReport, type DailyReportView } from '../src/projections/daily-report.ts';
@@ -213,6 +215,40 @@ describe('сутки: картинка людей', () => {
     expect(html).toContain('>Внимание</th>');
     expect(html).toContain('>6</td>');
     expect(html).not.toContain('сейчас:');
+  });
+
+  it('R-1375 день ожидания подтверждения пропускает выходные', () => {
+    expect(reviewWorkDay('2026-11-27', '2026-11-30')).toBe(2);
+    expect(reviewWorkDay('2026-11-30', '2026-11-30')).toBe(1);
+  });
+
+  it('R-1377 постановку в отчёте считает тот, кто завёл задачу', () => {
+    expect(creationCountsForAssignee('lead', 'member')).toBe(false);
+    expect(creationCountsForAssignee('member', 'member')).toBe(true);
+    const view = dayPeople({
+      projects: ['progress'],
+      tasks: [
+        task({
+          assignee: 'Яков',
+          title: 'Сделать отчёт',
+          status: 'IN_PROGRESS',
+          created: false,
+          actionHours: [],
+          acted: false,
+        }),
+        task({
+          assignee: 'Максим',
+          title: '',
+          status: '',
+          created: true,
+          actionHours: [20],
+          acted: true,
+        }),
+      ],
+      members: ['Максим', 'Яков'],
+    });
+    expect(view.cards.find((card) => card.name === 'Яков')).toMatchObject({ created: 0, tempo: 0 });
+    expect(view.cards.find((card) => card.name === 'Максим')).toMatchObject({ created: 1, tempo: 1 });
   });
 
   it('R-1250 «сейчас:» все текущие, не только красные, первой самая долгая', () => {

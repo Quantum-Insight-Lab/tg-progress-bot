@@ -48,6 +48,8 @@ import { commandProjectCounts, doneInPeriod } from '../domain/tasks/status.ts';
 import { movementLabel } from '../projections/movement-label.ts';
 import { movementText } from './repository-movement.ts';
 import { isTeamWeekReport, projectCalendarDate, projectClock, projectDaysBetween, weekDayDates } from '../domain/shared/project-time.ts';
+import { creationCountsForAssignee } from '../domain/tasks/create-task.ts';
+import { reviewWorkDay } from '../domain/tasks/task-day.ts';
 import {
   TASK_STATUS_BLOCKED,
   TASK_STATUS_CANCELLED,
@@ -343,6 +345,38 @@ function during(at: Date, periodStart: Date, periodEnd: Date): boolean {
   return time >= periodStart.getTime() && time <= periodEnd.getTime();
 }
 
+function creditedCreations(
+  events: readonly TaskEvent[],
+  assigneeId: string,
+  names: ReadonlyMap<string, string>,
+  periodStart: Date,
+  periodEnd: Date,
+  zone: string,
+): { name: string; actorId: string; hour: number | null; date: string }[] {
+  const credits: { name: string; actorId: string; hour: number | null; date: string }[] = [];
+  for (const event of events) {
+    if (event.type !== EVENT_TYPES.TASK_CREATED) continue;
+    if (creationCountsForAssignee(event.actorId, assigneeId)) continue;
+    if (!during(event.at, periodStart, periodEnd)) continue;
+    const name = names.get(event.actorId)?.trim() ?? '';
+    if (name.length === 0) continue;
+    credits.push({
+      name,
+      actorId: event.actorId,
+      hour: tempoHour(event.type, event.at, periodStart, periodEnd, zone),
+      date: projectCalendarDate(event.at, zone),
+    });
+  }
+  return credits;
+}
+
+function statusAttentionDay(status: string, entered: Date, now: Date, zone: string): number {
+  if (status === TASK_STATUS_REVIEW) {
+    return reviewWorkDay(projectCalendarDate(entered, zone), projectCalendarDate(now, zone));
+  }
+  return standingDay(entered, now, zone);
+}
+
 function periodMarks(
   task: TaskRow,
   events: readonly TaskEvent[],
@@ -365,8 +399,9 @@ function periodMarks(
   };
   for (const event of events) {
     if (event.type === EVENT_TYPES.TASK_CREATED) {
-      created = during(event.at, periodStart, periodEnd);
-      if (created) mark(event.type, event.at);
+      const mine = creationCountsForAssignee(event.actorId, task.assignee_id);
+      created = mine && during(event.at, periodStart, periodEnd);
+      if (mine) mark(event.type, event.at);
       continue;
     }
     const next = STATUS_EVENT[event.type];
@@ -473,11 +508,28 @@ function weekTaskFacts(
         title: task.title,
         status: task.status,
         day: standingDay(instantOf(task.created_at), now, projectZone),
-        statusDay: standingDay(statusEntered, now, projectZone),
+        statusDay: statusAttentionDay(task.status, statusEntered, now, projectZone),
         reason: reason.length === 0 ? null : reason,
         lead: leads.has(`${ref.id}:${task.assignee_id}`),
         ...marks,
       });
+      for (const credit of creditedCreations(own, task.assignee_id, names, periodStart, periodEnd, zone)) {
+        facts.push({
+          project,
+          assignee: credit.name,
+          title: '',
+          status: '',
+          day: 1,
+          reason: null,
+          created: true,
+          confirmed: false,
+          blocked: false,
+          actionDates: [credit.date],
+          actionHours: credit.hour === null ? [] : [credit.hour],
+          wait: null,
+          lead: leads.has(`${ref.id}:${credit.actorId}`),
+        });
+      }
     }
   }
   return facts;
@@ -1095,10 +1147,13 @@ function dayTaskFacts(
       let lastCheck: Date | null = null;
       for (const event of own) {
         if (event.type === EVENT_TYPES.TASK_CREATED) {
-          created = during(event.at, periodStart, periodEnd);
-          if (created) acted = true;
-          const hour = tempoHour(event.type, event.at, periodStart, periodEnd, zone);
-          if (hour !== null) hours.push(hour);
+          const mine = creationCountsForAssignee(event.actorId, task.assignee_id);
+          created = mine && during(event.at, periodStart, periodEnd);
+          if (mine && created) acted = true;
+          if (mine) {
+            const hour = tempoHour(event.type, event.at, periodStart, periodEnd, zone);
+            if (hour !== null) hours.push(hour);
+          }
           continue;
         }
         const next = STATUS_EVENT[event.type];
@@ -1146,8 +1201,26 @@ function dayTaskFacts(
         checkedAt,
         openWait: waiting !== null && waiting >= 0 ? waiting : null,
         lead,
-        statusDay: standingDay(statusEntered, now, projectZone),
+        statusDay: statusAttentionDay(task.status, statusEntered, now, projectZone),
       });
+      for (const credit of creditedCreations(own, task.assignee_id, names, periodStart, periodEnd, zone)) {
+        facts.push({
+          project,
+          assignee: credit.name,
+          title: '',
+          status: '',
+          day: 1,
+          reason: null,
+          created: true,
+          confirmed: false,
+          blocked: false,
+          actionHours: credit.hour === null ? [] : [credit.hour],
+          acted: true,
+          checkedAt: null,
+          openWait: null,
+          lead: leads.has(`${ref.id}:${credit.actorId}`),
+        });
+      }
     }
   }
   return facts;

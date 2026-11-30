@@ -27,7 +27,7 @@ events:
   - type: task.created
     version: 1
     context: tasks
-    actor: assignee
+    actor: user
     subject: Task
     payload:
       task_id: string

@@ -10,6 +10,7 @@ import {
   askAfterCanvas,
   blockerDetectedKey,
   decideStaleBlock,
+  silenceWorkDays,
   lastBlockerQuestionAt,
   uncheckedSince,
 } from '../src/domain/tasks/detect-blocker.ts';
@@ -311,7 +312,7 @@ describe('застой задачи', () => {
       now: twoDaysLater,
     });
     expect(again?.idempotencyKey).toBe(blockerDetectedKey(staleId, projectCalendarDate(twoDaysLater, 'Europe/Moscow')));
-    expect(again?.day).toBe(taskCanvasDay(projectCalendarDate(created, 'Europe/Moscow'), projectCalendarDate(twoDaysLater, 'Europe/Moscow')));
+    expect(again?.day).toBe(silenceWorkDays(created, twoDaysLater, 'Europe/Moscow'));
   });
 
   it('INV-10 R-1017 R-1018 вопрос уходит после канваса суток и остаётся последним', async () => {
@@ -343,11 +344,11 @@ describe('застой задачи', () => {
     await seed(handle.db);
     const hits = await run(handle.db, now);
     expect(hits).toHaveLength(1);
-    expect(hits[0]?.text).toBe(topicBlockerQuestionText('Ждёт', STALE_DAYS + 1, 'Альфа'));
+    expect(hits[0]?.text).toBe(topicBlockerQuestionText('Ждёт', STALE_DAYS, 'Альфа'));
     expect(hits[0]?.button).toEqual({ label: 'нет блокера', callbackData: 'task:noblock:7' });
     expect(hits[0]?.detected.telegramChatId).toBe(telegramChatId);
     expect(hits[0]?.detected.topicId).toBe(topic);
-    expect(hits[0]?.detected.day).toBe(STALE_DAYS + 1);
+    expect(hits[0]?.detected.day).toBe(STALE_DAYS);
     const status = await statuses(handle.db);
     expect(status.get(staleId)).toBe(TASK_STATUS_BLOCKED);
     expect(status.get(freshId)).toBe(TASK_STATUS_IN_PROGRESS);
@@ -362,7 +363,7 @@ describe('застой задачи', () => {
     expect(asked[0]).toMatchObject({
       key: blockerDetectedKey(staleId, projectCalendarDate(now, 'Europe/Moscow')),
       taskId: staleId,
-      day: STALE_DAYS + 1,
+      day: STALE_DAYS,
     });
     expect(asked[0]?.blockerId.length).toBeGreaterThan(0);
   });

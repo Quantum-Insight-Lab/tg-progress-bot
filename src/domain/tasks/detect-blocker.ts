@@ -1,10 +1,9 @@
 import { EVENT_TYPES, emit, type EventJournal } from '../../events/index.ts';
-import { projectCalendarDate, staleByProjectZone } from '../shared/project-time.ts';
+import { projectCalendarDate, staleByProjectZone, workingDaysBetween } from '../shared/project-time.ts';
 import { DOMAIN_ERROR, DomainError } from '../shared/errors.ts';
 import { defineBlocker, type Blocker } from './blocker.ts';
 import { defineUnlinked } from './github-link.ts';
 import { blockedByListSilence, TASK_STATUS_IN_PROGRESS, type TaskStatus } from './status.ts';
-import { taskCanvasDay } from './task-day.ts';
 import type { Task } from './task.ts';
 import { TASK_TRANSITION_STALE, transitionTask } from './transition.ts';
 
@@ -70,6 +69,15 @@ export function uncheckedSince(marks: readonly TaskJournalMark[], createdAt: Dat
   return since;
 }
 
+/**
+ * Число в вопросе: рабочие дни текущей тишины.
+ * День начала не входит. Суббота и воскресенье не входят.
+ */
+export function silenceWorkDays(since: Date, now: Date, timezone: string): number {
+  const between = workingDaysBetween(since, now, timezone);
+  return between < 1 ? 1 : between;
+}
+
 /** Момент последнего вопроса по задаче. Его нет — бот ещё не спрашивал. */
 export function lastBlockerQuestionAt(marks: readonly TaskJournalMark[]): Date | null {
   let asked: Date | null = null;
@@ -99,9 +107,8 @@ export function decideStaleBlock(input: {
   const asked = lastBlockerQuestionAt(input.marks);
   if (asked !== null && !staleByProjectZone(asked, input.now, input.timezone)) return null;
   const today = projectCalendarDate(input.now, input.timezone);
-  const createdOn = projectCalendarDate(input.createdAt, input.timezone);
   return {
-    day: taskCanvasDay(createdOn, today),
+    day: silenceWorkDays(since, input.now, input.timezone),
     idempotencyKey: blockerDetectedKey(input.taskId, today),
   };
 }
