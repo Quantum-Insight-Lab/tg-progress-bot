@@ -722,5 +722,11 @@ describe('бот заводит задачу по /task', () => {
     expect(tasks.map((task) => ({ title: task.title, assigneeId: task.assigneeId, projectId: task.projectId }))).toEqual([
       { title: 'Сделать отчёт', assigneeId: fixture.borisId, projectId: fixture.alphaId },
     ]);
+    const events = await createdEvents(fixture.db);
+    expect(events.at(-1)).toMatchObject({
+      actorId: expect.not.stringMatching(fixture.borisId),
+      actorRole: TASK_ASSIGNEE_LEAD,
+    });
+    expect(events.at(-1)?.actorId).not.toBe(fixture.borisId);
   });
 });

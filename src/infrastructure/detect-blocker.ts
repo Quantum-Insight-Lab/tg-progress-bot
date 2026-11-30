@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Kysely, type Transaction } from 'kysely';
-import { projectCalendarDate } from '../domain/shared/project-time.ts';
-import { decideStaleBlock, type TaskJournalMark } from '../domain/tasks/detect-blocker.ts';
-import { taskCanvasDay } from '../domain/tasks/task-day.ts';
+import { decideStaleBlock, silenceWorkDays, uncheckedSince, type TaskJournalMark } from '../domain/tasks/detect-blocker.ts';
 import { taskStatus } from '../domain/tasks/status.ts';
 import { defineTask, type Task } from '../domain/tasks/task.ts';
 import type { Logger } from '../domain/shared/logger.ts';
@@ -293,8 +291,7 @@ export async function nextUnsentBlocker(db: Kysely<Database>, assigneeId: string
   const topic = topicId(row.topic_id);
   const chatId = row.telegram_chat_id;
   if (topic === null || chatId === null || chatId.length === 0) return null;
-  const today = projectCalendarDate(now, row.timezone);
-  const createdOn = projectCalendarDate(instant(row.created_at), row.timezone);
+  const since = uncheckedSince(await marksOf(db, row.task_id), instant(row.created_at)) ?? instant(row.created_at);
   return {
     projectId: row.project_id,
     projectName: row.project_name,
@@ -307,7 +304,7 @@ export async function nextUnsentBlocker(db: Kysely<Database>, assigneeId: string
     assigneeTelegramUserId: row.assignee_telegram_user_id,
     taskNumber: taskNumber(row.number),
     title: row.title,
-    day: taskCanvasDay(createdOn, today),
+    day: silenceWorkDays(since, now, row.timezone),
   };
 }
 

@@ -24,7 +24,7 @@ export interface TopicProjectView {
   github: GithubLineView | null;
   divergence: boolean;
   defaultBranchCiRed: boolean;
-  stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean }[];
+  stalledPullRequests: readonly { pullRequestNumber: number; ciRed: boolean; days?: number }[];
   /** Сдвиг открытых issues за окно. Пусто — прочерк. */
   tailShift: number | null;
   /** Текст «Движение». Пусто — прочерк. */
@@ -49,10 +49,12 @@ export const REVIEW_WAIT_LINE = 'ждёт подтверждения';
 /** Первая строка проекта без задач и без плана. Это не текст расхождения. */
 export const EMPTY_CANVAS_LINE = 'На канвасе нет ни задач, ни плана';
 
-/** Причина блокера на канвасе: текст ответа и название задачи. */
+/** Причина блокера на канвасе: текст ответа, название задачи и дни в блоке. */
 export interface AttentionReason {
   reason: string;
   taskTitle: string;
+  /** Календарные дни в `BLOCKED`, как в командном отчёте. Нет числа — берётся день задачи. */
+  days?: number;
 }
 
 const CI_SUCCESS_MARK = '🟩';
@@ -120,64 +122,77 @@ function textCell(text: string | null, align: 'left' | 'center' | 'right', heade
   return tableCell(text === null ? [] : [{ kind: 'text', text }], align, header, colspan);
 }
 
-const ATTENTION_DOT_SPAN = 1;
-const ATTENTION_TEXT_SPAN = 8;
+const ATTENTION_DASH = '—';
 
 function quoted(text: string): string {
   return `«${text.trim()}»`;
 }
 
-function attentionProjectLine(taskTitle: string, projectName: string): CanvasPiece[] {
-  const title = taskTitle.trim();
-  const name = projectName.trim();
-  if (title.length === 0) return [{ kind: 'text', text: '\n' }, { kind: 'bold', text: name }];
+function namedLine(title: string, name: string): CanvasPiece[] {
+  const taskTitle = title.trim();
+  const person = name.trim();
+  if (person.length === 0) return taskTitle.length === 0 ? [] : [{ kind: 'text', text: `\n${taskTitle}` }];
+  if (taskTitle.length === 0) return [{ kind: 'text', text: '\n' }, { kind: 'bold', text: person }];
   return [
-    { kind: 'text', text: `\n${title} · ` },
-    { kind: 'bold', text: name },
+    { kind: 'text', text: `\n${taskTitle} · ` },
+    { kind: 'bold', text: person },
   ];
 }
 
-/** Плашки шапки одной таблицей. Пустой список — таблицы нет. */
-function attentionTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
+function plainLine(text: string): CanvasPiece[] {
+  const name = text.trim();
+  if (name.length === 0) return [];
+  return [{ kind: 'text', text: `\n${name}` }];
+}
+
+/** Плашки шапки одной таблицей, как «Внимание» суточного командного отчёта. */
+function attentionTable(projects: readonly TopicProjectView[], owner: string): TasksTableCell[][] | null {
+  const person = owner.trim();
   const body: TasksTableCell[][] = [];
-  const push = (dot: string, lead: CanvasPiece[], projectName: string, taskTitle = ''): void => {
+  const push = (mark: string, headline: string, detail: CanvasPiece[], days: number | null): void => {
     body.push([
-      tableCell([{ kind: 'text', text: dot }], 'center', false, ATTENTION_DOT_SPAN),
-      tableCell([...lead, ...attentionProjectLine(taskTitle, projectName)], 'left', false, ATTENTION_TEXT_SPAN),
+      tableCell([{ kind: 'text', text: `${mark} ${headline}` }, ...detail], 'left'),
+      tableCell([{ kind: 'text', text: days === null ? ATTENTION_DASH : String(days) }], 'right'),
     ]);
   };
   for (const project of projects) {
     for (const line of project.reasons) {
       const text = line.reason.trim();
       if (text.length === 0) continue;
-      push(ATTENTION_DOT_BAD, [{ kind: 'italic', text: quoted(text) }], project.projectName, line.taskTitle);
+      const task = project.tasks.find((item) => item.title.trim() === line.taskTitle.trim());
+      push(ATTENTION_DOT_BAD, quoted(text), namedLine(line.taskTitle, person), line.days ?? task?.day ?? null);
     }
   }
   for (const project of projects) {
     if (project.github === null) continue;
     for (const pullRequest of project.stalledPullRequests) {
-      push(ATTENTION_DOT_BAD, [{ kind: 'text', text: quoted(blockerPullRequestText(pullRequest)) }], project.projectName);
+      push(
+        ATTENTION_DOT_BAD,
+        quoted(blockerPullRequestText(pullRequest)),
+        namedLine(project.projectName, person),
+        pullRequest.days ?? null,
+      );
     }
   }
   for (const project of projects) {
     for (const task of project.tasks) {
       if (task.status !== 'REVIEW' || task.reviewStale !== true) continue;
-      push(ATTENTION_DOT_REVIEW, [{ kind: 'text', text: quoted(REVIEW_WAIT_LINE) }], project.projectName, task.title);
+      push(ATTENTION_DOT_REVIEW, quoted(REVIEW_WAIT_LINE), namedLine(task.title, person), task.day);
     }
   }
   for (const project of projects) {
     if (!topicDivergenceShown(project)) continue;
-    push(ATTENTION_DOT_WARN, [{ kind: 'text', text: quoted(DIVERGENCE_LINE) }], project.projectName);
+    push(ATTENTION_DOT_WARN, quoted(DIVERGENCE_LINE), plainLine(project.projectName), null);
   }
   for (const project of projects) {
     if (!topicCanvasEmpty(project)) continue;
-    push(ATTENTION_DOT_WARN, [{ kind: 'text', text: quoted(EMPTY_CANVAS_LINE) }], project.projectName);
+    push(ATTENTION_DOT_WARN, quoted(EMPTY_CANVAS_LINE), namedLine(project.projectName, person), null);
   }
   if (body.length === 0) return null;
   return [
     [
-      tableCell([], 'center', true, ATTENTION_DOT_SPAN),
-      tableCell([{ kind: 'bold', text: ATTENTION_HEADING }], 'left', true, ATTENTION_TEXT_SPAN),
+      tableCell([{ kind: 'bold', text: ATTENTION_HEADING }], 'left', true),
+      tableCell([{ kind: 'bold', text: 'Дни' }], 'right', true),
     ],
     ...body,
   ];
@@ -265,7 +280,7 @@ function gitTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | n
  */
 export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, _pictures: boolean, owner: string): TopicCanvasRow[] {
   const rows: TopicCanvasRow[] = [{ kind: 'owner-table', rows: ownerTable(owner, tempo) }];
-  const attention = attentionTable(projects);
+  const attention = attentionTable(projects, owner);
   if (attention !== null) rows.push({ kind: 'attention-table', rows: attention });
   const taskRows = tasksTable(projects);
   if (taskRows !== null) rows.push({ kind: 'tasks-table', rows: taskRows });

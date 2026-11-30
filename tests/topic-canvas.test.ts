@@ -132,7 +132,7 @@ describe('канвас топика', () => {
     expect(text).not.toContain('Без исполнителя');
     expect(text).toContain(ATTENTION_HEADING);
     expect(text).toContain('«нет доступа»');
-    expect(text).toContain('Собрать · progress-bot');
+    expect(text).toContain('Собрать · Максим');
     expect(text).not.toContain('milestone');
     expect(text).not.toContain('M8');
     expect(text).toContain('нет доступа');
@@ -175,8 +175,8 @@ describe('канвас топика', () => {
     ];
     const spoken = textOf(topicCanvasRows(named, 1, true, 'Максим'));
     expect(spoken).toContain(ATTENTION_HEADING);
-    expect(spoken).toContain('«страшно»\nНачать по плану · conveyor');
-    expect(spoken).toContain('«нет данных»\nЖдать · fast-money-med');
+    expect(spoken).toContain('«страшно»\nНачать по плану · Максим');
+    expect(spoken).toContain('«нет данных»\nЖдать · Максим');
     expect(spoken).not.toContain('«  »');
     expect(spoken.indexOf('«страшно»')).toBeLessThan(spoken.indexOf('«нет данных»'));
     expect(boardHtml(named, 1, 'Максим', null)).not.toContain('страшно');
@@ -194,7 +194,7 @@ describe('канвас топика', () => {
     const text = textOf(rows);
     expect(text.indexOf('«страшно»')).toBeLessThan(text.indexOf('«PR #4 без движения, CI красный»'));
     expect(text.indexOf('«PR #4 без движения, CI красный»')).toBeLessThan(text.indexOf('«В репозитории есть движение, в задачах за сутки тишина»'));
-    expect(text).toContain('«PR #4 без движения, CI красный»\nconveyor');
+    expect(text).toContain('«PR #4 без движения, CI красный»\nconveyor · Максим');
     expect(text).toContain('«В репозитории есть движение, в задачах за сутки тишина»\nconveyor');
     expect(text).not.toContain('conveyor: PR');
     expect(text).not.toContain('conveyor: В репозитории');
@@ -202,10 +202,12 @@ describe('канвас топика', () => {
     const attention = rows.find((row) => row.kind === 'attention-table');
     expect(attention?.kind).toBe('attention-table');
     if (attention?.kind === 'attention-table') {
-      expect(attention.rows[1]?.[0]?.pieces).toEqual([{ kind: 'text', text: '🔴' }]);
-      expect(attention.rows[1]?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'conveyor' });
-      expect(attention.rows.at(-1)?.[0]?.pieces).toEqual([{ kind: 'text', text: '🟡' }]);
-      expect(attention.rows.at(-1)?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'conveyor' });
+      expect(attention.rows[0]?.[1]?.pieces).toContainEqual({ kind: 'bold', text: 'Дни' });
+      expect(attention.rows[1]?.[0]?.pieces?.[0]).toEqual({ kind: 'text', text: '🔴 «страшно»' });
+      expect(attention.rows[1]?.[0]?.pieces).toContainEqual({ kind: 'bold', text: 'Максим' });
+      expect(attention.rows.at(-1)?.[0]?.pieces).toContainEqual({ kind: 'text', text: '\nconveyor' });
+      expect(attention.rows.at(-1)?.[0]?.pieces).not.toContainEqual({ kind: 'bold', text: 'conveyor' });
+      expect(attention.rows.at(-1)?.[1]?.pieces).toContainEqual({ kind: 'text', text: '—' });
       expect(callbacks(rows).some((data) => data.startsWith('attention'))).toBe(false);
     }
     const prepared = prepareTopicCanvas(rows);
@@ -232,7 +234,7 @@ describe('канвас топика', () => {
         'Максим',
       ),
     );
-    expect(waiting).toContain(`«${REVIEW_WAIT_LINE}»\nНа проверке · conveyor`);
+    expect(waiting).toContain(`«${REVIEW_WAIT_LINE}»\nНа проверке · Максим`);
     const freshReview = textOf(
       topicCanvasRows(
         [
@@ -641,7 +643,8 @@ describe('канвас топика', () => {
     expect(raw).not.toContain('"text":"%"');
     expect(raw).toContain(JSON.stringify({ type: 'bold', text: 'progress-bot' }));
     expect(raw).not.toContain('"type":"heading"');
-    expect(raw).toContain('"type":"italic"');
+    expect(raw).toContain(JSON.stringify({ type: 'bold', text: 'Максим' }));
+    expect(raw).toContain('"text":"Дни"');
     expect(raw).not.toContain('осталось 2');
     expect(raw).toContain('"type":"marked"');
     expect(raw).not.toContain(JSON.stringify({ type: 'bold', text: '80' }));

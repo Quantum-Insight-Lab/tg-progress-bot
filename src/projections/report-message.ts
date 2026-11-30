@@ -7,7 +7,7 @@ import type { WeekPeopleView, WeekReportCard } from './week-report-card.ts';
 const DASH = '—';
 const DONE_MARK = TASK_REVIEW_MARK;
 const BLOCKED_MARK = TASK_BLOCKED_MARK;
-const REVIEW_MARK = '🔵';
+const REVIEW_MARK = TASK_REVIEW_MARK;
 const WARN_MARK = '🟡';
 
 type Align = 'left' | 'right' | 'center';
