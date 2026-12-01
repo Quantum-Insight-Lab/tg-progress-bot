@@ -128,14 +128,15 @@ function quoted(text: string): string {
   return `«${text.trim()}»`;
 }
 
-function namedLine(title: string, name: string): CanvasPiece[] {
+function boldProjectLine(title: string, project: string): CanvasPiece[] {
   const taskTitle = title.trim();
-  const person = name.trim();
-  if (person.length === 0) return taskTitle.length === 0 ? [] : [{ kind: 'text', text: `\n${taskTitle}` }];
-  if (taskTitle.length === 0) return [{ kind: 'text', text: '\n' }, { kind: 'bold', text: person }];
+  const name = project.trim();
+  if (taskTitle.length === 0 && name.length === 0) return [];
+  if (name.length === 0) return [{ kind: 'text', text: `\n${taskTitle}` }];
+  if (taskTitle.length === 0) return [{ kind: 'text', text: '\n' }, { kind: 'bold', text: name }];
   return [
     { kind: 'text', text: `\n${taskTitle} · ` },
-    { kind: 'bold', text: person },
+    { kind: 'bold', text: name },
   ];
 }
 
@@ -149,8 +150,7 @@ function sameLineName(name: string): CanvasPiece[] {
 }
 
 /** Плашки шапки одной таблицей, как «Внимание» суточного командного отчёта. */
-function attentionTable(projects: readonly TopicProjectView[], owner: string): TasksTableCell[][] | null {
-  const person = owner.trim();
+function attentionTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | null {
   const body: TasksTableCell[][] = [];
   const push = (mark: string, headline: string, detail: CanvasPiece[], days: number | null): void => {
     body.push([
@@ -163,7 +163,7 @@ function attentionTable(projects: readonly TopicProjectView[], owner: string): T
       const text = line.reason.trim();
       if (text.length === 0) continue;
       const task = project.tasks.find((item) => item.title.trim() === line.taskTitle.trim());
-      push(ATTENTION_DOT_BAD, quoted(text), namedLine(line.taskTitle, person), line.days ?? task?.day ?? null);
+      push(ATTENTION_DOT_BAD, quoted(text), boldProjectLine(line.taskTitle, project.projectName), line.days ?? task?.day ?? null);
     }
   }
   for (const project of projects) {
@@ -172,7 +172,7 @@ function attentionTable(projects: readonly TopicProjectView[], owner: string): T
       push(
         ATTENTION_DOT_BAD,
         quoted(blockerPullRequestText(pullRequest)),
-        namedLine(project.projectName, person),
+        sameLineName(project.projectName),
         pullRequest.days ?? null,
       );
     }
@@ -180,7 +180,7 @@ function attentionTable(projects: readonly TopicProjectView[], owner: string): T
   for (const project of projects) {
     for (const task of project.tasks) {
       if (task.status !== 'REVIEW' || task.reviewStale !== true) continue;
-      push(ATTENTION_DOT_REVIEW, quoted(REVIEW_WAIT_LINE), namedLine(task.title, person), task.day);
+      push(ATTENTION_DOT_REVIEW, quoted(REVIEW_WAIT_LINE), boldProjectLine(task.title, project.projectName), task.day);
     }
   }
   for (const project of projects) {
@@ -189,7 +189,7 @@ function attentionTable(projects: readonly TopicProjectView[], owner: string): T
   }
   for (const project of projects) {
     if (!topicCanvasEmpty(project)) continue;
-    push(ATTENTION_DOT_WARN, quoted(EMPTY_CANVAS_LINE), namedLine(project.projectName, person), null);
+    push(ATTENTION_DOT_WARN, quoted(EMPTY_CANVAS_LINE), sameLineName(project.projectName), null);
   }
   if (body.length === 0) return null;
   return [
@@ -283,7 +283,7 @@ function gitTable(projects: readonly TopicProjectView[]): TasksTableCell[][] | n
  */
 export function topicCanvasRows(projects: readonly TopicProjectView[], tempo: number, _pictures: boolean, owner: string): TopicCanvasRow[] {
   const rows: TopicCanvasRow[] = [{ kind: 'owner-table', rows: ownerTable(owner, tempo) }];
-  const attention = attentionTable(projects, owner);
+  const attention = attentionTable(projects);
   if (attention !== null) rows.push({ kind: 'attention-table', rows: attention });
   const taskRows = tasksTable(projects);
   if (taskRows !== null) rows.push({ kind: 'tasks-table', rows: taskRows });
