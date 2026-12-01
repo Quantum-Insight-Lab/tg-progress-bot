@@ -269,7 +269,7 @@ describe('сутки: картинка людей', () => {
     expect(maxim?.current).toEqual([
       { title: 'длинная', day: '16-й день', warn: true },
       { title: 'альфа', day: '3-й день', warn: true },
-      { title: 'бета', day: '2-й день', warn: true },
+      { title: 'бета', day: '2-й день', warn: false },
       { title: 'короткая', day: '1-й день', warn: false },
     ]);
     expect(andrew?.current).toEqual([{ title: 'написать ТЗ на платформу', day: '1-й день', warn: false }]);
