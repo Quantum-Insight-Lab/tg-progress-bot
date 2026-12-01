@@ -193,7 +193,8 @@ describe('M-1 M-2 критерий успеха', () => {
     expect(lines.join('\n')).not.toContain('Сделано');
     expect(lines.join('\n')).toContain(TODAY_TITLE);
     expect(lines.join('\n')).toContain(`«${BLOCKER_REASON}»`);
-    expect(lines.join('\n')).toContain(`${TODAY_TITLE} · Андрей`);
+    expect(lines.join('\n')).toContain(`«${BLOCKER_REASON}»\n${TODAY_TITLE} · ${PROJECT}`);
+    expect(lines.join('\n')).not.toContain(`${TODAY_TITLE} · Андрей`);
     expect(lines.join('\n')).not.toContain('Блокеры');
     expect(JSON.stringify(calls[0]?.payload)).not.toContain('github.com');
   });
