@@ -160,15 +160,14 @@ describe('живая карточка командного отчёта', () => 
     expect(scheduledReport(slot, [], new Date('2026-10-18T11:00:00.000Z'), sent, teamReportWindows(new Date('2026-10-18T11:00:00.000Z')))).toBeNull();
   });
 
-  it('R-1263 тихий топик оставляет карточку, переписка ставит её снова', () => {
-    expect(teamCardCarry(false, false)).toBe('post');
+  it('R-1381 суточная в час рассылки ставится заново, неделя в понедельник остаётся', () => {
+    expect(teamCardCarry(false)).toBe('post');
     expect(teamCardCarry(false, true)).toBe('post');
-    expect(teamCardCarry(true, false)).toBe('roll');
-    expect(teamCardCarry(true, true)).toBe('repost');
+    expect(teamCardCarry(true)).toBe('repost');
+    expect(teamCardCarry(true, false)).toBe('repost');
     expect(weekCardStays('2026-11-14', '2026-11-16')).toBe(true);
     expect(weekCardStays('2026-11-16', '2026-11-17')).toBe(false);
-    expect(teamCardCarry(true, true, true)).toBe('follow');
-    expect(teamCardCarry(true, false, true)).toBe('follow');
+    expect(teamCardCarry(true, true)).toBe('follow');
   });
 
   it('R-1232 карточку будят факты отчёта, не речь, не CI и не пустая сверка', () => {
