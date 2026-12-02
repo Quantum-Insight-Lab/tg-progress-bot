@@ -193,7 +193,7 @@ events:
       task_id: string
     idempotency_key: callback_query_id
     invariants: [INV-05, INV-11, INV-22]
-    realizes: [R-257]
+    realizes: [R-257, R-1379]
     projections: [P-6, P-8]
     owner: max
 

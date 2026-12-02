@@ -8,7 +8,16 @@ import { blockerCanBeAdded, BLOCKER_ADD_STATUSES, listedForAddedBlocker, TASK_TR
 import { DOMAIN_ERROR, DomainError } from '../src/domain/shared/errors.ts';
 import { EVENT_TYPES } from '../src/events/index.ts';
 import type { EventJournal, EventRow } from '../src/events/journal.ts';
-import { blockerProjectData, blockerTaskData, blockerTaskLabel, parseBlockerProjectData, parseBlockerTaskData } from '../src/telegram/blocker-add.ts';
+import { ADD_BLOCKER_BACK, ADD_BLOCKER_BACK_DATA } from '../src/projections/tasks-block.ts';
+import {
+  blockerProjectData,
+  blockerProjectKeyboard,
+  blockerTaskData,
+  blockerTaskKeyboard,
+  blockerTaskLabel,
+  parseBlockerProjectData,
+  parseBlockerTaskData,
+} from '../src/telegram/blocker-add.ts';
 
 const taskId = '00000000-0000-4000-8000-0000000000b1';
 const projectId = '00000000-0000-4000-8000-000000000010';
@@ -128,7 +137,7 @@ describe('добавить блокер', () => {
     expect(gate.saved().reason).toBe('нет макета');
   });
 
-  it('R-1324 R-1325 пустая причина и чужой статус блокер не пишут; кнопки несут id проекта и задачи', async () => {
+  it('R-1324 R-1325 R-1380 пустая причина и чужой статус блокер не пишут; кнопки несут id проекта и задачи, на выборе есть «Назад»', async () => {
     const gate = harness();
     await expect(
       publishTaskBlocker(gate.store, gate.journal, {
@@ -150,6 +159,9 @@ describe('добавить блокер', () => {
     expect(parseBlockerTaskData(blockerTaskData(chosen))).toBe(chosen);
     expect(parseBlockerProjectData('tp:1')).toBeNull();
     expect(blockerTaskLabel(12, 'Собрать отчёт')).toBe('12 Собрать отчёт');
+    const back = { text: ADD_BLOCKER_BACK, callback_data: ADD_BLOCKER_BACK_DATA };
+    expect(blockerProjectKeyboard([{ projectId: chosen, name: 'conveyor' }]).inline_keyboard.at(-1)).toEqual([back]);
+    expect(blockerTaskKeyboard([{ taskId: chosen, number: 12, title: 'Собрать отчёт' }]).inline_keyboard.at(-1)).toEqual([back]);
   });
 
   it('R-1325 причина на застой без текста не ставит второй блокер и статус не меняет', async () => {
