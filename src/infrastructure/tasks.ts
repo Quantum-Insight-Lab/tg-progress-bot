@@ -795,7 +795,7 @@ export function createBlockerAnswerActions(db: Kysely<Database>, logger: Logger,
     dismiss(input: NoBlockerPress): Promise<NoBlockerResult> {
       return db.transaction().execute((trx) => pressNoBlocker(answerStore(trx), createEventJournal(trx, logger), clock, input));
     },
-    recordPrivate(input: PrivateNoBlockerPress): Promise<BlockerReasonResult> {
+    recordPrivate(input: PrivateNoBlockerPress): Promise<NoBlockerResult> {
       return db.transaction().execute((trx) => recordPrivateNoBlocker(answerStore(trx), createEventJournal(trx, logger), clock, input));
     },
   };

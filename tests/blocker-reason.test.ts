@@ -353,7 +353,7 @@ describe('причина блокера и «нет блокера»', () => {
     expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DISMISSED)).toHaveLength(1);
   });
 
-  it('R-1067 «Не блокер» в личке пишет эту причину и блокер не снимает', async () => {
+  it('INV-11 R-1379 «Не блокер» в личке снимает блокер и возвращает задачу в работу', async () => {
     const handle = await openDb();
     opened.push(handle);
     await seed(handle.db);
@@ -366,25 +366,25 @@ describe('причина блокера и «нет блокера»', () => {
       actions,
     );
     expect(recorded?.applied).toBe(true);
-    expect(recorded?.blocker.reason).toBe('Не блокер');
-    expect(recorded?.task.status).toBe(TASK_STATUS_BLOCKED);
-    expect(await reasonOf(handle.db)).toBe('Не блокер');
-    expect(await statusOf(handle.db, blockedId)).toBe(TASK_STATUS_BLOCKED);
+    expect(recorded?.closesBlocker).toBe(true);
+    expect(recorded?.task.status).toBe(TASK_STATUS_IN_PROGRESS);
+    expect(await reasonOf(handle.db)).toBeNull();
+    expect(await statusOf(handle.db, blockedId)).toBe(TASK_STATUS_IN_PROGRESS);
     const resolved = await sql<{ resolved_at: Date | null }>`SELECT resolved_at FROM blockers WHERE id = ${blockerId}::uuid`.execute(handle.db);
-    expect(resolved.rows[0]?.resolved_at).toBeNull();
-    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DECLARED)).toEqual([
-      { key: 'cb-private', payload: { blocker_id: blockerId, reason: 'Не блокер' } },
+    expect(resolved.rows[0]?.resolved_at).not.toBeNull();
+    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DECLARED)).toHaveLength(0);
+    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DISMISSED)).toEqual([
+      { key: 'cb-private', payload: { blocker_id: blockerId, task_id: blockedId } },
     ]);
-    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DISMISSED)).toHaveLength(0);
     const again = await replyToPrivateNoBlocker(
       { type: 'private', id: '1002', topicId: undefined, messageId: 44 },
       assignee,
-      'cb-private-2',
+      'cb-private',
       actions,
     );
-    expect(again?.applied).toBe(false);
-    expect(await reasonOf(handle.db)).toBe('Не блокер');
-    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DECLARED)).toHaveLength(1);
+    expect(again).toBeNull();
+    expect(await statusOf(handle.db, blockedId)).toBe(TASK_STATUS_IN_PROGRESS);
+    expect(await eventsOf(handle.db, EVENT_TYPES.BLOCKER_DISMISSED)).toHaveLength(1);
   });
 });
 

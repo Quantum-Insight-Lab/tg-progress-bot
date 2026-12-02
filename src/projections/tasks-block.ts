@@ -67,6 +67,11 @@ export const ADD_BLOCKER_PICK_TASK = 'К какой задаче блокер?';
 /** После выбора задачи следующее сообщение в топике — причина. */
 export const ADD_BLOCKER_PROMPT = 'Что мешает?\n— ответом на это сообщение.';
 
+/** «Назад» на шаге выбора проекта, задачи или причины. */
+export const ADD_BLOCKER_BACK = 'Назад';
+
+export const ADD_BLOCKER_BACK_DATA = 'bb:back';
+
 export const ADD_BLOCKER_EMPTY = 'Нет задач, к которым можно добавить блокер.';
 
 export const ADD_BLOCKER_NEED_REASON = 'Напишите, что мешает.';
