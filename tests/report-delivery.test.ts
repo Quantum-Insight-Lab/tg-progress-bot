@@ -521,7 +521,7 @@ describe('R-1260 R-1263 карточка в час рассылки', () => {
     };
   }
 
-  it('тихий топик переводит ту же карточку, переписка ставит её снова последней', async () => {
+  it('R-1381 тихий топик ставит суточную заново, отказ удалить прежнюю новую не отменяет', async () => {
     const atHour = new Date('2026-10-19T17:00:00.000Z');
     const quiet = await seed(true);
     opened.push(quiet);
@@ -540,11 +540,17 @@ describe('R-1260 R-1263 карточка в час рассылки', () => {
     await deliverDueReports(quiet.db, silentLogger, atHour, renderReportDocuments, async () => {
       sent.push(1);
       return 501;
-    }, editorOf(edits, discards));
-    expect(sent).toEqual([]);
-    expect(discards).toEqual([]);
-    expect(edits).toEqual([77]);
-    expect((await findLivingReport(quiet.db, quietChat, '2026-10-20'))?.messageId).toBe(77);
+    }, {
+      ...editorOf(edits, discards),
+      async discard(_telegramChatId: string, messageId: number) {
+        discards.push(messageId);
+        throw new Error('message to delete not found');
+      },
+    });
+    expect(sent).toEqual([1]);
+    expect(discards).toEqual([77]);
+    expect(edits).toEqual([]);
+    expect((await findLivingReport(quiet.db, quietChat, '2026-10-20'))?.messageId).toBe(501);
 
     const loud = await seed(true);
     opened.push(loud);
