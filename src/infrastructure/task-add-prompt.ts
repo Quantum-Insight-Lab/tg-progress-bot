@@ -100,6 +100,8 @@ export async function rememberBlockerPrompt(
     projectId: string;
     messageId: number;
     canvasMessageId: number;
+    /** `project` — список проектов, `tasks` — список задач. */
+    step: 'project' | 'tasks';
   },
 ): Promise<void> {
   await sql`
@@ -117,7 +119,7 @@ export async function rememberBlockerPrompt(
       ${input.canvasMessageId},
       'blocker',
       NULL,
-      NULL,
+      ${input.step},
       ${input.messageId}
     )
     ON CONFLICT (telegram_chat_id, topic_id, telegram_user_id)
@@ -127,7 +129,7 @@ export async function rememberBlockerPrompt(
       canvas_message_id = EXCLUDED.canvas_message_id,
       purpose = 'blocker',
       task_id = NULL,
-      title = NULL,
+      title = EXCLUDED.title,
       picker_message_id = EXCLUDED.picker_message_id
   `.execute(db);
 }
@@ -139,7 +141,22 @@ export async function rememberBlockerProject(
 ): Promise<void> {
   await sql`
     UPDATE task_add_prompts
-    SET project_id = ${input.projectId}::uuid, task_id = NULL
+    SET project_id = ${input.projectId}::uuid, task_id = NULL, title = 'tasks'
+    WHERE telegram_chat_id = ${input.telegramChatId}
+      AND topic_id = ${input.topicId}
+      AND telegram_user_id = ${input.telegramUserId}
+      AND purpose = 'blocker'
+  `.execute(db);
+}
+
+/** «Назад» возвращает ход на список проектов или задач. Выбранная задача сбрасывается. */
+export async function rememberBlockerStep(
+  db: Kysely<Database>,
+  input: { telegramChatId: string; topicId: number; telegramUserId: string; step: 'project' | 'tasks' },
+): Promise<void> {
+  await sql`
+    UPDATE task_add_prompts
+    SET title = ${input.step}, task_id = NULL
     WHERE telegram_chat_id = ${input.telegramChatId}
       AND topic_id = ${input.topicId}
       AND telegram_user_id = ${input.telegramUserId}

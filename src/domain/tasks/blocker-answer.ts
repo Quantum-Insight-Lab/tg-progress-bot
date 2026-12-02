@@ -64,18 +64,17 @@ export interface NoBlockerResult {
   closesBlocker: boolean;
 }
 
-/** Кнопка «Не блокер» на вопросе в личке. Причина — эта фраза, блокер остаётся открытым. */
+/** Кнопка «Не блокер» на вопросе в личке. Открытый блокер снимается, причина не пишется. */
 export interface PrivateNoBlockerPress {
   telegramUserId: string;
   messageId: number;
-  reason: string;
   idempotencyKey: string;
 }
 
 export interface BlockerAnswering {
   declare(input: BlockerReasonReply): Promise<BlockerReasonResult>;
   dismiss(input: NoBlockerPress): Promise<NoBlockerResult>;
-  recordPrivate(input: PrivateNoBlockerPress): Promise<BlockerReasonResult>;
+  recordPrivate(input: PrivateNoBlockerPress): Promise<NoBlockerResult>;
 }
 
 /**
@@ -310,7 +309,7 @@ async function declareFromPrivate(
 /**
  * «Нет блокера» в топике возвращает задачу в `IN_PROGRESS` и закрывает блокер.
  * Причина при этом не пишется. Повтор того же callback второго события не пишет.
- * Кнопка лички сюда не входит: она пишет причину и блокер не закрывает.
+ * Кнопка лички снимает тот же открытый блокер и причину не пишет.
  */
 export async function pressNoBlocker(
   store: BlockerAnswerStore,
@@ -330,15 +329,15 @@ export async function pressNoBlocker(
 }
 
 /**
- * «Не блокер» в личке пишет эту фразу причиной открытого блокера.
- * Статус задачи не меняется, блокер не закрывается. Причина уже есть — событие не пишется.
+ * «Не блокер» в личке снимает блокер, который открыл застой.
+ * Причина не пишется. Задача возвращается в `IN_PROGRESS`. Повтор того же callback второго события не пишет.
  */
 export async function recordPrivateNoBlocker(
   store: BlockerAnswerStore,
   journal: EventJournal,
   clock: Clock,
   input: PrivateNoBlockerPress,
-): Promise<BlockerReasonResult> {
+): Promise<NoBlockerResult> {
   const idempotencyKey = input.idempotencyKey.trim();
   if (idempotencyKey.length === 0) {
     throw new DomainError(DOMAIN_ERROR.TASK_IDEMPOTENCY_KEY, 'ключ идемпотентности пуст');
@@ -355,20 +354,7 @@ export async function recordPrivateNoBlocker(
   if (task === null || task.assigneeId !== sender.id) {
     throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
   }
-  const open = await store.openBlocker(task.id);
-  if (open === null || !isOpenBlocker(open)) {
-    throw new DomainError(DOMAIN_ERROR.BLOCKER_ABSENT, 'открытого блокера у задачи нет');
-  }
-  if (open.reason !== null) {
-    const prior = await store.seen(idempotencyKey);
-    return { task, blocker: open, eventId: prior?.eventId ?? open.id, applied: false };
-  }
-  return saveDeclaredReason(store, journal, clock, {
-    senderId: sender.id,
-    task,
-    reason: input.reason,
-    idempotencyKey,
-  });
+  return dismissRecorded(store, journal, clock, { senderId: sender.id, task, idempotencyKey });
 }
 
 async function dismissRecorded(

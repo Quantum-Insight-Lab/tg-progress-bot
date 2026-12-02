@@ -13,10 +13,13 @@ import {
   isProjectLead,
   rememberBlockerProject,
   rememberBlockerPrompt,
+  rememberBlockerStep,
   rememberBlockerTask,
   type TaskAddPrompt,
 } from '../infrastructure/task-add-prompt.ts';
 import {
+  ADD_BLOCKER_BACK,
+  ADD_BLOCKER_BACK_DATA,
   ADD_BLOCKER_DATA,
   ADD_BLOCKER_EMPTY,
   ADD_BLOCKER_EXISTS,
@@ -63,6 +66,7 @@ export function blockerProjectKeyboard(projects: readonly BlockerProjectChoice[]
     const name = project.name.length > BUTTON_TEXT_LIMIT ? project.name.slice(0, BUTTON_TEXT_LIMIT) : project.name;
     keyboard.text(name, blockerProjectData(project.projectId));
   });
+  keyboard.row().text(ADD_BLOCKER_BACK, ADD_BLOCKER_BACK_DATA);
   return keyboard;
 }
 
@@ -72,6 +76,7 @@ export function blockerTaskKeyboard(tasks: readonly BlockerTaskChoice[]): Inline
     if (index > 0) keyboard.row();
     keyboard.text(blockerTaskLabel(task.number, task.title), blockerTaskData(task.taskId));
   });
+  keyboard.row().text(ADD_BLOCKER_BACK, ADD_BLOCKER_BACK_DATA);
   return keyboard;
 }
 
@@ -158,6 +163,7 @@ export function attachBlockerAdd(
           projectId: only.projectId,
           messageId: sent.message_id,
           canvasMessageId: messageId,
+          step: 'tasks',
         });
         await dropPrevious(ctx.api, chatId, messageId, sent.message_id, previous);
         return;
@@ -175,6 +181,7 @@ export function attachBlockerAdd(
         projectId: first.projectId,
         messageId: sent.message_id,
         canvasMessageId: messageId,
+        step: 'project',
       });
       await dropPrevious(ctx.api, chatId, messageId, sent.message_id, previous);
     } finally {
@@ -245,7 +252,63 @@ export function attachBlockerAdd(
         telegramUserId: String(from.id),
         taskId,
       });
-      await ctx.api.editMessageText(chatId, messageId, ADD_BLOCKER_PROMPT, { reply_markup: new InlineKeyboard() });
+      await ctx.api.editMessageText(chatId, messageId, ADD_BLOCKER_PROMPT, {
+        reply_markup: new InlineKeyboard().text(ADD_BLOCKER_BACK, ADD_BLOCKER_BACK_DATA),
+      });
+    } finally {
+      await ctx.answerCallbackQuery();
+    }
+  });
+
+  bot.callbackQuery(ADD_BLOCKER_BACK_DATA, async (ctx) => {
+    traceHandler('task');
+    const from = ctx.from;
+    const message = ctx.callbackQuery.message;
+    const topicId = threadOf(message);
+    const messageId = callbackMessageId(message);
+    const chatId = ctx.chat?.id;
+    try {
+      if (from.is_bot || chatId === undefined || topicId === undefined || messageId === undefined) return;
+      const prompt = await findTaskAddPrompt(db, String(chatId), topicId, String(from.id));
+      if (prompt === null || prompt.purpose !== 'blocker' || prompt.promptMessageId !== messageId || prompt.canvasMessageId === null) return;
+      const target = await canvasAddTarget(db, String(chatId), topicId, prompt.canvasMessageId);
+      if (target === null) return;
+      if (prompt.taskId !== null) {
+        const tasks = await blockerTaskChoices(db, prompt.projectId, target.assigneeTelegramUserId);
+        await rememberBlockerStep(db, {
+          telegramChatId: String(chatId),
+          topicId,
+          telegramUserId: String(from.id),
+          step: 'tasks',
+        });
+        if (tasks.length === 0) {
+          await ctx.api.editMessageText(chatId, messageId, ADD_BLOCKER_EMPTY, { reply_markup: new InlineKeyboard() });
+          await forgetTaskAddPrompt(db, String(chatId), topicId, String(from.id));
+          return;
+        }
+        await ctx.api.editMessageText(chatId, messageId, ADD_BLOCKER_PICK_TASK, { reply_markup: blockerTaskKeyboard(tasks) });
+        return;
+      }
+      const projects = await blockerProjectChoices(db, {
+        telegramChatId: String(chatId),
+        topicId,
+        presserTelegramUserId: String(from.id),
+        assigneeTelegramUserId: target.assigneeTelegramUserId,
+      });
+      if (prompt.title === 'tasks' && projects.length > 1) {
+        await rememberBlockerStep(db, {
+          telegramChatId: String(chatId),
+          topicId,
+          telegramUserId: String(from.id),
+          step: 'project',
+        });
+        await ctx.api.editMessageText(chatId, messageId, ADD_BLOCKER_PICK_PROJECT, {
+          reply_markup: blockerProjectKeyboard(projects),
+        });
+        return;
+      }
+      await forgetTaskAddPrompt(db, String(chatId), topicId, String(from.id));
+      if (messageId !== prompt.canvasMessageId) await ctx.api.deleteMessage(chatId, messageId).catch(() => undefined);
     } finally {
       await ctx.answerCallbackQuery();
     }

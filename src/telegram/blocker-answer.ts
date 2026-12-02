@@ -1,7 +1,7 @@
 import type { Bot } from 'grammy';
 import type { BlockerAnswering, BlockerReasonResult, NoBlockerResult } from '../domain/tasks/blocker-answer.ts';
 import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
-import { blockerQuestionReply, parseNoBlockerData, PRIVATE_NO_BLOCKER_LABEL, privateNoBlockerPress } from '../projections/blocker-question.ts';
+import { blockerQuestionReply, parseNoBlockerData, privateNoBlockerPress } from '../projections/blocker-question.ts';
 import { callbackMessageId, releaseCanvasPress, type CanvasRedraw, type TaskCommandPlace } from './task-command.ts';
 import { traceHandler, traceRefusal } from './update-log.ts';
 
@@ -103,21 +103,20 @@ export async function replyToNoBlocker(
 }
 
 /**
- * «Не блокер» в личке пишет эту фразу причиной.
- * Задача остаётся в `BLOCKED`, блокер не закрывается.
+ * «Не блокер» в личке снимает открытый блокер и возвращает задачу в `IN_PROGRESS`.
+ * Причина не пишется.
  */
 export async function replyToPrivateNoBlocker(
   place: TaskCommandPlace,
   from: TelegramAccount | undefined,
   idempotencyKey: string,
   actions: BlockerAnswering,
-): Promise<BlockerReasonResult | null> {
+): Promise<NoBlockerResult | null> {
   if (from === undefined || from.is_bot || place.messageId === undefined) return null;
   try {
     return await actions.recordPrivate({
       telegramUserId: String(from.id),
       messageId: place.messageId,
-      reason: PRIVATE_NO_BLOCKER_LABEL,
       idempotencyKey,
     });
   } catch (error) {
@@ -229,7 +228,7 @@ export function attachBlockerAnswer(
             assigneeId: recorded.task.assigneeId,
             projectId: recorded.task.projectId,
             taskNumber: recorded.task.number,
-            reason: recorded.blocker.reason,
+            reason: null,
           });
         }
         return;
