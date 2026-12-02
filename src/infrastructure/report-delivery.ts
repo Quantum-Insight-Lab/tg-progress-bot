@@ -77,7 +77,6 @@ import { DOMAIN_ERROR, DomainError } from '../domain/shared/errors.ts';
 import type { Database } from './database.ts';
 import { createEventJournal } from './event-journal.ts';
 import { observeReportDeliveryFailure } from './stability.ts';
-import { heardSinceCanvasDay } from './topic-speech.ts';
 import { reportWindows, teamReportWindows } from './zoned-day.ts';
 
 interface ProjectRow {
@@ -1616,19 +1615,8 @@ export async function deliverDueReports(
       const living = await findLivingReport(db, decision.chatId, decision.date);
       const earlier = living === null ? await findLatestTeamCard(db, decision.chatId) : null;
       const earlierOther = earlier !== null && earlier.reportDate !== decision.date ? earlier : null;
-      const heard =
-        earlierOther === null
-          ? false
-          : await heardSinceCanvasDay(
-              db,
-              decision.telegramChatId,
-              decision.topicId,
-              earlierOther.reportDate,
-              slot.timezone,
-            );
       const carry = teamCardCarry(
         earlierOther !== null,
-        heard,
         earlierOther !== null && weekCardStays(earlierOther.reportDate, decision.date),
       );
       const documents = await documentsOf(
@@ -1686,21 +1674,12 @@ export async function deliverDueReports(
           });
           continue;
         }
-        if (carry === 'roll' && earlierOther !== null && editor !== undefined) {
-          const outcome = await editor.edit(message, earlierOther.messageId);
-          const frames = delivery?.pictures.length ?? 0;
-          await rememberPosted(db, logger, now, {
-            chatId: decision.chatId,
-            reportDate: decision.date,
-            topicId: decision.topicId,
-            messageId: outcome.messageId,
-            frames,
-            stamp: teamCard(delivery) ? deliveryStamp(delivery) : `text:${decision.date}`,
-          });
-          continue;
-        }
         if (carry === 'repost' && earlierOther !== null && editor !== undefined) {
-          await editor.discard(decision.telegramChatId, earlierOther.messageId);
+          try {
+            await editor.discard(decision.telegramChatId, earlierOther.messageId);
+          } catch {
+            // Отказ удалить прежнее новое сообщение не отменяет.
+          }
         }
         // post и follow ставят новое сообщение. follow оставляет недельную карточку.
         const messageId = await send(message);

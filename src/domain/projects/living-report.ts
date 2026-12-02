@@ -71,18 +71,13 @@ export function weekCardStays(earlierDate: string, nextDate: string): boolean {
 
 /**
  * Первая карточка ставится сообщением.
- * Тихий топик то же сообщение переводит на новые сутки.
- * Переписка с даты висящей карточки снимает его и ставит снова последним.
+ * Суточная в час рассылки снимается и ставится снова: тишина её не оставляет.
  * Понедельник после недели ставит суточную следом и неделю не трогает.
  */
-export function teamCardCarry(
-  hasEarlierCard: boolean,
-  heardSinceCard: boolean,
-  keepWeek = false,
-): 'post' | 'roll' | 'repost' | 'follow' {
+export function teamCardCarry(hasEarlierCard: boolean, keepWeek = false): 'post' | 'repost' | 'follow' {
   if (!hasEarlierCard) return 'post';
   if (keepWeek) return 'follow';
-  return heardSinceCard ? 'repost' : 'roll';
+  return 'repost';
 }
 
 /** Личный отчёт — новый текст. Командный без номера — первое сообщение. С номером — правка. */
